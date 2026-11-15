@@ -1,0 +1,399 @@
+"""Общий код сборки сцен в Blender: процедурные текстуры, материалы, примитивы, UV, экспорт."""
+import sys, os, math, random
+import numpy as np
+import bpy
+from mathutils import Vector
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+CACHE = os.path.join(HERE, ".cache")
+os.makedirs(CACHE, exist_ok=True)
+rnd = random.Random(11)
+rng = np.random.default_rng(11)
+
+bpy.ops.wm.read_factory_settings(use_empty=True)
+
+# =====================================================================
+# Процедурные текстуры (numpy) -> PNG -> материалы
+# =====================================================================
+def tile_noise(n, cells):
+    g = rng.random((cells, cells))
+    xs = np.linspace(0, cells, n, endpoint=False)
+    i0 = xs.astype(int); f = xs - i0; f = f * f * (3 - 2 * f); i1 = (i0 + 1) % cells
+    a = g[np.ix_(i0, i0)]; b = g[np.ix_(i0, i1)]; c = g[np.ix_(i1, i0)]; d = g[np.ix_(i1, i1)]
+    fx = f[None, :]; fy = f[:, None]
+    return a * (1 - fx) * (1 - fy) + b * fx * (1 - fy) + c * (1 - fx) * fy + d * fx * fy
+
+
+def fbm(n, octaves=5, base=4):
+    out = np.zeros((n, n)); amp = 1.0; tot = 0
+    for o in range(octaves):
+        out += amp * tile_noise(n, base * 2 ** o); tot += amp; amp *= 0.5
+    out /= tot
+    return (out - out.min()) / (out.max() - out.min() + 1e-9)
+
+
+def cellular(n, cells):
+    pts = rng.random((cells, cells, 2))
+    ys, xs = np.mgrid[0:n, 0:n] / n * cells
+    d1 = np.full((n, n), 9.0); d2 = np.full((n, n), 9.0)
+    ci, cj = np.floor(ys).astype(int), np.floor(xs).astype(int)
+    for dy in (-1, 0, 1):
+        for dx in (-1, 0, 1):
+            gy = (ci + dy); gx = (cj + dx)
+            p = pts[gy % cells, gx % cells]
+            py = gy + p[..., 0]; px = gx + p[..., 1]
+            d = np.hypot(ys - py, xs - px)
+            m = d < d1
+            d2 = np.where(m, d1, np.minimum(d2, d)); d1 = np.where(m, d, d1)
+    return d1, d2
+
+
+def col(h):
+    return np.array([((h >> s) & 255) / 255.0 for s in (16, 8, 0)])
+
+
+def shade(base, k):
+    return np.clip(base[None, None, :] * k[..., None], 0, 1)
+
+
+def tex_adobe(n, base):
+    b = fbm(n, 6)
+    img = shade(col(base), 0.72 + 0.5 * b)
+    rows, cols = n // 64, n // 128
+    ys, xs = np.mgrid[0:n, 0:n]
+    r = ys // 64
+    off = (r % 2) * 64
+    cx = ((xs + off) // 128) % cols
+    tone = (rng.random((rows, cols)) - 0.5) * 0.16
+    img = img * (1 + tone[r % rows, cx][..., None])
+    mortar = ((ys % 64) < 3) | (((xs + off) % 128) < 3)
+    img = np.where(mortar[..., None], img * 0.78, img)
+    img *= (0.94 + 0.12 * rng.random((n, n)))[..., None]
+    return img
+
+
+def tex_plaster(n, base):
+    b = fbm(n, 6); c = fbm(n, 4, 8)
+    img = shade(col(base), 0.8 + 0.3 * b)
+    crack = (c > 0.62) & (c < 0.64)
+    img = np.where(crack[..., None], img * 0.7, img)
+    return img * (0.95 + 0.1 * rng.random((n, n)))[..., None]
+
+
+def tex_ground(n):
+    a = fbm(n, 6); b = fbm(n, 5, 3)
+    dry = col(0xb09a68); dirt = col(0x8d7650); grass = col(0x7f8b4c)
+    img = dry[None, None, :] * (0.85 + 0.25 * a[..., None])
+    g = np.clip((b - 0.5) * 4, 0, 1)[..., None]
+    img = img * (1 - g) + grass[None, None, :] * (0.8 + 0.35 * a[..., None]) * g
+    d = np.clip((fbm(n, 4, 6) - 0.62) * 5, 0, 1)[..., None]
+    img = img * (1 - d * 0.6) + dirt[None, None, :] * d * 0.6
+    return np.clip(img * (0.93 + 0.14 * rng.random((n, n)))[..., None], 0, 1)
+
+
+def tex_packed(n):
+    a = fbm(n, 6)
+    img = shade(col(0xa68d5e), 0.8 + 0.35 * a)
+    peb = rng.random((n, n)) > 0.992
+    img = np.where(peb[..., None], img * 0.6, img)
+    return img
+
+
+def tex_cobble(n):
+    d1, d2 = cellular(n, 10)
+    edge = (d2 - d1)
+    stone = fbm(n, 5)
+    base = shade(col(0xb5a07a), 0.7 + 0.45 * stone)
+    var = (rng.random((n, n)) * 0.0)  # заглушка
+    img = np.where((edge < 0.07)[..., None], col(0x4a3d2c)[None, None, :], base * (0.85 + 0.3 * np.clip(d1, 0, 1)[..., None]))
+    return img
+
+
+def tex_wood(n, base):
+    w = fbm(n, 5, 2)
+    ys, xs = np.mgrid[0:n, 0:n]
+    grain = 0.5 + 0.5 * np.sin(xs / n * 90 + w * 14)
+    img = shade(col(base), 0.65 + 0.4 * grain * (0.6 + 0.4 * w))
+    plank = (xs % 64) < 3
+    return np.where(plank[..., None], img * 0.55, img)
+
+
+def tex_tile(n):
+    ys, xs = np.mgrid[0:n, 0:n]
+    base = col(0x1f6f93); light = col(0xe9e2cf); dark = col(0x0f3f5c)
+    img = np.broadcast_to(base, (n, n, 3)).copy()
+    a = ((xs + ys) % 48) < 4; b = ((xs - ys) % 48) < 4
+    img = np.where((a | b)[..., None], light[None, None, :], img)
+    sq = ((xs % 48) < 3) | ((ys % 48) < 3)
+    img = np.where(sq[..., None], dark[None, None, :], img)
+    return img * (0.9 + 0.2 * fbm(n, 5))[..., None]
+
+
+def tex_stripes(n, c1, c2):
+    ys, xs = np.mgrid[0:n, 0:n]
+    m = ((xs // 64) % 2) == 0
+    img = np.where(m[..., None], col(c1)[None, None, :], col(c2)[None, None, :])
+    return img * (0.9 + 0.2 * fbm(n, 5))[..., None]
+
+
+def tex_straw(n):
+    ys, xs = np.mgrid[0:n, 0:n]
+    f = fbm(n, 6)
+    fib = 0.5 + 0.5 * np.sin(ys / n * 160 + f * 9)
+    return shade(col(0xc9a85a), 0.65 + 0.5 * fib * (0.5 + 0.5 * f))
+
+
+def tex_roofclay(n):
+    ys, xs = np.mgrid[0:n, 0:n]
+    f = fbm(n, 5)
+    ridge = 0.5 + 0.5 * np.sin(xs / n * 60)
+    return shade(col(0x7a4a32), 0.7 + 0.4 * ridge * (0.6 + 0.4 * f))
+
+
+def tex_brick(n, base=0xe6b184):
+    """Кладка обожжённого кирпича (ориентир: фото музейной реконструкции ворот Отрара) с рядами торцов брёвен."""
+    ys, xs = np.mgrid[0:n, 0:n]
+    rows = 26
+    rh = n / rows
+    row = (ys // rh).astype(int)
+    bw = rh * 2.6
+    off = np.where(row % 2 == 0, 0.0, bw / 2)
+    colm = ((xs + off) // bw).astype(int)
+    k = rng.random((rows + 1, int(n / bw) + 3))
+    tone = 0.82 + 0.3 * k[row, colm % k.shape[1]]
+    img = shade(col(base), tone * (0.9 + 0.2 * fbm(n, 5)))
+    my = (ys % rh) < 2.2
+    mx = ((xs + off) % bw) < 2.4
+    img = np.where((my | mx)[..., None], col(0xd9c19a)[None, None, :] * 0.95, img)
+    # круглые торцы брёвен: тёмные точки по сетке
+    for r in range(2, rows, 7):
+        for j in range(2):
+            cx = (j * n / 2 + (n / 4 if (r // 7) % 2 else 0)) % n
+            cy = r * rh
+            m = (xs - cx) ** 2 + (ys - cy) ** 2 < 11
+            img = np.where(m[..., None], col(0x6b4a30)[None, None, :], img)
+    return img
+
+
+def save_img(name, arr):
+    n = arr.shape[0]
+    img = bpy.data.images.new(name, n, n, alpha=False)
+    rgba = np.concatenate([np.clip(arr, 0, 1), np.ones((n, n, 1))], axis=2)
+    img.pixels.foreach_set(rgba.astype(np.float32).ravel())
+    p = os.path.join(CACHE, name + ".png")
+    img.filepath_raw = p
+    img.file_format = "PNG"
+    img.save()
+    return img
+
+
+MATS = {}
+TILE = {}  # размер тайла текстуры в метрах (для UV)
+
+
+def tmat(name, arr, rough=0.9, tile=3.0, metal=0.0, cull=True):
+    img = save_img(name, arr)
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    nt = m.node_tree
+    b = nt.nodes["Principled BSDF"]
+    b.inputs["Roughness"].default_value = rough
+    b.inputs["Metallic"].default_value = metal
+    t = nt.nodes.new("ShaderNodeTexImage")
+    t.image = img
+    nt.links.new(t.outputs["Color"], b.inputs["Base Color"])
+    m.use_backface_culling = cull
+    MATS[name] = m
+    TILE[name] = tile
+    return m
+
+
+def cmat(name, hexcol, rough=0.85, metal=0.0, cull=True):
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    b = m.node_tree.nodes["Principled BSDF"]
+    b.inputs["Base Color"].default_value = (*col(hexcol), 1)
+    b.inputs["Roughness"].default_value = rough
+    b.inputs["Metallic"].default_value = metal
+    m.use_backface_culling = cull
+    MATS[name] = m
+    TILE[name] = None
+    return m
+
+
+N = 512
+tmat("adobe_a", tex_adobe(N, 0xb89466), 0.95, 3.0)
+tmat("adobe_b", tex_adobe(N, 0xa57d52), 0.95, 3.0)
+tmat("adobe_d", tex_adobe(N, 0x8f6b45), 0.95, 3.0)
+tmat("brick", tex_brick(1024), 0.9, 2.0)
+tmat("plaster", tex_plaster(N, 0xe6d9bb), 0.9, 3.5)
+tmat("plaster_w", tex_plaster(N, 0xd8c39a), 0.9, 3.5)
+tmat("ground", tex_ground(1024), 1.0, 9.0)
+tmat("packed", tex_packed(N), 1.0, 4.0)
+tmat("cobble", tex_cobble(N), 0.95, 3.0)
+tmat("wood", tex_wood(N, 0x6b4a2b), 0.8, 2.0)
+tmat("wood_d", tex_wood(N, 0x3f2b19), 0.8, 2.0)
+tmat("tile", tex_tile(N), 0.45, 2.0)
+tmat("straw", tex_straw(N), 1.0, 2.5)
+tmat("clay_roof", tex_roofclay(N), 0.9, 2.0)
+tmat("awn_a", tex_stripes(N, 0xe9dfc6, 0xb04a35), 1.0, 2.0, cull=False)
+tmat("awn_b", tex_stripes(N, 0xe9dfc6, 0x2f6f8c), 1.0, 2.0, cull=False)
+cmat("iron", 0x2b2b2e, 0.5, 0.7)
+cmat("dark", 0x1b1511, 1.0)
+cmat("gold", 0xd0a33e, 0.35, 0.9)
+cmat("shrub", 0x6e7a3d, 1.0)
+cmat("shrub2", 0x8a8a4a, 1.0)
+cmat("rock", 0x8b8272, 1.0)
+cmat("cloth_g", 0x2e7d5a, 1.0, cull=False)
+cmat("cloth_r", 0xa63c2b, 1.0, cull=False)
+cmat("pot", 0x9a5b3a, 0.8)
+cmat("rope", 0xb69a64, 1.0)
+
+# =====================================================================
+# Помощники по геометрии
+# =====================================================================
+root = bpy.data.objects.new("otrar_city", None)
+bpy.context.collection.objects.link(root)
+UVMODE = {}
+
+
+CREATED = []
+
+
+def reg(o, mat, name, uv="box"):
+    CREATED.append(o)
+    o.name = name
+    o.data.materials.clear()
+    o.data.materials.append(MATS[mat])
+    o.parent = root
+    UVMODE[o.name] = uv
+    return o
+
+
+# Примитивы создаются напрямую через данные (bmesh), без bpy.ops: операторы обновляют всю сцену
+# на каждом вызове и при десятках тысяч деталей сборка замедлялась до часов.
+import bmesh as _bm
+
+
+def _make(name, build, loc, rot=(0, 0, 0), scale=(1, 1, 1), smooth=False):
+    bm = _bm.new()
+    build(bm)
+    me = bpy.data.meshes.new(name)
+    bm.to_mesh(me)
+    bm.free()
+    if smooth:
+        for p in me.polygons: p.use_smooth = True
+    o = bpy.data.objects.new(name, me)
+    bpy.context.collection.objects.link(o)
+    o.location = loc
+    o.rotation_euler = rot
+    o.scale = scale
+    return o
+
+
+def box(name, size, loc, mat, rot=(0, 0, 0)):
+    o = _make(name, lambda bm: _bm.ops.create_cube(bm, size=1.0), loc, rot, size)
+    return reg(o, mat, name)
+
+
+def cyl(name, r, h, loc, mat, verts=24, smooth=False, rot=(0, 0, 0)):
+    o = _make(name, lambda bm: _bm.ops.create_cone(bm, cap_ends=True, cap_tris=False, segments=verts, radius1=r, radius2=r, depth=h), loc, rot, smooth=smooth)
+    return reg(o, mat, name, "cyl")
+
+
+def cone(name, r1, r2, h, loc, mat, verts=24, smooth=False):
+    o = _make(name, lambda bm: _bm.ops.create_cone(bm, cap_ends=True, cap_tris=False, segments=verts, radius1=r1, radius2=r2, depth=h), loc, smooth=smooth)
+    return reg(o, mat, name, "cyl")
+
+
+def sphere(name, r, loc, mat, scale=(1, 1, 1)):
+    o = _make(name, lambda bm: _bm.ops.create_uvsphere(bm, u_segments=20, v_segments=12, radius=r), loc, scale=scale, smooth=True)
+    return reg(o, mat, name, "cyl")
+
+
+def torus(name, R, r, loc, mat, scale=(1, 1, 1)):
+    bpy.ops.mesh.primitive_torus_add(major_radius=R, minor_radius=r, major_segments=32, minor_segments=10, location=loc)
+    o = bpy.context.active_object
+    o.scale = scale
+    for p in o.data.polygons: p.use_smooth = True
+    return reg(o, mat, name, "cyl")
+
+
+def plane(name, size, loc, mat, rot=(0, 0, 0)):
+    bpy.ops.mesh.primitive_plane_add(size=1, location=loc, rotation=rot)
+    o = bpy.context.active_object
+    o.scale = (size[0], size[1], 1)
+    return reg(o, mat, name)
+
+
+def cut(target, cutter):
+    bpy.context.view_layer.objects.active = target
+    m = target.modifiers.new("cut", "BOOLEAN")
+    m.operation = "DIFFERENCE"; m.object = cutter; m.solver = "EXACT"
+    bpy.ops.object.modifier_apply(modifier=m.name)
+    bpy.data.objects.remove(cutter, do_unlink=True)
+
+
+
+
+def apply_uv(o):
+    mat = o.data.materials[0].name if o.data.materials else None
+    tile = TILE.get(mat)
+    me = o.data
+    if tile is None:
+        return
+    uv = me.uv_layers[0] if me.uv_layers else me.uv_layers.new(name="UVMap")
+    mw = o.matrix_world
+    nm = mw.to_3x3().inverted().transposed()
+    mode = UVMODE.get(o.name, "box")
+    cx, cy = mw.translation.x, mw.translation.y
+    for p in me.polygons:
+        n = (nm @ p.normal).normalized()
+        ax = max(range(3), key=lambda i: abs(n[i]))
+        pts = [mw @ me.vertices[me.loops[li].vertex_index].co for li in p.loop_indices]
+        if mode == "cyl" and ax != 2:
+            angs = [math.atan2(v.y - cy, v.x - cx) for v in pts]
+            if max(angs) - min(angs) > math.pi:
+                angs = [a + math.tau if a < 0 else a for a in angs]
+            for li, v, a in zip(p.loop_indices, pts, angs):
+                rr = max(0.5, math.hypot(v.x - cx, v.y - cy))
+                uv.data[li].uv = (a * rr / tile, v.z / tile)
+        else:
+            for li, v in zip(p.loop_indices, pts):
+                c = (v.y, v.z) if ax == 0 else (v.x, v.z) if ax == 1 else (v.x, v.y)
+                uv.data[li].uv = (c[0] / tile, c[1] / tile)
+
+
+
+
+
+def finalize(out_path, join_all=True):
+    """UV, объединение (по материалу или по группе 'имя/деталь'), экспорт."""
+    bpy.context.view_layer.update()
+    meshes = [o for o in bpy.data.objects if o.type == "MESH"]
+    for o in meshes:
+        apply_uv(o)
+    groups = {}
+    for o in meshes:
+        key = o.data.materials[0].name if join_all else o.name.split("/")[0]
+        groups.setdefault(key, []).append(o)
+    for key, objs in groups.items():
+        bpy.ops.object.select_all(action="DESELECT")
+        for o in objs:
+            o.select_set(True)
+        bpy.context.view_layer.objects.active = objs[0]
+        bpy.ops.object.join()
+        j = bpy.context.active_object
+        j.name = ("mesh_" + key) if join_all else key
+        if not join_all:
+            j.parent = None
+            # начало координат объекта = точка (0,0,0) из описания предмета, без лишнего поворота
+            bpy.ops.object.select_all(action="DESELECT"); j.select_set(True)
+            bpy.context.view_layer.objects.active = j
+            bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+    if not join_all:
+        bpy.data.objects.remove(root, do_unlink=True)
+    bpy.ops.object.select_all(action="SELECT")
+    bpy.ops.export_scene.gltf(filepath=out_path, export_format="GLB", export_apply=True,
+                              export_image_format="JPEG", export_jpeg_quality=82)
+    print("EXPORTED", out_path, os.path.getsize(out_path) // 1024, "KB;", len(groups), "objects")

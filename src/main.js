@@ -1,0 +1,832 @@
+import * as THREE from 'three';
+import { createWorld } from './world.js';
+import { createFX } from './fx.js';
+import { buildCast, loadGLB, loadProgress, storyAssets } from './cast.js';
+import { Director } from './director.js';
+import { createNature } from './nature.js';
+import { createAmbience } from './ambience.js';
+import { createVolleys } from './volley.js';
+import { stories } from './stories.js';
+import { LANGS, tr, getLang, setLang, onLang, applyStatic, storyText, STORY_I18N, getTheme, setTheme } from './i18n.js';
+
+const $ = (id) => document.getElementById(id);
+const viewport = $('viewport');
+const markersEl = $('markers');
+const card = $('card');
+
+const world = createWorld(viewport);
+const { scene, camera, renderer, composer } = world;
+const fx = createFX(scene, renderer);
+const ambience = createAmbience();
+['pointerdown', 'keydown'].forEach((ev) => window.addEventListener(ev, () => ambience.start(), { passive: true }));
+
+const camWorld = new THREE.Vector3();
+// камера живёт внутри «оснастки»: в обычном режиме она стоит в нуле, в VR переносит зрителя в точку съёмки
+const rig = new THREE.Group(); scene.add(rig); rig.add(camera);
+const inVR = () => renderer.xr.isPresenting;
+// ---------- состояние ----------
+let current = null; // { story, group, cast, director, markers }
+let t = 0;
+let playing = true;
+let speed = 1;
+let camMode = 'director'; // 'director' | 'free'
+let lastChapter = -1;
+let bannerTimer = 0;
+let clockTime = 0;
+const manual = { pos: new THREE.Vector3(), look: new THREE.Vector3(), fov: 30 };
+const orbit = { theta: 0, phi: 0.4, radius: 40, target: new THREE.Vector3() };
+
+const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+
+function resize() { world.resize(); }
+resize();
+
+// ---------- камера ----------
+function setCamUI() {
+  const b = $('cam-btn'); const k = camMode === 'director' ? 'camDirector' : 'camFree';
+  b.title = tr(k); b.setAttribute('aria-label', tr(k)); b.classList.toggle('on', camMode !== 'director');
+}
+function setCamMode(m) {
+  if (camMode !== m && m !== 'manual') toast(tr(m === 'free' ? 'hintFree' : 'hintDirector'), { ms: 2200 });
+  camMode = m;
+  setCamUI();
+  if (m === 'free') {
+    const d = camera.position.clone().sub(current.director.look);
+    orbit.target.copy(current.director.look);
+    orbit.radius = Math.max(6, d.length());
+    orbit.theta = Math.atan2(d.x, d.z);
+    orbit.phi = Math.asin(THREE.MathUtils.clamp(d.y / orbit.radius, -0.2, 1));
+  }
+}
+$('cam-btn').addEventListener('click', () => current && setCamMode(camMode === 'director' ? 'free' : 'director'));
+
+let vrShot = -2;
+let drag = null;
+renderer.domElement.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY, moved: false }; });
+window.addEventListener('pointerup', () => { drag = null; });
+window.addEventListener('pointermove', (e) => {
+  if (!drag || !current) return;
+  if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 5) return;
+  if (camMode !== 'free') setCamMode('free');
+  drag.moved = true;
+  orbit.theta -= (e.clientX - drag.x) * 0.006;
+  orbit.phi = THREE.MathUtils.clamp(orbit.phi + (e.clientY - drag.y) * 0.004, 0.03, 1.45);
+  drag.x = e.clientX; drag.y = e.clientY;
+});
+renderer.domElement.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  if (!current) return;
+  if (camMode !== 'free') setCamMode('free');
+  orbit.radius = THREE.MathUtils.clamp(orbit.radius * (1 + e.deltaY * 0.0012), 3, 160);
+}, { passive: false });
+
+function applyCamera(time) {
+  if (inVR()) {
+    // в шлеме головой управляет зритель; мы только ставим его в точку съёмки и разворачиваем к цели.
+    // Позиция меняется на склейках, внутри кадра стоим на месте — так меньше укачивает.
+    current.director.update(t, time);
+    const d = current.director;
+    if (vrShot !== d.shotIndex || vrShot === -2) {
+      vrShot = d.shotIndex ?? -1;
+      rig.position.set(d.pos.x, Math.max(0, d.pos.y - 1.6), d.pos.z);
+      rig.rotation.set(0, Math.atan2(d.pos.x - d.look.x, d.pos.z - d.look.z), 0);
+    }
+    return;
+  }
+  if (camMode === 'director') {
+    current.director.update(t, time);
+    camera.position.copy(current.director.pos);
+    // дрожь камеры в напряжённые моменты (задаётся в истории: shake: [[t0, t1, сила]])
+    for (const [a, b, amp] of current.story.shake || []) {
+      if (t > a && t < b) {
+        const env = Math.min(1, (t - a) / 1.5, (b - t) / 1.5) * amp;
+        camera.position.x += (Math.sin(time * 23.1) * 0.6 + Math.sin(time * 41.7) * 0.4) * env;
+        camera.position.y += (Math.sin(time * 29.3) * 0.6 + Math.sin(time * 53.9) * 0.4) * env;
+      }
+    }
+    camera.lookAt(current.director.look);
+    if (Math.abs(camera.fov - current.director.fov) > 0.01) { camera.fov = current.director.fov; camera.updateProjectionMatrix(); }
+  } else if (camMode === 'manual') {
+    camera.position.copy(manual.pos); camera.lookAt(manual.look);
+    if (camera.fov !== manual.fov) { camera.fov = manual.fov; camera.updateProjectionMatrix(); }
+  } else {
+    const { theta, phi, radius, target } = orbit;
+    camera.position.set(
+      target.x + radius * Math.sin(theta) * Math.cos(phi),
+      Math.max(0.6, target.y + radius * Math.sin(phi)),
+      target.z + radius * Math.cos(theta) * Math.cos(phi),
+    );
+    camera.lookAt(target);
+    if (camera.fov !== 42) { camera.fov = 42; camera.updateProjectionMatrix(); }
+  }
+}
+
+// ---------- загрузка истории ----------
+// ---------- экран загрузки: честный процент по скачанным байтам, этапы, факты ----------
+let cancelLoading = null;
+function startLoading(story) {
+  cancelLoading?.();
+  const el = $('loading'); el.classList.remove('hidden');
+  const urls = storyAssets(story);
+  urls.forEach((u) => loadGLB(u).catch(() => {}));
+  const facts = tr('facts');
+  let fi = Math.floor(Math.random() * facts.length);
+  const showFact = () => { const f = $('ld-fact'); f.textContent = tr('facts')[fi % tr('facts').length]; f.classList.remove('swap'); void f.offsetWidth; f.classList.add('swap'); fi++; };
+  showFact();
+  const factTimer = setInterval(showFact, 5500);
+  const t0 = performance.now();
+  let shown = 0, built = false;
+  const set = (p, stage) => {
+    shown = Math.max(shown, p);
+    $('ld-num').textContent = Math.round(shown * 100);
+    $('ld-fill').style.width = `${shown * 100}%`;
+    $('ld-clip-rect').setAttribute('y', String(140 - shown * 122));
+    if (stage) $('loading-sub').textContent = stage;
+  };
+  set(0, tr('ldWalls'));
+  cancelLoading = () => { clearInterval(timer); clearInterval(factTimer); };
+  const timer = setInterval(() => {
+    let loaded = 0, total = 0, unknown = 0;
+    for (const u of urls) {
+      const p = loadProgress.get(u);
+      if (!p) continue;
+      if (p.total) { loaded += Math.min(p.loaded, p.total); total += p.total; } else if (!p.done) unknown++;
+    }
+    const frac = total ? (loaded / total) * (unknown ? 0.85 : 1) : 0;
+    const p = built ? 1 : Math.min(0.92, frac * 0.92);
+    set(p, built ? tr('ldReady') : p < 0.45 ? tr('ldWalls') : p < 0.75 ? tr('ldPeople') : p < 0.9 ? tr('ldMotion') : tr('ldBuild'));
+  }, 120);
+  return {
+    async finish() {
+      built = true;
+      set(1, tr('ldReady'));
+      // короткая пауза, чтобы экран не мигал, если всё уже было скачано заранее
+      const wait = Math.max(500, 1100 - (performance.now() - t0));
+      await new Promise((r) => setTimeout(r, wait));
+      clearInterval(timer); clearInterval(factTimer);
+      el.classList.add('hidden');
+    },
+  };
+}
+
+async function loadStory(id) {
+  const token = (loadStory.token = (loadStory.token || 0) + 1);
+  if (current) { scene.remove(current.group); markersEl.innerHTML = ''; current.nature?.dispose(); }
+  current = null;
+  fx.reset();
+  const story = stories.find((s) => s.id === id);
+  document.querySelectorAll('#story-tabs button').forEach((b) => b.classList.toggle('active', b.dataset.id === id));
+  updateContentNote();
+  $('draft-note').textContent = storyText(story.id, 'draft') || story.draftNote || '';
+  const loader = startLoading(story);
+  closeCard();
+  setPlaying(false);
+
+  const group = new THREE.Group();
+  scene.add(group);
+  const sub = (s) => { $('loading-sub').textContent = s; };
+
+  if (story.env) {
+    const env = await loadGLB(story.env);
+    if (token !== loadStory.token) return;
+    const e = env.scene.clone(true);
+    e.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    group.add(e);
+  } else {
+    const g = new THREE.Mesh(new THREE.CircleGeometry(200, 64), new THREE.MeshStandardMaterial({ color: story.ground, roughness: 1 }));
+    g.rotation.x = -Math.PI / 2; g.receiveShadow = true; group.add(g);
+  }
+
+  const cast = await buildCast(story, group);
+  if (token !== loadStory.token) return;
+
+  fx.setEmitters(story.emitters);
+  fx.setFlags(story.flags);
+
+  // реквизит с окнами видимости
+  const markers = (story.hotspots || []).map((h, i) => {
+    const el = document.createElement('button');
+    el.className = `marker ${h.badge}`;
+    el.innerHTML = `<span class="core"></span><span class="tip"><i class="cat ${h.badge}"></i>${h.label}</span>`;
+    el.setAttribute('aria-label', h.label);
+    el.addEventListener('click', () => openCard(h, el));
+    markersEl.appendChild(el);
+    return { hotspot: h, el };
+  });
+
+  // главы и метки на таймлайне
+  const chap = $('chapters'); chap.innerHTML = '';
+  story.chapters.forEach((c, i) => {
+    const b = document.createElement('button');
+    b.innerHTML = `<span class="ct"></span><span class="cm">${fmt(c.t)}</span>`; b.dataset.i = i;
+    b.addEventListener('click', () => { seek(c.t); setPlaying(true); closePanels(); });
+    chap.appendChild(b);
+  });
+  $('ticks').innerHTML = story.chapters.slice(1).map((c) => `<i style="left:${(c.t / story.duration) * 100}%"></i>`).join('');
+
+  const nature = story.nature && story.groundAt ? createNature(group, story.groundAt, story.nature) : null;
+  current = { story, group, cast, director: new Director(story.camera), markers, nature, volley: story.volleys ? createVolleys(group, story.volleys) : null };
+  t = 0; lastChapter = -1; camMode = 'director'; setCamUI();
+  $('story-title').textContent = storyText(story.id, 'title') || story.title;
+  tick(0, true);
+  await loader.finish();
+  if (token !== loadStory.token) return;
+  setPlaying(true);
+}
+
+let seeking = false;
+function seek(sec) {
+  seeking = true;
+  t = Math.max(0, Math.min(current.story.duration, sec));
+  tick(0, true);
+  camera.getWorldPosition(camWorld);
+  fx.prewarm(t, camWorld, world.state);
+  seeking = false;
+  if (current) updateSubs(true, true);
+}
+
+// ---------- карточка ----------
+function openCard(h, el) {
+  setPlaying(false); closePanels();
+  $('card-badge').textContent = tr('badges')[h.badge];
+  $('card-badge').className = `badge ${h.badge}`;
+  $('card-title').textContent = h.title;
+  $('card-text').textContent = h.text;
+  $('card-sources').textContent = h.sources.join('; ');
+  cardHotspot = h;
+  $('ask-answer').classList.add('hidden'); $('ask-input').value = '';
+  showExamples();
+  card.classList.remove('hidden');
+  current.markers.forEach((m) => m.el.classList.toggle('selected', m.el === el));
+}
+// ---------- ИИ-ассистент ----------
+let cardHotspot = null;
+function chapterNow() {
+  const cs = current.story.chapters; let c = cs[0];
+  for (const x of cs) if (t >= x.t) c = x;
+  return c;
+}
+function showExamples() {
+  const box = $('ask-examples'); box.innerHTML = '';
+  for (const q of storyText(current.story.id, 'examples') || []) {
+    const b = document.createElement('button'); b.type = 'button'; b.textContent = q;
+    b.addEventListener('click', () => { $('ask-input').value = q; askAI(); });
+    box.appendChild(b);
+  }
+}
+const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+async function askAI() {
+  const q = $('ask-input').value.trim();
+  if (!q || !current) return;
+  const out = $('ask-answer');
+  out.classList.remove('hidden');
+  out.innerHTML = `<div class="who">${tr('aiName')}</div>${tr('aiSearching')}`;
+  $('ask-btn').disabled = true;
+  try {
+    const ch = chapterNow();
+    const r = await fetch('/api/ask', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ story: current.story.id, lang: getLang(), question: q, context: `глава «${ch.title}»${cardHotspot ? `; объект «${cardHotspot.title}»` : ''}`, hint: `${ch.title} ${cardHotspot?.label || ''}` }),
+    });
+    const d = await r.json();
+    let html = `<div class="who">${tr('aiName')}${d.model ? ' · ' + esc(d.model) : ''}</div>`;
+    if (!r.ok) html += `<div class="warn">${esc(d.error || 'Error')}</div>`;
+    else if (d.mode === 'offline') html += `<div class="warn">${tr('aiOffline')}</div>`;
+    else if (d.mode === 'error') html += `<div class="warn">${tr('aiError', esc(d.error))}</div>`;
+    else {
+      const ids = (d.citations || []).map((c) => c.id);
+      html += `<div>${esc(d.answer).replace(/\[([a-z0-9-]+)\]/gi, (m, id) => (ids.includes(id) ? `<sup>[${ids.indexOf(id) + 1}]</sup>` : ''))}</div>`;
+      if (d.insufficient) html += `<div class="warn">${tr('aiInsufficient')}</div>`;
+      if (d.trimmed) html += `<div class="warn">${tr('aiTrimmed')}</div>`;
+    }
+    (d.citations || []).forEach((c, i) => {
+      html += `<div class="cite ${c.kind}"><b>[${i + 1}] ${tr('kind')[c.kind] || c.kind}:</b> ${esc(c.text)}<br><i>${esc(c.source)}</i></div>`;
+    });
+    if (d.mode === 'offline' && !(d.citations || []).length) html += `<div>${tr('aiNothing')}</div>`;
+    out.innerHTML = html;
+  } catch (e) {
+    out.innerHTML = `<div class="who">${tr('aiName')}</div><div class="warn">${tr('aiNoNet')}</div>`;
+  } finally { $('ask-btn').disabled = false; }
+}
+$('ask-form').addEventListener('submit', (e) => { e.preventDefault(); askAI(); });
+$('ai-btn').addEventListener('click', () => {
+  if (!current) return;
+  setPlaying(false); closePanels();
+  const ch = chapterNow();
+  cardHotspot = null;
+  $('card-badge').textContent = tr('aiName'); $('card-badge').className = 'badge version';
+  $('card-title').textContent = tr('aiAboutChapter', chTitle(current.story.chapters.indexOf(ch)));
+  const cue = (current.story.subtitles || []).find((c) => c[0] >= ch.t - 1);
+  $('card-text').textContent = cue ? (cue[LANG_COL[getLang()]] || cue[2]) : ch.caption;
+  $('card-sources').textContent = tr('aiSourcesSee');
+  $('ask-answer').classList.add('hidden'); $('ask-input').value = '';
+  showExamples();
+  card.classList.remove('hidden');
+  $('ask-input').focus();
+});
+
+function closeCard() {
+  card.classList.add('hidden');
+  current?.markers.forEach((m) => m.el.classList.remove('selected'));
+}
+$('card-close').addEventListener('click', closeCard);
+
+// ---------- всплывающие уведомления ----------
+const shown = new Set();
+function toast(text, { ms = 2600, once = '', icon = '' } = {}) {
+  if (!text) return;
+  if (once) { if (shown.has(once) || store(`iztime.hint.${once}`)) return; shown.add(once); store(`iztime.hint.${once}`, '1'); }
+  const box = $('toasts');
+  while (box.children.length > 2) box.firstChild.remove();
+  const el = document.createElement('div'); el.className = 'toast';
+  el.innerHTML = `${icon ? `<b>${icon}</b>` : ''}<span></span>`; el.querySelector('span').textContent = text;
+  box.appendChild(el);
+  setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 400); }, ms);
+}
+
+// ---------- плеер ----------
+function setPlaying(v) {
+  playing = v; const b = $('play-btn');
+  if (voice?.audio) { if (playing) voice.audio.play().catch(() => {}); else voice.audio.pause(); }
+  b.classList.toggle('paused', !playing); b.title = tr(playing ? 'pause' : 'play'); b.setAttribute('aria-label', b.title);
+  $('stage').classList.toggle('is-paused', !playing);
+  if (playing && current && inPlayer()) setTimeout(() => { if (playing) toast(tr('hintPause'), { ms: 5200, once: 'pause', icon: '⏸' }); }, 9000);
+}
+$('play-btn').addEventListener('click', () => {
+  if (!current) return;
+  if (!playing && t >= current.story.duration) seek(0);
+  setPlaying(!playing);
+});
+function chapterIndex() { const cs = current.story.chapters; let i = 0; for (let k = 0; k < cs.length; k++) if (t >= cs[k].t) i = k; return i; }
+function jumpChapter(d) {
+  if (!current) return;
+  const cs = current.story.chapters; let i = chapterIndex();
+  // «назад» в первые секунды главы ведёт к предыдущей, иначе — к началу текущей
+  if (d < 0) i = t - cs[i].t > 3 ? i : Math.max(0, i - 1); else i = Math.min(cs.length - 1, i + 1);
+  seek(cs[i].t); setPlaying(true);
+}
+$('prev-btn').addEventListener('click', () => jumpChapter(-1));
+$('next-btn').addEventListener('click', () => jumpChapter(1));
+$('shot-btn').addEventListener('click', () => {
+  if (!current) return;
+  composer.render();
+  renderer.domElement.toBlob((b) => {
+    if (!b) return;
+    const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `iztime-${current.story.id}-${fmt(t).replace(':', '-')}.jpg`;
+    a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); toast(tr('shotSaved'), { icon: '✓' });
+  }, 'image/jpeg', 0.9);
+});
+$('share-btn').addEventListener('click', async () => {
+  if (!current) return;
+  const url = `${location.origin}${location.pathname}#/${current.story.id}?t=${Math.floor(t)}`;
+  try { await navigator.clipboard.writeText(url); toast(tr('linkCopied'), { icon: '✓' }); } catch { toast(url, { ms: 7000 }); }
+});
+// двойной щелчок по сцене — полный экран
+renderer.domElement.addEventListener('dblclick', () => toggleFullscreen());
+$('timeline').addEventListener('input', (e) => { if (current) seek((Number(e.target.value) / 1000) * current.story.duration); });
+const SPEEDS = [0.5, 1, 1.5, 2];
+$('speed').addEventListener('click', () => { speed = SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length]; $('speed').textContent = `${speed}×`; toast(`${tr('speed')}: ${speed}×`, { ms: 1200 }); if (voice.audio) voice.audio.playbackRate = speed * (voice.rate || 1); });
+window.addEventListener('keydown', (e) => {
+  if (!inPlayer() || document.activeElement?.tagName === 'INPUT') return;
+  if (e.code === 'Space') { e.preventDefault(); $('play-btn').click(); }
+  else if (e.code === 'ArrowRight' && current) seek(t + 5);
+  else if (e.code === 'ArrowLeft' && current) seek(t - 5);
+  else if (e.code === 'KeyF') toggleFullscreen();
+  else if (e.code === 'KeyC') $('subs-btn').click();
+  else if (e.code === 'KeyM') $('voice-toggle').click();
+  else if (e.code === 'BracketLeft') jumpChapter(-1);
+  else if (e.code === 'BracketRight') jumpChapter(1);
+  else if (e.code === 'Escape') { closePanels(); closeCard(); }
+  wake();
+});
+
+// ---------- панели, полный экран, автоскрытие ----------
+const stage = $('stage');
+function closePanels() { document.querySelectorAll('.panel').forEach((p) => p.classList.add('hidden')); stage.classList.remove('panel-open'); }
+function togglePanel(id) {
+  const p = $(id); const open = p.classList.contains('hidden');
+  closePanels(); if (open) { p.classList.remove('hidden'); stage.classList.add('panel-open'); }
+}
+$('chapters-btn').addEventListener('click', () => togglePanel('chapter-panel'));
+$('info-btn').addEventListener('click', () => togglePanel('info-panel'));
+document.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', closePanels));
+function toggleFullscreen() {
+  if (document.fullscreenElement) document.exitFullscreen?.();
+  else (stage.requestFullscreen || stage.webkitRequestFullscreen)?.call(stage);
+}
+$('fs-btn').addEventListener('click', toggleFullscreen);
+// ---------- VR (WebXR): кнопка видна только там, где браузер умеет immersive-vr ----------
+renderer.xr.enabled = true;
+renderer.xr.setReferenceSpaceType('local-floor');
+navigator.xr?.isSessionSupported?.('immersive-vr').then((ok) => { if (ok) $('vr-btn').classList.remove('hidden'); }).catch(() => {});
+$('vr-btn').addEventListener('click', async () => {
+  if (!current) return;
+  const active = renderer.xr.getSession();
+  if (active) { active.end(); return; }
+  try {
+    const session = await navigator.xr.requestSession('immersive-vr', { optionalFeatures: ['local-floor', 'bounded-floor'] });
+    vrShot = -2;
+    await renderer.xr.setSession(session);
+    $('vr-btn').classList.add('on'); setPlaying(true); toast(tr('vrStart'), { ms: 5000 });
+    session.addEventListener('end', () => {
+      $('vr-btn').classList.remove('on'); rig.position.set(0, 0, 0); rig.rotation.set(0, 0, 0); world.resize();
+    });
+  } catch { toast(tr('vrNo')); }
+});
+document.addEventListener('fullscreenchange', () => {
+  stage.classList.toggle('is-fs', !!document.fullscreenElement);
+  const k = document.fullscreenElement ? 'exitFs' : 'fullscreen'; $('fs-btn').title = tr('fullscreen');
+  setTimeout(() => world.resize(), 60);
+});
+let idleTimer = 0;
+function wake() {
+  app.classList.remove('idle'); clearTimeout(idleTimer);
+  idleTimer = setTimeout(() => { if (playing && card.classList.contains('hidden') && !stage.classList.contains('panel-open')) app.classList.add('idle'); }, 2600);
+}
+['pointermove', 'pointerdown', 'touchstart'].forEach((ev) => window.addEventListener(ev, wake, { passive: true }));
+// подсказка с главой при наведении на шкалу
+$('tl').addEventListener('pointermove', (e) => {
+  if (!current) return;
+  const r = $('tl').getBoundingClientRect(); const k = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
+  const tt = k * current.story.duration; let c = current.story.chapters[0];
+  for (const x of current.story.chapters) if (tt >= x.t) c = x;
+  const tip = $('tl-tip'); tip.textContent = `${fmt(tt)} · ${chTitle(current.story.chapters.indexOf(c))}`; tip.style.left = `${k * 100}%`; tip.classList.remove('hidden');
+});
+$('tl').addEventListener('pointerleave', () => $('tl-tip').classList.add('hidden'));
+
+// ---------- заголовки глав и подписи ----------
+function updateChapter() {
+  const cs = current.story.chapters;
+  let idx = 0;
+  for (let i = 0; i < cs.length; i++) if (t >= cs[i].t) idx = i;
+  if (idx !== lastChapter) {
+    lastChapter = idx;
+    $('chapter-banner').querySelector('.n').textContent = tr('chapterOf', idx + 1, cs.length);
+    $('chapter-now').textContent = chTitle(idx);
+    document.querySelectorAll('#chapters .ct').forEach((el, i) => { el.textContent = chTitle(i); });
+    $('chapter-banner').querySelector('.t').textContent = chTitle(idx);
+    const bn = $('chapter-banner'); bn.classList.remove('show'); void bn.offsetWidth; bn.classList.add('show');
+    if (playing && !seeking) { const f = $('fade'); f.classList.remove('dip'); void f.offsetWidth; f.classList.add('dip'); }
+    bannerTimer = 4;
+    document.querySelectorAll('#chapters button').forEach((b, i) => b.classList.toggle('active', i === idx));
+  }
+}
+
+const chTitle = (i) => (storyText(current.story.id, 'chapters') || [])[i] || current.story.chapters[i].title;
+// ---------- субтитры ----------
+const LANG_COL = { ru: 2, kk: 3, en: 4 };
+let subsOn = (() => { try { return localStorage.getItem('iztime.subs') !== 'off'; } catch { return true; } })();
+let lastCue = null, voiceCue = null;
+function updateSubs(force = false, jumped = false) {
+  const cap = $('caption');
+  const list = current.story.subtitles || [];
+  if (!voice.ready[`${current.story.id}/${getLang()}`]) voiceIndex(getLang());
+  const times = cueTimes();
+  const ci = times.findIndex((c) => t >= c[0] && t < c[1]);
+  const anyCue = ci >= 0 ? list[ci] : null;
+  if (anyCue !== voiceCue || jumped) { voiceCue = anyCue; voiceSync(ci, ci >= 0 ? times[ci][0] : 0, jumped); }
+  const cue = subsOn ? anyCue : null;
+  if (cue === lastCue && !force) return;
+  lastCue = cue;
+  if (!cue) { cap.classList.add('hidden'); return; }
+  const txt = $('caption-text');
+  txt.textContent = cue[LANG_COL[getLang()]] || cue[2];
+  cap.classList.remove('hidden');
+  txt.classList.remove('cue-in'); void txt.offsetWidth; txt.classList.add('cue-in');
+}
+function setSubsUI() {
+  const b = $('subs-btn'); const k = subsOn ? 'subsOn' : 'subsOff';
+  b.classList.toggle('on', subsOn); b.title = tr(k); b.setAttribute('aria-label', tr(k)); b.setAttribute('aria-pressed', String(subsOn));
+}
+$('subs-btn').addEventListener('click', () => {
+  subsOn = !subsOn; try { localStorage.setItem('iztime.subs', subsOn ? 'on' : 'off'); } catch { /* приватный режим */ }
+  setSubsUI(); toast(tr(subsOn ? 'subsOn' : 'subsOff'), { ms: 1300 }); if (current) updateSubs(true);
+});
+$('voice-btn').addEventListener('click', () => togglePanel('voice-panel'));
+
+// ---------- озвучка рассказчика ----------
+const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch { return null; } };
+const voice = { on: store('iztime.voice') !== 'off', vol: Number(store('iztime.vol') ?? 0.9), index: {}, ready: {}, audio: null, cue: -1, lang: null };
+// время фраз для текущего языка: из подгонки под озвучку, иначе из сценария
+function cueTimes() {
+  const list = current.story.subtitles || [];
+  const idx = voice.ready[`${current.story.id}/${getLang()}`];
+  return list.map((c, i) => (idx?.[i]?.start != null ? [idx[i].start, idx[i].end] : [c[0], c[1]]));
+}
+async function voiceIndex(lang) {
+  const id = current?.story.id; if (!id) return null;
+  const key = `${id}/${lang}`;
+  if (!(key in voice.index)) {
+    voice.index[key] = fetch(`/audio/${id}/${lang}/index.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null)
+      .then((j) => { voice.ready[key] = j; if (current) updateSubs(true, true); return j; });
+  }
+  return voice.index[key];
+}
+function voiceStop() { if (voice.audio) { voice.audio.pause(); voice.audio = null; } voice.cue = -1; }
+async function voicePlay(i, offset = 0) {
+  if (!voice.on || !current || i < 0) return;
+  const lang = getLang();
+  const idx = await voiceIndex(lang);
+  $('voice-missing').classList.toggle('hidden', !!idx?.[i]);
+  if (i !== voice.want) return;
+  if (!idx?.[i]) { voiceStop(); return; }
+  const entry = idx[i];
+  if (offset * (entry.rate || 1) > entry.dur - 0.2) return;
+  offset *= entry.rate || 1;
+  const a = new Audio(`/audio/${current.story.id}/${lang}/${entry.file}`);
+  a.volume = voice.vol; a.playbackRate = speed * (entry.rate || 1); a.preservesPitch = true; voice.rate = entry.rate || 1;
+  a.currentTime = offset;
+  if (voice.audio) voice.audio.pause();
+  voice.audio = a; voice.cue = i; voice.lang = lang;
+  if (playing) a.play().catch(() => {});
+  // заранее подгружаем следующую фразу
+  if (idx[i + 1]) { const n = new Audio(`/audio/${current.story.id}/${lang}/${idx[i + 1].file}`); n.preload = 'auto'; }
+}
+// вызывается при смене фразы субтитров или после перемотки
+function voiceSync(i, cueStart, jumped) {
+  voice.want = i;
+  // после перемотки старая фраза не должна звучать поверх новой (или поверх фразы без файла)
+  if (jumped) voiceStop();
+  if (i < 0) return;
+  if (voice.cue === i && voice.lang === getLang() && !jumped) return;
+  voicePlay(i, jumped ? Math.max(0, t - cueStart) : 0);
+}
+function setVoiceUI() {
+  const k = voice.on ? 'voiceOn' : 'voiceOff';
+  $('voice-btn').classList.toggle('on', voice.on); $('voice-btn').title = tr(k);
+  $('voice-state').textContent = tr(k); $('voice-toggle').classList.toggle('on', voice.on);
+  $('voice-vol').value = String(voice.vol);
+}
+$('voice-toggle').addEventListener('click', () => {
+  voice.on = !voice.on; store('iztime.voice', voice.on ? 'on' : 'off'); setVoiceUI(); toast(tr(voice.on ? 'voiceOn' : 'voiceOff'), { ms: 1300 });
+  if (!voice.on) voiceStop(); else if (current) { lastCue = undefined; updateSubs(true, true); }
+});
+$('voice-vol').addEventListener('input', (e) => { voice.vol = Number(e.target.value); store('iztime.vol', String(voice.vol)); if (voice.audio) voice.audio.volume = voice.vol; });
+setVoiceUI();
+setSubsUI();
+
+// ---------- метки (3D → экран) ----------
+const tmp = new THREE.Vector3(), tmp0 = new THREE.Vector3(), occA = new THREE.Vector3(), occDir = new THREE.Vector3();
+const occRay = new THREE.Raycaster();
+function updateMarkers() {
+  const w = viewport.clientWidth, h = viewport.clientHeight;
+  const off = playing && camMode === 'director';
+  markersEl.classList.toggle('off', off);
+  if (off) return;
+  for (const m of current.markers) {
+    const hs = m.hotspot;
+    const on = t >= hs.vis[0] && t <= hs.vis[1];
+    if (!on) { m.el.style.display = 'none'; continue; }
+    if (hs.at) tmp.set(...hs.at);
+    else { if (!current.cast.anchor(hs.actor, tmp)) { m.el.style.display = 'none'; continue; } tmp.y += hs.lift ?? 2.6; }
+    tmp0.copy(tmp);
+    tmp.project(camera);
+    const visible = tmp.z < 1 && tmp.z > -1 && Math.abs(tmp.x) < 1.1 && Math.abs(tmp.y) < 1.1;
+    m.el.style.display = visible ? 'grid' : 'none';
+    // метка за стеной не видна: раз в ~0,3 с проверяем лучом, не загорожена ли точка
+    if (visible && (m.checkT = (m.checkT || 0) - 1) <= 0) {
+      m.checkT = 18;
+      const target = hs.at ? occA.set(...hs.at) : occA.copy(tmp0);
+      occDir.copy(target).sub(camera.position); const dist = occDir.length(); occDir.normalize();
+      occRay.set(camera.position, occDir); occRay.far = dist - 1.2;
+      m.occluded = occRay.intersectObject(current.group.children[0], true).length > 0;
+    }
+    m.el.classList.toggle('occluded', !!m.occluded);
+    const px = (tmp.x * 0.5 + 0.5) * w;
+    m.el.classList.toggle('flip', px > w - 180);
+    m.el.style.left = `${px}px`;
+    m.el.style.top = `${(-tmp.y * 0.5 + 0.5) * h}px`;
+  }
+}
+
+// ---------- кадр ----------
+function tick(dt, force = false) {
+  const s = current.story;
+  const lk = camMode === 'director' ? current.director.look : camMode === 'manual' ? manual.look : orbit.target;
+  world.setTimeOfDay(s.tod, t, [Math.round(lk.x / 8) * 8, 0, Math.round(lk.z / 8) * 8]);
+  current.cast.update(t, dt * speed, camera);
+  camera.getWorldPosition(camWorld);
+  fx.update(force ? 0 : dt * speed, t, camWorld, current.cast.movers, world.state);
+  current.volley?.update(t);
+  updateChapter();
+  updateSubs();
+  current.nature?.update(force ? 0 : dt * speed, world.state, camWorld);
+  $('time-label').textContent = `${fmt(t)} / ${fmt(s.duration)}`;
+  $('timeline').value = String(Math.round((t / s.duration) * 1000));
+  $('tl-fill').style.width = `${(t / s.duration) * 100}%`;
+}
+
+// режим определяем по классу, а не по всей строке className (там бывает ещё 'idle')
+const inPlayer = () => document.getElementById('app').classList.contains('mode-player');
+const clock = new THREE.Clock();
+function frame() {
+  const dt = Math.min(clock.getDelta(), 0.1);
+  clockTime += dt;
+  if (current) {
+    if (playing) {
+      t += dt * speed;
+      if (t >= current.story.duration) { t = current.story.duration; setPlaying(false); }
+    }
+    if (inPlayer()) tick(playing ? dt : 0);
+    applyCamera(clockTime);
+    updateMarkers();
+    world.updateClouds(dt);
+    // атмосфера: тише на паузе и при выключенной озвучке, гул — в сценах с дрожью камеры
+    let tension = 0; for (const [a, b] of current.story.shake || []) if (t > a && t < b) tension = Math.min(1, (t - a) / 3, (b - t) / 3);
+    ambience.update(inPlayer() && voice.on ? voice.vol * (playing ? 1 : 0.35) : 0, world.state.night, tension, clockTime);
+    if (bannerTimer > 0) { bannerTimer -= dt; if (bannerTimer <= 0) $('chapter-banner').classList.remove('show'); }
+  }
+  if (inVR()) renderer.render(scene, camera);
+  else if (inPlayer()) composer.render();
+}
+
+// ---------- вкладки ----------
+const tabs = $('story-tabs');
+const READY = new Set(['otrar']); // заготовки остальных историй не показываем жюри как готовые
+function renderTabs() {
+  tabs.innerHTML = '';
+  for (const s of stories) {
+    const b = document.createElement('button');
+    b.textContent = storyText(s.id, 'title') || s.title; b.dataset.id = s.id;
+    b.classList.toggle('active', current?.story.id === s.id);
+    if (!READY.has(s.id)) { b.disabled = true; b.title = tr('soon'); }
+    b.addEventListener('click', () => openStory(s.id));
+    tabs.appendChild(b);
+  }
+}
+
+// ---------- главная страница ----------
+const app = $('app');
+function renderHome() {
+  const grid = $('story-grid'); grid.innerHTML = '';
+  const main = stories.find((x) => x.id === 'otrar');
+  $('hero-stats').innerHTML = [[Math.round(main.duration / 60), tr('minutes')], [main.chapters.length, tr('statChapters')], ['3', tr('statLangs').replace(/^3\s*/, '')], ['✓', tr('statVoice')], ['§', tr('statSources')]]
+    .map(([n, l]) => `<li><b>${n}</b><span>${l}</span></li>`).join('');
+  // лента глав: кадр, номер, название — щелчок открывает историю с этого места
+  const strip = $('strip'); strip.innerHTML = '';
+  const titles = storyText('otrar', 'chapters') || [];
+  main.chapters.forEach((c, i) => {
+    const b = document.createElement('button'); b.className = 'chap';
+    b.innerHTML = `<span class="im" style="background-image:url('/img/ch-otrar-${i}.jpg')"></span><span class="no">${String(i + 1).padStart(2, '0')}</span><span class="nm"></span><span class="tm">${fmt(c.t)}</span>`;
+    b.querySelector('.nm').textContent = titles[i] || c.title;
+    b.addEventListener('click', () => openStory('otrar', c.t));
+    strip.appendChild(b);
+  });
+  for (const s of stories) {
+    const ready = READY.has(s.id);
+    if (ready) continue;
+    const el = document.createElement('article');
+    el.className = 'story-card' + (ready ? '' : ' soon');
+    const meta = ready ? `${Math.round(s.duration / 60)} ${tr('minutes')} · ${s.chapters.length} ${tr('chapters')}` : tr('soon');
+    el.innerHTML = `<div class="thumb"${ready ? ` style="background-image:url('/img/story-${s.id}.jpg')"` : ''}><span class="thumb-label">${ready ? '' : tr('soon')}</span></div>
+      <div class="body"><div class="years">${storyText(s.id, 'years')}</div><h3>${storyText(s.id, 'title')}</h3>
+      <p>${storyText(s.id, 'blurb')}</p><div class="meta">${meta}</div>
+      ${ready ? `<button class="cta small">${tr('watch')}</button>` : ''}</div>`;
+    if (ready) { el.addEventListener('click', () => openStory(s.id)); el.tabIndex = 0; el.addEventListener('keydown', (e) => { if (e.key === 'Enter') openStory(s.id); }); }
+    grid.appendChild(el);
+  }
+  $('hero-story').textContent = storyText('otrar', 'title');
+}
+$('hero-cta').addEventListener('click', () => openStory('otrar'));
+$('how-btn').addEventListener('click', () => $('how-title').scrollIntoView({ behavior: 'smooth', block: 'start' }));
+$('strip-prev').addEventListener('click', () => $('strip').scrollBy({ left: -$('strip').clientWidth * 0.8, behavior: 'smooth' }));
+$('strip-next').addEventListener('click', () => $('strip').scrollBy({ left: $('strip').clientWidth * 0.8, behavior: 'smooth' }));
+// появление блоков при прокрутке и лёгкий параллакс заставки за курсором
+const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }), { threshold: 0.12 });
+document.querySelectorAll('.reveal').forEach((el) => io.observe(el));
+const heroEl = document.querySelector('.hero');
+heroEl.addEventListener('pointermove', (e) => {
+  const r = heroEl.getBoundingClientRect();
+  heroEl.style.setProperty('--px', ((e.clientX - r.left) / r.width - 0.5).toFixed(3)); heroEl.style.setProperty('--py', ((e.clientY - r.top) / r.height - 0.5).toFixed(3));
+});
+heroEl.addEventListener('pointerleave', () => { heroEl.style.setProperty('--px', 0); heroEl.style.setProperty('--py', 0); });
+function openStory(id, at) {
+  const h = `#/${id}${at ? `?t=${Math.floor(at)}` : ''}`;
+  if (location.hash !== h) history.pushState(null, '', h);
+  showPlayer(id, at);
+}
+async function showPlayer(id, at) {
+  app.className = 'mode-player';
+  world.resize(); wake();
+  if (current?.story.id !== id) await loadStory(id); else setPlaying(true);
+  if (at > 0 && current?.story.id === id) { seek(at); setPlaying(true); }
+  renderTabs(); updateContentNote();
+}
+function showHome() {
+  app.className = 'mode-home';
+  voiceStop();
+  if (current) setPlaying(false);
+  closeCard();
+  window.scrollTo(0, 0);
+}
+$('home-btn').addEventListener('click', () => { history.pushState(null, '', '#/'); showHome(); });
+function route() {
+  const [id, q] = location.hash.replace(/^#\/?/, '').split('?');
+  const at = Number(new URLSearchParams(q || '').get('t')) || 0;
+  if (READY.has(id)) showPlayer(id, at); else showHome();
+}
+window.addEventListener('popstate', route);
+
+// ---------- язык и тема ----------
+function renderLang() {
+  const box = $('lang-switch');
+  if (!box.dataset.built) {
+    box.dataset.built = '1';
+    box.innerHTML = '<span class="ind" aria-hidden="true"></span>';
+    for (const l of LANGS) {
+      const b = document.createElement('button');
+      b.textContent = l.label; b.lang = l.id; b.dataset.id = l.id;
+      b.addEventListener('click', (e) => { if (l.id !== getLang()) transition('lang', () => setLang(l.id), e); });
+      box.appendChild(b);
+    }
+  }
+  const i = LANGS.findIndex((l) => l.id === getLang());
+  box.style.setProperty('--i', i);
+  box.querySelectorAll('button').forEach((b) => { const on = b.dataset.id === getLang(); b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
+}
+function updateContentNote() {
+  const n = $('content-note'); const msg = tr('contentNote');
+  n.classList.add('hidden');
+  if (msg && inPlayer()) toast(msg, { ms: 6000 });
+}
+onLang(() => {
+  renderLang(); renderHome(); renderTabs(); updateContentNote();
+  if (current) $('draft-note').textContent = storyText(current.story.id, 'draft') || current.story.draftNote || '';
+  setPlaying(playing);
+  setSubsUI(); setVoiceUI();
+  if (current) { setCamUI(); lastChapter = -1; updateSubs(true, true); $('story-title').textContent = storyText(current.story.id, 'title') || current.story.title; }
+  if (!card.classList.contains('hidden') && current) showExamples();
+});
+$('theme-btn').addEventListener('click', (e) => transition('theme', () => setTheme(getTheme() === 'dark' ? 'light' : 'dark'), e));
+
+// анимации смены темы (круговое раскрытие от кнопки) и языка (текст «перелистывается»)
+function transition(kind, apply, e) {
+  const root = document.documentElement;
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (e) {
+    const r = e.currentTarget.getBoundingClientRect();
+    root.style.setProperty('--vt-x', `${r.left + r.width / 2}px`);
+    root.style.setProperty('--vt-y', `${r.top + r.height / 2}px`);
+  }
+  if (reduce) { apply(); return; }
+  if (kind === 'lang') {
+    root.classList.remove('lang-anim'); void root.offsetWidth;
+    apply(); root.classList.add('lang-anim');
+    setTimeout(() => root.classList.remove('lang-anim'), 700);
+    return;
+  }
+  if (document.startViewTransition) {
+    root.dataset.vt = kind;
+    const vt = document.startViewTransition(apply);
+    vt.finished.finally(() => { delete root.dataset.vt; });
+  } else {
+    root.classList.add(`fallback-${kind}`);
+    apply();
+    setTimeout(() => root.classList.remove(`fallback-${kind}`), 600);
+  }
+  if (kind === 'theme') { const b = $('theme-btn'); b.classList.remove('spin'); void b.offsetWidth; b.classList.add('spin'); }
+}
+
+// для отладки в консоли
+// проверка камеры: где камера внутри геометрии или вид на цель перекрыт
+function checkCam(step = 0.5) {
+  const env = current.group.children[0];
+  const rc = new THREE.Raycaster();
+  const bad = [];
+  for (let tt = 0; tt <= current.story.duration; tt += step) {
+    current.director.update(tt, 0);
+    const pos = current.director.pos.clone(), look = current.director.look.clone();
+    const dir = pos.clone().sub(look); const dist = dir.length(); dir.normalize();
+    rc.set(look, dir); rc.far = dist;
+    const hit = rc.intersectObject(env, true)[0];
+    // камера слишком близко к поверхности: лучи в 6 сторон
+    let near = 99;
+    for (const v of [[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]]) {
+      rc.set(pos, new THREE.Vector3(...v)); rc.far = 1.5;
+      const h = rc.intersectObject(env, true)[0]; if (h) near = Math.min(near, h.distance);
+    }
+    if ((hit && hit.distance < dist - 0.3) || near < 0.45) bad.push({ t: +tt.toFixed(1), blocked: hit ? +(dist - hit.distance).toFixed(1) : 0, near: +near.toFixed(2), obj: hit?.object.name });
+  }
+  return bad;
+}
+function heightAt(x, z) {
+  const rc = new THREE.Raycaster(new THREE.Vector3(x, 200, z), new THREE.Vector3(0, -1, 0));
+  const h = rc.intersectObject(current.group.children[0], true)[0];
+  return h ? +h.point.y.toFixed(2) + ' ' + h.object.name : null;
+}
+async function snapshot(name, w = 1600, h = 900) {
+  const prev = [renderer.domElement.width, renderer.domElement.height];
+  renderer.setSize(w, h, false); composer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix();
+  composer.render();
+  const data = renderer.domElement.toDataURL('image/jpeg', 0.84);
+  world.resize();
+  return fetch('/api/dev-snapshot', { method: 'POST', body: JSON.stringify({ name, data }) }).then((r) => r.status);
+}
+window.iztime = { rig, toast, get voice() { return voice; }, snapshot, checkCam, heightAt, scene, get cur() { return current; }, get t() { return t; }, look: (p, l, fov = 30) => { manual.pos.set(...p); manual.look.set(...l); manual.fov = fov; camMode = 'manual'; }, actor: (id, i = 0) => { const v = new THREE.Vector3(); return current.cast.anchor(id, v) ? v.toArray() : null; }, seek: (x) => seek(x), setCam: (m) => setCamMode(m), get story() { return current?.story; } };
+
+applyStatic(); renderLang(); renderHome(); renderTabs(); updateContentNote(); setPlaying(false);
+// пока человек читает главную, тихо скачиваем модели главной истории — потом сцена откроется быстрее
+const prefetch = () => storyAssets(stories[0]).forEach((u) => loadGLB(u).catch(() => {}));
+(window.requestIdleCallback || ((f) => setTimeout(f, 1500)))(prefetch, { timeout: 3000 });
+renderer.setAnimationLoop(frame);
+route();

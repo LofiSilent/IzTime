@@ -1,0 +1,438 @@
+// Актёры: персонажи (толпы, палитры, анимации), верблюды и реквизит.
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
+
+const loader = new GLTFLoader();
+const cache = new Map();
+// сколько байт каждого файла уже скачано — для честной полосы загрузки
+export const loadProgress = new Map(); // url -> { loaded, total, done }
+export function loadGLB(url) {
+  if (!cache.has(url)) {
+    loadProgress.set(url, { loaded: 0, total: 0, done: false });
+    cache.set(url, new Promise((resolve, reject) => {
+      loader.load(url, (g) => { const p = loadProgress.get(url); p.done = true; p.loaded = p.total = Math.max(p.total, p.loaded, 1); resolve(g); },
+        (e) => { const p = loadProgress.get(url); p.loaded = e.loaded; if (e.lengthComputable) p.total = e.total; },
+        reject);
+    }));
+  }
+  return cache.get(url);
+}
+// какие файлы нужны истории — чтобы качать их все сразу и показывать общий процент
+export function storyAssets(story) {
+  const urls = new Set();
+  if (story.env) urls.add(story.env);
+  urls.add('/models/anim/UAL1_Standard.glb');
+  if (story.props?.length) urls.add('/models/props.glb');
+  for (const a of story.actors || []) if (a.kind === 'character') urls.add(`/models/characters/${a.model}.glb`);
+  return [...urls];
+}
+
+export function rng(seed) {
+  let a = seed >>> 0;
+  return () => { a |= 0; a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+const pick = (r, arr) => arr[Math.floor(r() * arr.length)];
+
+// Палитры: имя материала в .glb -> варианты цвета. Всё — художественная реконструкция.
+export const PAL = {
+  citizen: {
+    tunic: [0xeadfc8, 0x6a8a9a, 0x8f9a6a, 0xa8553a, 0x5f7a4f, 0x7a4f6a, 0xc08a3a, 0x4d6a8c],
+    trousers: [0x8a7a5c, 0x6b5a3c, 0x7a6a52, 0x5a4a3a], headcloth: [0xb8472f, 0xe9dfc6, 0x3d6a8c, 0x7a8a4a, 0xcdbf9d],
+    belt: [0x6b4a2b, 0x8a6a3a], hair: [0x2b1d12, 0x3a2616, 0x1a120c, 0x5a3a20], skin: [0xffffff, 0xf3dcc4, 0xe4c2a2, 0xd2a888],
+  },
+  citizenF: {
+    tunic: [0x2f7a8c, 0x2f5a7a, 0x6a4a8c, 0x3f7a4f, 0x5a6a3a, 0x8c3f55], scarf: [0xd9c9a3, 0xe9dfc6, 0xb8472f, 0x3d6a8c],
+    hair: [0x1f140c, 0x2b1d12, 0x4a2c18], belt: [0xc79a42, 0x8a6a3a], skin: [0xffffff, 0xf3dcc4, 0xe4c2a2, 0xd2a888],
+  },
+  merchant: {
+    tunic: [0x2d7a5a, 0x7a2d3a, 0x2d5a8a, 0x8a6a2d, 0x5a2d7a], turban: [0xe9dfc6, 0xb8472f, 0x3d6a8c],
+    trousers: [0x6b5a3c, 0x4a3a2a], hair: [0x1a120c, 0x2b1d12], skin: [0xffffff, 0xe8c9a8, 0xd2a888, 0xb98c68],
+  },
+  defender: {
+    tunic: [0x4d6fa8, 0x3d5a8a, 0x5a7aa8, 0x6a7a8a], helmet: [0x8b8f96, 0x7d8189, 0x9a9ea5], shield: [0xb0452f, 0xc79a42, 0x4d6fa8, 0x8a2f2f],
+    trousers: [0x3a3d4a, 0x4a4a52], hair: [0x2b1d12, 0x1a120c], skin: [0xffffff, 0xf3dcc4, 0xe4c2a2],
+  },
+  attacker: {
+    tunic: [0x8c2f2a, 0x6a2a24, 0x7a3a2a, 0x9a4a2a], hat: [0x8c2f2a, 0x5a3b2a, 0x3b3b44], fur: [0x6b4c32, 0x4a3426, 0x8a6a4a],
+    trousers: [0x3b2a22, 0x2b2118], hair: [0x120d0a, 0x1a120c], skin: [0xffffff, 0xe8c9a8, 0xd2a888, 0xb98c68],
+  },
+  attackerH: {
+    tunic: [0x5a3b2a, 0x3b3b44, 0x6a3a2a, 0x2f3a44], vest: [0x6b6f76, 0x5a5d64, 0x7a6a4a], helm: [0x7d8189, 0x6a6e75, 0x8a7a52],
+    trousers: [0x2b2118, 0x3b2a22], hair: [0x1a120c, 0x2b1d12], skin: [0xffffff, 0xf3dcc4, 0xd2a888],
+  },
+  porter: { tunic: [0x6f7a5a, 0x7a6a4a, 0x5a6a7a], headcloth: [0xcdbf9d, 0xb8a47a], trousers: [0x6b5a3c], skin: [0xffffff, 0xd2a888, 0xb98c68] },
+  noble: { tunic: [0x6a2c5a, 0x2d4a7a, 0x7a2d3a, 0x2d6a5a], hat: [0x7a2d3a, 0x2d4a7a, 0x3a2a5a], hair: [0x241810, 0x3a2616], skin: [0xffffff, 0xf3dcc4] },
+  elder: { tunic: [0x3d5a7a, 0x5a3a2a, 0x4a5a3a], headcloth: [0xe9dfc6, 0xcdbf9d], skin: [0xffffff, 0xe4c2a2] },
+  // отдельные действующие лица (одежда — реконструкция)
+  gayir: { tunic: [0x1f4a3a], hat: [0x5a1f2a], hair: [0x1a120c], skin: [0xf3dcc4] },
+  karacha: { tunic: [0x7a2a2a], helmet: [0xb08a3a], shield: [0x7a2a2a], trousers: [0x3a2a2a], hair: [0x1a120c], skin: [0xe4c2a2] },
+  karachaT: { tunic: [0x8a3a2a, 0x7a2a2a, 0x9a4a3a], helmet: [0x8b8f96, 0x7d8189], shield: [0x7a2a2a, 0xc79a42], trousers: [0x3a2a2a], hair: [0x1a120c], skin: [0xffffff, 0xe4c2a2] },
+  // царевичи — в длинных халатах и меховых шапках (модель noble; облик — реконструкция)
+  prince: { tunic: [0x1f2f5a, 0x4a1f2a], hat: [0x3a2a1c], trousers: [0x2b2118], belt: [0xc79a42], hair: [0x120d0a], skin: [0xe8c9a8] },
+  plunder: { tunic: [0x8c2f2a, 0x6a2a24, 0x5a3b2a], headcloth: [0x3b3b44, 0x5a3b2a], trousers: [0x3b2a22], skin: [0xe8c9a8, 0xd2a888] },
+};
+
+const matCache = new Map();
+function tinted(m, hex) {
+  const key = m.uuid + hex;
+  if (!matCache.has(key)) { const c = m.clone(); c.color.setHex(hex); matCache.set(key, c); }
+  return matCache.get(key);
+}
+function recolor(obj, pal, r) {
+  if (!pal) return;
+  const chosen = {};
+  obj.traverse((o) => {
+    if (!o.isMesh) return;
+    const mats = Array.isArray(o.material) ? o.material : [o.material];
+    const out = mats.map((m) => {
+      const list = pal[m.name];
+      if (!list) return m;
+      if (!(m.name in chosen)) chosen[m.name] = pick(r, list);
+      return m.name === 'skin' ? tinted(m, chosen.skin) : tinted(m, chosen[m.name]);
+    });
+    o.material = Array.isArray(o.material) ? out : out[0];
+  });
+}
+function shadows(root) {
+  root.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+}
+
+// ---------- верблюд (процедурный, двугорбый; художественная реконструкция) ----------
+// Ноги собраны из соединённых капсул с суставами внутри тела; походка — иноходь (правые/левые ноги вместе).
+function makeCamel(r) {
+  const furC = new THREE.Color().setHSL(0.08 + r() * 0.03, 0.35 + r() * 0.12, 0.38 + r() * 0.1);
+  const fur = new THREE.MeshStandardMaterial({ color: furC, roughness: 1 });
+  const furD = new THREE.MeshStandardMaterial({ color: furC.clone().multiplyScalar(0.72), roughness: 1 });
+  const dark = new THREE.MeshStandardMaterial({ color: 0x2a211a, roughness: 0.9 });
+  const cloth = new THREE.MeshStandardMaterial({ color: pick(r, [0x8c3a2a, 0x2e5d4a, 0x2d4a6a, 0xa07a3a, 0x6a2d4a]), roughness: 1 });
+  const sack = new THREE.MeshStandardMaterial({ color: pick(r, [0xb99d6a, 0x8e7448, 0xa58a5a]), roughness: 1 });
+  const wood = new THREE.MeshStandardMaterial({ color: 0x5a4028, roughness: 0.9 });
+  const g = new THREE.Group();
+  const sph = new THREE.SphereGeometry(1, 22, 16);
+  const cap = (rad, len) => new THREE.CapsuleGeometry(rad, len, 6, 12);
+  const add = (geo, mat, x, y, z, sx = 1, sy = 1, sz = 1, parent = g) => {
+    const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.scale.set(sx, sy, sz);
+    m.castShadow = true; m.receiveShadow = true; parent.add(m); return m;
+  };
+  const body = new THREE.Group(); g.add(body);
+  add(sph, fur, 0, 1.58, 0.05, 0.44, 0.45, 1.0, body);              // туловище
+  add(sph, fur, 0, 1.55, 0.72, 0.42, 0.47, 0.42, body);             // грудь
+  add(sph, fur, 0, 1.52, -0.72, 0.38, 0.40, 0.38, body);            // круп
+  add(sph, fur, 0, 2.02, 0.42, 0.25, 0.36, 0.28, body);             // передний горб
+  add(sph, fur, 0, 2.0, -0.32, 0.25, 0.33, 0.27, body);             // задний горб
+  add(sph, furD, 0, 2.3, 0.44, 0.17, 0.08, 0.17, body);             // шерсть на горбах
+  add(sph, furD, 0, 2.26, -0.32, 0.17, 0.08, 0.17, body);
+  // шея: цепочка капсул (S-образно вперёд и вверх)
+  const neckPts = [[0, 1.75, 0.95], [0, 1.72, 1.25], [0, 1.88, 1.5], [0, 2.18, 1.62], [0, 2.45, 1.62]];
+  for (let i = 0; i < neckPts.length - 1; i++) {
+    const a = new THREE.Vector3(...neckPts[i]), b = new THREE.Vector3(...neckPts[i + 1]);
+    const len = a.distanceTo(b), rad = 0.17 - i * 0.022;
+    const m = add(cap(rad, len), fur, 0, 0, 0, 1, 1, 1, body);
+    m.position.copy(a).add(b).multiplyScalar(0.5);
+    m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize());
+  }
+  add(sph, furD, 0, 1.62, 1.18, 0.16, 0.22, 0.2, body);             // шерсть под шеей
+  // голова
+  const head = new THREE.Group(); head.position.set(0, 2.5, 1.66); body.add(head);
+  add(sph, fur, 0, 0, 0, 0.13, 0.14, 0.2, head);
+  const muzzle = add(cap(0.085, 0.2), fur, 0, -0.04, 0.22, 1, 1, 1, head); muzzle.rotation.x = Math.PI / 2;
+  add(sph, furD, 0, -0.09, 0.31, 0.08, 0.05, 0.07, head);           // губы
+  for (const sx of [-1, 1]) {
+    add(sph, dark, sx * 0.11, 0.04, 0.08, 0.025, 0.025, 0.025, head); // глаза
+    const ear = add(sph, furD, sx * 0.1, 0.12, -0.06, 0.03, 0.06, 0.025, head); ear.rotation.z = sx * 0.5;
+    add(sph, dark, sx * 0.04, -0.01, 0.34, 0.012, 0.012, 0.012, head); // ноздри
+  }
+  // хвост
+  const tail = add(cap(0.035, 0.45), furD, 0, 1.45, -1.08, 1, 1, 1, body); tail.rotation.x = -0.3;
+  // вьюк: попона, деревянная рама, мешки по бокам
+  add(sph, cloth, 0, 1.98, 0.06, 0.47, 0.2, 0.56, body);
+  for (const z of [0.42, -0.32]) {
+    const bar = add(new THREE.BoxGeometry(0.9, 0.06, 0.07), wood, 0, 2.12, z, 1, 1, 1, body);
+    bar.rotation.z = 0;
+  }
+  for (const sx of [-1, 1]) {
+    add(sph, sack, sx * 0.5, 1.7, 0.16, 0.17, 0.26, 0.27, body);
+    add(sph, sack, sx * 0.5, 1.72, -0.3, 0.15, 0.22, 0.2, body);
+    add(new THREE.CylinderGeometry(0.015, 0.015, 0.4, 6), dark, sx * 0.45, 2.0, 0.06, 1, 1, 1, body);
+  }
+  // ноги: бедро от сустава внутри тела, колено, голень, стопа
+  const legs = [];
+  for (const [sx, sz, ph] of [[-1, 0.66, 0], [1, 0.66, Math.PI], [-1, -0.62, 0], [1, -0.62, Math.PI]]) {
+    const hip = new THREE.Group(); hip.position.set(sx * 0.24, 1.38, sz); g.add(hip);
+    const front = sz > 0;
+    add(cap(front ? 0.12 : 0.14, 0.42), fur, 0, -0.3, 0, 1, 1, 1, hip);
+    const knee = new THREE.Group(); knee.position.set(0, -0.64, 0); hip.add(knee);
+    add(sph, furD, 0, 0, 0, 0.085, 0.09, 0.085, knee);                  // мозоль колена
+    add(cap(0.072, 0.5), fur, 0, -0.32, 0, 1, 1, 1, knee);
+    add(sph, furD, 0, -0.66, 0.05, 0.11, 0.05, 0.15, knee);            // широкая стопа
+    legs.push({ hip, knee, ph, front });
+  }
+  return { g, legs, body, head };
+}
+
+// ---------- сэмплирование маршрутов ----------
+// «живые» позы: стоящие люди время от времени меняют позу (не все одновременно)
+const VARIANTS = {
+  Idle_Loop: ['Idle_Loop', 'Idle_Loop', 'Idle_Talking_Loop', 'Interact'],
+  Idle_Talking_Loop: ['Idle_Talking_Loop', 'Idle_Talking_Loop', 'Idle_Loop', 'Interact'],
+  Sword_Idle: ['Sword_Idle', 'Sword_Idle', 'Sword_Idle', 'Idle_Loop'],
+  Crouch_Idle_Loop: ['Crouch_Idle_Loop', 'Crouch_Idle_Loop', 'Fixing_Kneeling'],
+  PickUp_Table: ['PickUp_Table', 'PickUp_Table', 'Interact', 'Idle_Loop'],
+};
+const _up = new THREE.Vector3(0, 1, 0), _ax = new THREE.Vector3(), _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion();
+const ONCE = new Set(['Death01', 'Hit_Chest', 'Hit_Head', 'Sitting_Enter', 'Sitting_Exit', 'Jump_Start', 'Spell_Simple_Enter', 'Pistol_Reload']);
+const NATURAL = { Walk_Loop: 1.35, Walk_Formal_Loop: 1.2, Jog_Fwd_Loop: 3.3, Sprint_Loop: 5.2, Crouch_Fwd_Loop: 1.0, Push_Loop: 0.9 };
+
+const same = (a, b) => a && b && Math.abs(a[1] - b[1]) < 1e-3 && Math.abs(a[2] - b[2]) < 1e-3;
+
+// Положение на отрезке с разгоном/торможением (трапеция скорости) там, где персонаж стоял или остановится.
+function trapezoid(k, a0, a1) {
+  const v = 1 / (1 - a0 / 2 - a1 / 2);
+  if (k < a0) return { p: (v * k * k) / (2 * a0), f: k / a0 };
+  if (k > 1 - a1) { const r = 1 - k; return { p: 1 - (v * r * r) / (2 * a1), f: r / a1 }; }
+  return { p: v * (a0 / 2 + (k - a0)), f: 1 };
+}
+
+function sample(path, tt, defClip, idle) {
+  const first = path[0];
+  if (path.length === 1 || tt <= first[0]) return { x: first[1], z: first[2], moving: false, clip: first[3] || idle || defClip, before: tt < first[0] };
+  for (let i = 1; i < path.length; i++) {
+    const [t1, x1, z1] = path[i], [t0, x0, z0, c0] = path[i - 1];
+    if (tt <= t1) {
+      const dur = t1 - t0, k = (tt - t0) / dur;
+      const dx = x1 - x0, dz = z1 - z0, dist = Math.hypot(dx, dz), sp = dist / dur;
+      if (sp <= 0.05) return { x: x0, z: z0, moving: false, clip: c0 || idle || defClip };
+      const startStop = i === 1 || same(path[i - 2], path[i - 1]);
+      const endStop = i === path.length - 1 || same(path[i], path[i + 1]);
+      const ramp = Math.min(0.3, 1.2 / dur);
+      const tr = trapezoid(k, startStop ? ramp : 0, endStop ? ramp : 0);
+      const v = sp / (1 - (startStop ? ramp : 0) / 2 - (endStop ? ramp : 0) / 2);
+      const cur = v * tr.f;
+      return { x: x0 + dx * tr.p, z: z0 + dz * tr.p, dx: dx / dist, dz: dz / dist, speed: cur, moving: cur > 0.25, clip: cur > 0.25 ? (c0 || defClip) : (idle || c0 || defClip) };
+    }
+  }
+  const last = path[path.length - 1];
+  return { x: last[1], z: last[2], moving: false, clip: last[3] || idle || defClip, after: true };
+}
+
+const TURN = 2.4; // рад/с — поворот тела не мгновенный
+function turnTo(inst, target, dt) {
+  let d = target - inst.curYaw; d = Math.atan2(Math.sin(d), Math.cos(d));
+  if (dt <= 0) { inst.curYaw = target; return; }
+  const m = TURN * dt; inst.curYaw += Math.max(-m, Math.min(m, d));
+}
+
+// индивидуальные материалы — чтобы персонаж мог плавно проявляться и исчезать
+function ownMaterials(obj) {
+  const mats = [];
+  obj.traverse((o) => {
+    if (!o.isMesh) return;
+    const one = (m) => { const c = m.clone(); c.userData.baseTransparent = c.transparent; mats.push(c); return c; };
+    o.material = Array.isArray(o.material) ? o.material.map(one) : one(o.material);
+  });
+  return mats;
+}
+function setAlpha(inst, a) {
+  if (inst.alpha === a) return;
+  inst.alpha = a;
+  for (const m of inst.mats) {
+    const fading = a < 0.999;
+    if (m.transparent !== (fading || m.userData.baseTransparent)) { m.transparent = fading || m.userData.baseTransparent; m.needsUpdate = true; }
+    m.opacity = a; m.depthWrite = !fading;
+  }
+  inst.wrapper.visible = a > 0.002;
+}
+
+export async function buildCast(story, group) {
+  const animGltf = await loadGLB('/models/anim/UAL1_Standard.glb');
+  const propsGltf = story.props?.length ? await loadGLB('/models/props.glb') : null;
+  const actors = [];
+  const rand = rng(1234);
+
+  for (const spec of story.actors || []) {
+    const count = spec.count || 1;
+    const cols = spec.cols || count;
+    const rows = Math.ceil(count / cols);
+    const sp = spec.spacing || 1.8;
+    const r = rng((spec.seed || 1) * 7919 + count);
+    const instances = [];
+    let src = null;
+    if (spec.kind === 'character') src = await loadGLB(`/models/characters/${spec.model}.glb`);
+    for (let i = 0; i < count; i++) {
+      const row = Math.floor(i / cols), c = i % cols;
+      let ox, oz;
+      if (spec.scatter) { const a = r() * 6.283, d = Math.sqrt(r()) * spec.scatter; ox = Math.cos(a) * d; oz = Math.sin(a) * d; }
+      else { ox = (c - (cols - 1) / 2) * sp + (r() - 0.5) * (spec.jitter ?? 0.5); oz = (row - (rows - 1) / 2) * sp + (r() - 0.5) * (spec.jitter ?? 0.5); }
+      const inst = { off: [ox, oz], tOff: i * (spec.stagger || 0) + r() * (spec.lag ?? 0.4), yaw: spec.yaw ?? 0, curYaw: spec.yaw ?? 0, skip: 0 };
+      if (spec.kind === 'character') {
+        const obj = cloneSkinned(src.scene);
+        recolor(obj, PAL[spec.pal], r);
+        inst.mats = ownMaterials(obj);
+        shadows(obj);
+        obj.traverse((o) => { if (o.isMesh) o.frustumCulled = true; });
+        const w = new THREE.Group(); w.add(obj);
+        const s = 0.94 + r() * 0.11; w.scale.setScalar(s * (spec.scale || 1));
+        group.add(w);
+        inst.wrapper = w; inst.mixer = new THREE.AnimationMixer(obj); inst.actions = {}; inst.active = null; inst.speedAnim = 1;
+        // индивидуальность: темп движений, взгляд, смена поз
+        inst.rate = 0.9 + r() * 0.22; inst.head = obj.getObjectByName('Head');
+        inst.look = 0; inst.lookTarget = 0; inst.lookTimer = r() * 4; inst.varTimer = 2 + r() * 9; inst.varBase = null; inst.varClip = null;
+      } else if (spec.kind === 'camel') {
+        const cam = makeCamel(r); group.add(cam.g);
+        inst.wrapper = cam.g; inst.camel = cam; inst.phase = r() * 6; cam.g.scale.setScalar(spec.scale || 1);
+        inst.mats = ownMaterials(cam.g);
+      }
+      inst.alpha = 1; setAlpha(inst, 0);
+      instances.push(inst);
+    }
+    actors.push({ spec, instances });
+  }
+
+  // реквизит
+  const propList = [];
+  if (propsGltf) {
+    for (const p of story.props) {
+      const src = propsGltf.scene.getObjectByName(p.name);
+      if (!src) { console.warn('нет реквизита', p.name); continue; }
+      const o = src.clone(true);
+      o.position.set(p.at[0], (p.y || 0) + (story.groundAt ? story.groundAt(p.at[0], p.at[1]) : 0), p.at[1]);
+      // сохраняем собственный поворот узла из .glb и добавляем поворот из сценария
+      o.quaternion.premultiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(p.rx || 0, p.rot || 0, p.rz || 0, 'YXZ')));
+      const s0 = o.scale.clone();
+      o.scale.multiplyScalar(p.scale || 1);
+      shadows(o);
+      group.add(o);
+      if (p.vis || p.build || p.path) propList.push({ o, vis: p.vis || (p.build ? [p.build[0], 1e9] : [-1, 1e9]), build: p.build, s0: s0.multiplyScalar(p.scale || 1), path: p.path, y: p.y || 0 });
+    }
+  }
+
+  const getAction = (inst, name) => {
+    if (!inst.actions[name]) {
+      const clip = animGltf.animations.find((a) => a.name === name);
+      if (!clip) return null;
+      const a = inst.mixer.clipAction(clip);
+      if (ONCE.has(name)) { a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true; } else a.time = Math.random() * clip.duration;
+      inst.actions[name] = a;
+    }
+    return inst.actions[name];
+  };
+
+  const movers = [];
+  const camPos = new THREE.Vector3();
+
+  function update(t, dt, camera) {
+    movers.length = 0;
+    camera.getWorldPosition(camPos);
+    for (const p of propList) {
+      p.o.visible = t >= p.vis[0] && t <= p.vis[1];
+      if (p.path && p.o.visible) {
+        const q = sample(p.path, t);
+        p.o.position.set(q.x, p.y + (story.groundAt ? story.groundAt(q.x, q.z) : 0), q.z);
+      }
+      if (p.build && p.o.visible) {
+        const k = Math.min(1, (t - p.build[0]) / p.build[1]);
+        const e = k * k * (3 - 2 * k);
+        // «растёт» по вертикали мира: масштабируем в системе узла через локальную ось вверх
+        const up = new THREE.Vector3(0, 1, 0).applyQuaternion(p.o.quaternion.clone().invert());
+        const ax = up.toArray().map((v) => Math.abs(v));
+        const k3 = ax.map((v) => (v > 0.7 ? Math.max(0.03, e) : 0.85 + 0.15 * e));
+        p.o.scale.set(p.s0.x * k3[0], p.s0.y * k3[1], p.s0.z * k3[2]);
+      }
+    }
+    for (const { spec, instances } of actors) {
+      const dustRate = spec.dust || 0;
+      for (const inst of instances) {
+        const tt = t - inst.tOff;
+        const p = sample(spec.path, tt, spec.clip, spec.idle);
+        let vis = true;
+        if (spec.appear && p.before) vis = false;
+        if (spec.vanish && p.after) vis = false;
+        if (spec.vis && (t < spec.vis[0] || t > spec.vis[1])) vis = false;
+        // человек вплотную к камере закрывает кадр и «разрезается» ближней плоскостью — плавно прячем его
+        const cdy = camPos.y - inst.wrapper.position.y;
+        const tooClose = vis && Math.hypot(p.x + inst.off[0] - camPos.x, p.z + inst.off[1] - camPos.z) < (inst.alpha < 0.5 ? 1.45 : 1.25) && cdy > -0.5 && cdy < 2.6;
+        const target = vis && !tooClose ? 1 : 0;
+        const fadeT = tooClose ? 0.18 : (spec.fade ?? 0.9);
+        const a = dt <= 0 ? target : inst.alpha + Math.sign(target - inst.alpha) * Math.min(Math.abs(target - inst.alpha), dt / fadeT);
+        setAlpha(inst, a);
+        if (a <= 0.002) continue;
+        const x = p.x + inst.off[0] * (spec.spreadMove ? 1 : 1), z = p.z + inst.off[1];
+        const gy = story.groundAt ? story.groundAt(x, z) : 0;
+        inst.wrapper.position.set(x, (spec.y || 0) + gy, z);
+        if (p.dx !== undefined && (p.moving || p.speed > 0.02)) turnTo(inst, Math.atan2(p.dx, p.dz), dt);
+        else if (spec.faceTo) turnTo(inst, Math.atan2(spec.faceTo[0] - x, spec.faceTo[1] - z), dt);
+        else if (spec.yaw !== undefined) turnTo(inst, inst.yaw, dt);
+        inst.wrapper.rotation.y = inst.curYaw;
+
+        if (inst.camel) {
+          const mv = p.moving ? Math.min(1, (p.speed || 1) / 1.5) : 0;
+          inst.phase += dt * (p.speed || 0) * 2.8;
+          for (const l of inst.camel.legs) {
+            const sw = Math.sin(inst.phase + l.ph);
+            l.hip.rotation.x = sw * 0.34 * mv;
+            const lift = Math.max(0, Math.cos(inst.phase + l.ph));      // нога в воздухе
+            l.knee.rotation.x = (l.front ? 1 : 0.8) * lift * 0.75 * mv;
+          }
+          inst.camel.body.position.y = -Math.abs(Math.cos(inst.phase)) * 0.035 * mv;
+          inst.camel.body.rotation.z = Math.sin(inst.phase) * 0.035 * mv;   // раскачка иноходца
+          inst.camel.head.rotation.x = Math.sin(inst.phase * 2) * 0.06 * mv;
+        }
+        if (inst.mixer) {
+          let clipName = p.clip;
+          // стоя на месте, человек иногда меняет позу: переминается, жестикулирует, поправляет что-то
+          if (!p.moving && VARIANTS[clipName] && (spec.count || 1) > 1 && spec.mix !== false) {
+            if (inst.varBase !== clipName) { inst.varBase = clipName; inst.varClip = clipName; }
+            inst.varTimer -= dt;
+            if (inst.varTimer <= 0) {
+              const pool = VARIANTS[clipName];
+              inst.varClip = pool[Math.floor(Math.random() * pool.length)];
+              inst.varTimer = 4 + Math.random() * 9;
+            }
+            clipName = inst.varClip;
+          } else inst.varBase = null;
+          if (clipName && inst.active !== clipName) {
+            const next = getAction(inst, clipName);
+            if (next) {
+              const prev = inst.active && inst.actions[inst.active];
+              next.reset(); next.play();
+              inst.mixer.update(0.001);
+              if (prev) prev.crossFadeTo(next, inst.varBase ? 0.8 : 0.35, false);
+              inst.active = clipName;
+            }
+          }
+          const act = inst.actions[inst.active];
+          if (act) {
+            const nat = NATURAL[clipName];
+            act.timeScale = nat && p.moving ? Math.min(1.7, Math.max(0.6, (p.speed || nat) / nat)) * (0.96 + (inst.rate - 1) * 0.4) : inst.rate;
+          }
+          const d2 = camPos.distanceToSquared(inst.wrapper.position);
+          inst.skip += dt;
+          const every = d2 > 150 * 150 ? 0.3 : d2 > 90 * 90 ? 0.12 : d2 > 50 * 50 ? 0.05 : 0;
+          if (inst.skip >= every) {
+            inst.mixer.update(inst.skip); inst.skip = 0;
+            // взгляд: голова поворачивается то в одну, то в другую сторону (только у близких к камере)
+            if (inst.head && every === 0 && !/Crouch|Kneel|Death/.test(inst.active || '')) {
+              inst.lookTimer -= dt;
+              if (inst.lookTimer <= 0) { inst.lookTarget = (Math.random() - 0.5) * (p.moving ? 0.5 : 1.2); inst.lookTimer = 1.2 + Math.random() * 4; }
+              inst.look += (inst.lookTarget - inst.look) * Math.min(1, dt * 2.2);
+              inst.head.parent.getWorldQuaternion(_qa).multiply(inst.head.quaternion).invert();
+              _ax.copy(_up).applyQuaternion(_qa).normalize();
+              inst.head.quaternion.multiply(_qb.setFromAxisAngle(_ax, inst.look));
+            }
+          }
+        }
+        if (dustRate && p.moving) movers.push({ x, y: gy, z, dx: p.dx * (p.speed || 1), dz: p.dz * (p.speed || 1), rate: dustRate });
+      }
+    }
+  }
+
+  function anchor(actorId, out) {
+    const a = actors.find((q) => q.spec.id === actorId);
+    if (!a) return null;
+    const i = a.instances.find((q) => q.wrapper.visible) || a.instances[0];
+    return out.copy(i.wrapper.position);
+  }
+
+  return { actors, update, movers, anchor };
+}

@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>İzTime — история в движении</title>
+  <meta name="description" content="Интерактивные 3D-сцены событий истории Казахстана с ИИ-ассистентом по проверенным источникам." />
+  <link rel="stylesheet" href="/src/style.css" />
+</head>
+<body>
+  <div id="app" class="mode-home">
+    <header class="topbar">
+      <button class="brand" id="home-btn" data-i18n-title="home"><svg class="back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>İzTime</button>
+      <nav id="story-tabs" class="hidden-tabs" aria-label="Истории"></nav>
+      <div class="story-title player-only" id="story-title"></div>
+      <div class="prefs">
+        <div class="lang-switch" id="lang-switch" role="group" data-i18n-title="lang"></div>
+        <button class="theme-btn" id="theme-btn" data-i18n-title="theme"><span class="sun">☀</span><span class="moon">☾</span></button>
+      </div>
+    </header>
+
+    <!-- ===== главная страница ===== -->
+    <section id="home" class="home">
+      <div class="hero">
+        <div class="hero-bg" aria-hidden="true"></div>
+        <div class="hero-inner">
+          <p class="eyebrow" data-i18n="tagline"></p>
+          <h1 data-i18n="heroTitle"></h1>
+          <p class="lead" data-i18n="heroText"></p>
+          <div class="hero-actions">
+            <button class="cta" id="hero-cta"><svg viewBox="0 0 24 24"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.4-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg><span data-i18n="watch"></span> · <span id="hero-story"></span></button>
+            <button class="ghost" id="how-btn" data-i18n="howBtn"></button>
+          </div>
+          <ul class="stats" id="hero-stats"></ul>
+        </div>
+      </div>
+
+      <div class="section-head reveal"><h2 class="section-title" data-i18n="insideTitle"></h2><p data-i18n="insideHint"></p></div>
+      <div class="strip-wrap reveal"><button class="strip-nav prev" id="strip-prev" aria-label="←"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+        <div class="strip" id="strip"></div>
+        <button class="strip-nav next" id="strip-next" aria-label="→"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button></div>
+
+      <h2 class="section-title reveal" data-i18n="soonTitle"></h2>
+      <div class="story-grid reveal" id="story-grid"></div>
+
+      <h2 class="section-title reveal" id="how-title" data-i18n="howTitle"></h2>
+      <div class="how reveal">
+        <div class="how-item"><div class="how-ic">⏸</div><h3 data-i18n="how1t"></h3><p data-i18n="how1"></p></div>
+        <div class="how-item"><div class="how-ic">◉</div><h3 data-i18n="how2t"></h3><p data-i18n="how2"></p>
+          <div class="legend"><span class="badge fact" data-badge="fact"></span><span class="badge version" data-badge="version"></span><span class="badge reconstruction" data-badge="reconstruction"></span><span class="badge assumption" data-badge="assumption"></span></div></div>
+        <div class="how-item"><div class="how-ic">✦</div><h3 data-i18n="how3t"></h3><p data-i18n="how3"></p></div>
+      </div>
+      <p class="honest reveal" data-i18n="honest"></p>
+      <footer class="home-foot" data-i18n="footer"></footer>
+    </section>
+
+    <!-- ===== плеер ===== -->
+    <main class="stage player-only" id="stage">
+      <div id="viewport"></div>
+      <div id="markers"></div>
+      <div id="fade" class="fade"></div>
+      <div class="letterbox" aria-hidden="true"></div>
+      <div id="chapter-banner" class="chapter-banner"><span class="n"></span><span class="t"></span><i class="bar"></i></div>
+      <div id="toasts" class="toasts" aria-live="polite"></div>
+      <div id="caption" class="caption hidden"><span id="caption-text"></span></div>
+      <div id="content-note" class="content-note hidden"></div>
+      <div id="loading" class="loading hidden">
+        <div class="ld-bg" aria-hidden="true"></div>
+        <div class="ld-inner">
+          <svg class="ld-gate" viewBox="0 0 240 140" aria-hidden="true">
+            <defs><clipPath id="ld-clip"><rect id="ld-clip-rect" x="0" y="140" width="240" height="140"/></clipPath></defs>
+            <path class="ld-fill" clip-path="url(#ld-clip)" d="M40 130V30h6v-8h8v8h6v-8h8v8h6v-8h8v8h8v15h60V30h8v-8h8v8h6v-8h8v8h6v-8h8v8h6v100H135V95c0-14-7-23-15-27-8 4-15 13-15 27v35z"/>
+            <path class="ld-line" d="M40 130V30h6v-8h8v8h6v-8h8v8h6v-8h8v8h8v15h60V30h8v-8h8v8h6v-8h8v8h6v-8h8v8h6v100H135V95c0-14-7-23-15-27-8 4-15 13-15 27v35zM10 130h220"/>
+          </svg>
+          <div class="ld-pct"><span id="ld-num">0</span><small>%</small></div>
+          <div class="ld-bar"><i id="ld-fill"></i></div>
+          <div id="loading-sub" class="ld-stage"></div>
+          <div class="ld-fact"><span class="ld-tag" data-i18n="didYouKnow"></span><p id="ld-fact"></p></div>
+        </div>
+      </div>
+
+      <aside id="card" class="card hidden" aria-live="polite">
+        <button id="card-close" class="icon-btn" aria-label="×">×</button>
+        <span id="card-badge" class="badge"></span>
+        <h2 id="card-title"></h2>
+        <p id="card-text"></p>
+        <p class="sources"><strong data-i18n="sources"></strong>: <span id="card-sources"></span></p>
+        <form class="ask" id="ask-form">
+          <input id="ask-input" type="text" maxlength="500" data-i18n-ph="askPlaceholder" autocomplete="off" />
+          <button id="ask-btn" type="submit" data-i18n="askBtn"></button>
+        </form>
+        <div id="ask-examples" class="examples"></div>
+        <div id="ask-answer" class="answer hidden" aria-live="polite"></div>
+        <p class="hint" data-i18n="askHint"></p>
+      </aside>
+
+      <!-- всплывающие панели -->
+      <div id="chapter-panel" class="panel chapters-panel hidden" role="dialog">
+        <div class="panel-head"><span data-i18n="chaptersTitle"></span><button class="icon-btn small" data-close="chapter-panel">×</button></div>
+        <div id="chapters" class="chapter-list"></div>
+      </div>
+      <div id="voice-panel" class="panel voice-panel hidden" role="dialog">
+        <div class="panel-head"><span data-i18n="voice"></span><button class="icon-btn small" data-close="voice-panel">×</button></div>
+        <button id="voice-toggle" class="switch-row"><span id="voice-state"></span><i class="switch"></i></button>
+        <label class="vol-row"><svg viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/></svg><input id="voice-vol" type="range" min="0" max="1" step="0.05" value="0.9"></label>
+        <p class="voice-text" data-i18n="voiceAi"></p>
+        <p class="voice-text warn hidden" id="voice-missing" data-i18n="voiceMissing"></p>
+      </div>
+      <div id="info-panel" class="panel info-panel hidden" role="dialog">
+        <div class="panel-head"><span data-i18n="legendTitle"></span><button class="icon-btn small" data-close="info-panel">×</button></div>
+        <ul class="legend-list">
+          <li><i class="dot fact"></i><b data-badge="fact"></b><span data-i18n="legFact"></span></li>
+          <li><i class="dot version"></i><b data-badge="version"></b><span data-i18n="legVersion"></span></li>
+          <li><i class="dot reconstruction"></i><b data-badge="reconstruction"></b><span data-i18n="legRecon"></span></li>
+          <li><i class="dot assumption"></i><b data-badge="assumption"></b><span data-i18n="legAssume"></span></li>
+        </ul>
+        <p class="draft-note" id="draft-note"></p>
+        <p class="keys" data-i18n="keys"></p>
+      </div>
+
+      <!-- панель управления поверх сцены -->
+      <div class="hud" id="hud">
+        <div class="tl" id="tl">
+          <div class="tl-track"><div class="tl-fill" id="tl-fill"></div><div id="ticks" class="ticks"></div></div>
+          <input id="timeline" type="range" min="0" max="1000" value="0" data-i18n-title="timeline" />
+          <div class="tl-tip hidden" id="tl-tip"></div>
+        </div>
+        <div class="hud-row">
+          <button id="play-btn" class="ic big" data-i18n-title="pause">
+            <svg class="i-pause" viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" rx="1.2"/><rect x="14" y="5" width="4" height="14" rx="1.2"/></svg>
+            <svg class="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.4-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg>
+          </button>
+          <button id="prev-btn" class="ic" data-i18n-title="prevCh"><svg viewBox="0 0 24 24"><path d="M6 5v14M19 6.5v11a1 1 0 0 1-1.5.86L9 13a1.15 1.15 0 0 1 0-2l8.5-5.36A1 1 0 0 1 19 6.5z"/></svg></button>
+          <button id="next-btn" class="ic" data-i18n-title="nextCh"><svg viewBox="0 0 24 24"><path d="M18 5v14M5 6.5v11a1 1 0 0 0 1.5.86L15 13a1.15 1.15 0 0 0 0-2L6.5 5.64A1 1 0 0 0 5 6.5z"/></svg></button>
+          <span id="time-label" class="time">0:00</span>
+          <span id="chapter-now" class="chapter-now"></span>
+          <div class="spacer"></div>
+          <button id="chapters-btn" class="ic" data-i18n-title="chaptersTitle"><svg viewBox="0 0 24 24"><path d="M5 7h14M5 12h14M5 17h9"/></svg></button>
+          <button id="speed" class="ic txt" data-i18n-title="speed">1×</button>
+          <button id="subs-btn" class="ic on" data-i18n-title="subsOn"><svg viewBox="0 0 24 24"><rect x="3.5" y="5.5" width="17" height="13" rx="2.5"/><path d="M10.5 10.2a2.2 2.2 0 1 0 0 3.6M16.5 10.2a2.2 2.2 0 1 0 0 3.6"/></svg></button>
+          <button id="voice-btn" class="ic" data-i18n-title="voice"><svg viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/></svg></button>
+          <button id="cam-btn" class="ic" data-i18n-title="camDirector"><svg viewBox="0 0 24 24"><path d="M4 8.5A1.5 1.5 0 0 1 5.5 7h9A1.5 1.5 0 0 1 16 8.5v7a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 4 15.5z"/><path d="M16 11l4-2.5v7L16 13"/></svg></button>
+          <button id="shot-btn" class="ic wide-only" data-i18n-title="shot"><svg viewBox="0 0 24 24"><path d="M4 8.5A1.5 1.5 0 0 1 5.5 7H8l1.4-2h5.2L16 7h2.5A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5z"/><circle cx="12" cy="13" r="3.4"/></svg></button>
+          <button id="share-btn" class="ic wide-only" data-i18n-title="share"><svg viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg></button>
+          <button id="info-btn" class="ic" data-i18n-title="legendTitle"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 8h.01"/></svg></button>
+          <button id="ai-btn" class="pill ai"><svg viewBox="0 0 24 24"><path d="M12 3l1.8 4.9L19 9.7l-4.6 2.6L13 18l-1-5-5-1.6 4.8-2.3z"/></svg><span data-i18n="askAI"></span></button>
+          <button id="vr-btn" class="ic txt hidden" data-i18n-title="vr">VR</button>
+          <button id="fs-btn" class="ic" data-i18n-title="fullscreen">
+            <svg class="i-enter" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
+            <svg class="i-exit" viewBox="0 0 24 24"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>
+          </button>
+        </div>
+      </div>
+    </main>
+  </div>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
