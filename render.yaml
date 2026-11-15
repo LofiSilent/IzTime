@@ -1,0 +1,17 @@
+# Развёртывание на Render: один веб-сервис собирает сайт и запускает сервер с ИИ-ассистентом.
+# Ключ GEMINI_API_KEY задаётся вручную в панели Render (sync: false) и в репозиторий не попадает.
+services:
+  - type: web
+    name: iztime
+    runtime: node
+    plan: free
+    buildCommand: npm ci && npm run build
+    startCommand: npm run serve
+    healthCheckPath: /
+    envVars:
+      - key: NODE_VERSION
+        value: 22
+      - key: GEMINI_MODEL
+        value: gemini-2.5-flash
+      - key: GEMINI_API_KEY
+        sync: false
