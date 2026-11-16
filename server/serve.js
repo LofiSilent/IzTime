@@ -19,7 +19,8 @@ if (fs.existsSync(envFile)) {
   }
 }
 
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.glb': 'model/gltf-binary', '.png': 'image/png', '.jpg': 'image/jpeg', '.json': 'application/json', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.glb': 'model/gltf-binary', '.png': 'image/png', '.jpg': 'image/jpeg', '.json': 'application/json', '.svg': 'image/svg+xml', '.woff2': 'font/woff2',
+  '.m4a': 'audio/mp4', '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.gif': 'image/gif', '.webp': 'image/webp', '.ico': 'image/x-icon', '.txt': 'text/plain; charset=utf-8' };
 const SECURITY = {
   'x-content-type-options': 'nosniff',
   'referrer-policy': 'strict-origin-when-cross-origin',
@@ -58,5 +59,16 @@ http.createServer(async (req, res) => {
   if (!file.startsWith(DIST)) { res.statusCode = 403; return res.end(); }
   if (!fs.existsSync(file) || fs.statSync(file).isDirectory()) file = path.join(DIST, 'index.html');
   res.setHeader('content-type', TYPES[path.extname(file)] || 'application/octet-stream');
+  // аудио и модели: поддержка частичных запросов (Range) — без неё Safari и некоторые браузеры не играют звук
+  const size = fs.statSync(file).size; res.setHeader('accept-ranges', 'bytes');
+  if (/^\/(assets|audio|models|img|textures)\//.test(url.pathname)) res.setHeader('cache-control', 'public, max-age=86400');
+  const m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '');
+  if (m && (m[1] || m[2])) {
+    let start = m[1] ? Number(m[1]) : Math.max(0, size - Number(m[2])); let end = m[1] && m[2] ? Math.min(Number(m[2]), size - 1) : size - 1;
+    if (start > end || start >= size) { res.statusCode = 416; res.setHeader('content-range', `bytes */${size}`); return res.end(); }
+    res.statusCode = 206; res.setHeader('content-range', `bytes ${start}-${end}/${size}`); res.setHeader('content-length', end - start + 1);
+    return fs.createReadStream(file, { start, end }).pipe(res);
+  }
+  res.setHeader('content-length', size);
   fs.createReadStream(file).pipe(res);
 }).listen(Number(env.PORT) || 8080, () => console.log(`İzTime: http://localhost:${Number(env.PORT) || 8080}`));
