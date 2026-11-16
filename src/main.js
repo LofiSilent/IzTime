@@ -856,7 +856,15 @@ async function snapshot(name, w = 1600, h = 900) {
   world.resize();
   return fetch('/api/dev-snapshot', { method: 'POST', body: JSON.stringify({ name, data }) }).then((r) => r.status);
 }
-window.iztime = { rig, toast, vrHud, setVRLite, updateVR, get voice() { return voice; }, snapshot, checkCam, heightAt, scene, get cur() { return current; }, get t() { return t; }, look: (p, l, fov = 30) => { manual.pos.set(...p); manual.look.set(...l); manual.fov = fov; camMode = 'manual'; }, actor: (id, i = 0) => { const v = new THREE.Vector3(); return current.cast.anchor(id, v) ? v.toArray() : null; }, seek: (x) => seek(x), setCam: (m) => setCamMode(m), get story() { return current?.story; } };
+// пошаговый режим для записи ролика: останавливаем обычный цикл и рисуем кадры вручную
+const offline = {
+  begin(w, h) { renderer.setAnimationLoop(null); renderer.setPixelRatio(1); renderer.setSize(w, h, false); composer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix(); setPlaying(false); voiceStop(); camMode = 'director'; },
+  seek(sec) { seek(sec); voiceStop(); },
+  // один кадр: история сдвигается на dt секунд
+  frame(dt) { t = Math.min(current.story.duration, t + dt); clockTime += dt; tick(dt); applyCamera(clockTime); world.updateClouds(dt); composer.render(); return renderer.domElement; },
+  end() { renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2)); world.resize(); renderer.setAnimationLoop(frame); },
+};
+window.iztime = { offline, rig, toast, vrHud, setVRLite, updateVR, get voice() { return voice; }, snapshot, checkCam, heightAt, scene, get cur() { return current; }, get t() { return t; }, look: (p, l, fov = 30) => { manual.pos.set(...p); manual.look.set(...l); manual.fov = fov; camMode = 'manual'; }, actor: (id, i = 0) => { const v = new THREE.Vector3(); return current.cast.anchor(id, v) ? v.toArray() : null; }, seek: (x) => seek(x), setCam: (m) => setCamMode(m), get story() { return current?.story; } };
 
 applyStatic(); renderLang(); renderHome(); renderTabs(); updateContentNote(); setPlaying(false);
 // пока человек читает главную, тихо скачиваем модели главной истории — потом сцена откроется быстрее

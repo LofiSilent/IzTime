@@ -474,9 +474,16 @@ export async function buildCast(story, group) {
               inst.lookTimer -= dt;
               if (inst.lookTimer <= 0) { inst.lookTarget = (Math.random() - 0.5) * (p.moving ? 0.5 : 1.2); inst.lookTimer = 1.2 + Math.random() * 4; }
               inst.look += (inst.lookTarget - inst.look) * Math.min(1, dt * 2.2);
+              // Анимация перезаписывает голову не каждый кадр (на паузе и в неподвижной позе — нет).
+              // Если с прошлого кадра голова осталась такой, какой мы её оставили, сначала возвращаем позу анимации,
+              // иначе поворот накапливался бы и голова крутилась без остановки.
+              const hq = inst.head.quaternion;
+              if (inst.headOut && hq.equals(inst.headOut)) hq.copy(inst.headBase);
+              else (inst.headBase ||= new THREE.Quaternion()).copy(hq);
               inst.head.parent.getWorldQuaternion(_qa).multiply(inst.head.quaternion).invert();
               _ax.copy(_up).applyQuaternion(_qa).normalize();
               inst.head.quaternion.multiply(_qb.setFromAxisAngle(_ax, inst.look));
+              (inst.headOut ||= new THREE.Quaternion()).copy(inst.head.quaternion);
             }
           }
         }

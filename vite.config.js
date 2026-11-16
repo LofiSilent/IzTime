@@ -6,6 +6,15 @@ import { assistantPlugin } from './server/assistant.js';
 const snapshotPlugin = {
   name: 'iztime-dev-snapshot', apply: 'serve',
   configureServer(server) {
+    // сохранение готового ролика из браузера (только при разработке)
+    server.middlewares.use('/api/dev-save', (req, res) => {
+      if (req.method !== 'POST') { res.statusCode = 405; return res.end(); }
+      const name = new URL(req.url, 'http://x').searchParams.get('name') || '';
+      if (!/^[a-z0-9_-]+\.(mp4|png|wav)$/.test(name)) { res.statusCode = 400; return res.end(); }
+      fs.mkdirSync('trailer/out', { recursive: true });
+      const out = fs.createWriteStream(`trailer/out/${name}`);
+      req.pipe(out); out.on('finish', () => res.end('ok'));
+    });
     server.middlewares.use('/api/dev-snapshot', (req, res) => {
       if (req.method !== 'POST') { res.statusCode = 405; return res.end(); }
       let raw = ''; req.on('data', (c) => { raw += c; });

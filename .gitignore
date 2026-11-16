@@ -7,3 +7,6 @@ dist/
 assets-src/
 !.env.example
 voice-samples/
+trailer/out/
+trailer/ui/
+trailer/vo/
