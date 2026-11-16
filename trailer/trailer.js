@@ -64,8 +64,8 @@ function logo(c, x, y, size, alpha = 1, align = 'left') { text(c, 'İzTime', x, 
 
 // ---------- сценарий ----------
 const BADGES = [['Факт', '#9CCB8E'], ['Версия источника', '#E9C46A'], ['Реконструкция', '#8FB8E0'], ['Допущение', '#C9A6E0']];
-const CUTS = [[71, 'Торговый город'], [143, 'Караван'], [320, 'Войско у стен'], [531, 'Пять месяцев осады'], [962, 'Последний бой']];
-const NUMS = [[443, '19', 'минут истории'], [622, '15', 'глав'], [832, '124', 'фразы рассказчика'], [1006, '3', 'языка: қазақша, русский, English']];
+const CUTS = [[71, 'Торговый город'], [143, 'Караван'], [320, 'Войско у стен'], [466, 'Пять месяцев осады'], [962, 'Последний бой']];
+const NUMS = [[204, '19', 'минут истории'], [622, '15', 'глав'], [832, '124', 'фразы рассказчика'], [1006, '3', 'языка: қазақша, русский, English']];
 let langCue = null;
 
 const SEGS = [
@@ -74,7 +74,7 @@ const SEGS = [
     const u = ease(t / 1.6); text(c, '1219', W / 2, 590, { size: 300, align: 'center', color: INK, alpha: env(t, 4.2, 1.2, 0.5), ls: 60 - u * 40, shadow: false });
     text(c, 'ОТРАР · ДОЛИНА СЫРДАРЬИ', W / 2, 690, { size: 30, font: SANS, weight: 600, align: 'center', color: AMBER, alpha: env(t - 1, 3.2, 0.8, 0.5), ls: 10, shadow: false });
   } },
-  { a: 4.2, b: 10.5, scene: 28.5, draw(c, t) {
+  { a: 4.2, b: 10.5, scene: 266, draw(c, t) {
     gradBottom(c, 0.75); flash(c, t);
     words(c, 'Город, который держался', 140, 820, t - 0.9, { size: 84 });
     words(c, 'пять месяцев', 140, 925, t - 1.8, { size: 104, color: AMBER });
@@ -101,16 +101,16 @@ const SEGS = [
   } },
   { a: 27.5, b: 38, draw(c, t) {
     c.fillStyle = DARK; c.fillRect(0, 0, W, H); const g = c.createRadialGradient(1400, 400, 50, 1400, 400, 1000); g.addColorStop(0, 'rgba(224,164,88,0.20)'); g.addColorStop(1, 'rgba(224,164,88,0)'); c.fillStyle = g; c.fillRect(0, 0, W, H);
-    const z = 1 + inout(t / 10.5) * 0.06; mock(c, t < 3 ? img.paused : img.card, 800, 210, 1020, null, ease(t / 0.6), (0.92 + 0.08 * ease(t / 0.7)) * z);
+    const z = 1 + inout(t / 10.5) * 0.06; mock(c, t < 3 ? img.paused : img.card, 880, 230, 940, null, ease(t / 0.6), (0.92 + 0.08 * ease(t / 0.7)) * z);
     text(c, 'МЕТКИ', 120, 250, { size: 28, font: SANS, weight: 700, color: AMBER, ls: 8, alpha: ease(t / 0.5), shadow: false });
-    words(c, 'Нажми на метку', 120, 350, t - 0.3, { size: 76 });
+    words(c, 'Нажми на метку', 120, 350, t - 0.3, { size: 64 });
     BADGES.forEach(([name, col], i) => { const k = t - 3.2 - i * 0.75; if (k > 0) pill(c, name, 120, 450 + i * 82, { bg: col, size: 34, alpha: ease(k / 0.3), scale: 1 + (1 - ease(k / 0.35)) * 0.35 }); });
     text(c, 'Каждая деталь говорит,', 120, 840, { size: 36, font: SANS, weight: 500, color: SOFT, alpha: ease((t - 6.8) / 0.6), shadow: false });
     text(c, 'насколько ей можно верить.', 120, 890, { size: 36, font: SANS, weight: 500, color: SOFT, alpha: ease((t - 7.1) / 0.6), shadow: false });
   } },
   { a: 38, b: 48, draw(c, t) {
     c.fillStyle = DARK; c.fillRect(0, 0, W, H); const g = c.createRadialGradient(500, 700, 50, 500, 700, 1000); g.addColorStop(0, 'rgba(181,80,47,0.22)'); g.addColorStop(1, 'rgba(181,80,47,0)'); c.fillStyle = g; c.fillRect(0, 0, W, H);
-    mock(c, img.answer, 1230, 150, 520, [1194, 64, 390, 740], ease(t / 0.6), 0.94 + 0.06 * ease(t / 0.8) + inout(t / 10) * 0.04);
+    mock(c, img.answer, 1300, 116, 426, [1194, 64, 390, 740], ease(t / 0.6), 0.94 + 0.06 * ease(t / 0.8) + inout(t / 10) * 0.04);
     text(c, 'ИИ-АССИСТЕНТ', 120, 250, { size: 28, font: SANS, weight: 700, color: AMBER, ls: 8, alpha: ease(t / 0.5), shadow: false });
     const q = 'Почему Карача решил сдать город?'; const n = Math.floor(clamp((t - 0.8) / 2.2) * q.length);
     c.save(); c.globalAlpha = ease((t - 0.5) / 0.4); c.fillStyle = '#241B14'; rr(c, 120, 300, 980, 96, 48); c.fill(); c.strokeStyle = 'rgba(224,164,88,0.6)'; c.lineWidth = 2; c.stroke(); c.restore();
@@ -226,7 +226,7 @@ export async function render() {
     await prepare();
     const muxer = new Muxer({ target: new ArrayBufferTarget(), video: { codec: 'avc', width: W, height: H }, audio: { codec: 'aac', sampleRate: 48000, numberOfChannels: 2 }, fastStart: 'in-memory', firstTimestampBehavior: 'offset' });
     const venc = new VideoEncoder({ output: (c, m) => muxer.addVideoChunk(c, m), error: (e) => { st.error = String(e); } });
-    venc.configure({ codec: 'avc1.640028', width: W, height: H, bitrate: 12_000_000, framerate: FPS, avc: { format: 'avc' } });
+    venc.configure({ codec: 'avc1.640028', width: W, height: H, bitrate: 5_500_000, framerate: FPS, avc: { format: 'avc' } });
     st.stage = 'видео';
     for (let i = 0; i < DUR * FPS && !st.error; i++) {
       drawFrame(i / FPS, 1 / FPS);
