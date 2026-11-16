@@ -194,6 +194,8 @@ async function loadStory(id) {
     const e = env.scene.clone(true);
     e.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
     group.add(e);
+  } else if (story.buildEnv) {
+    story.buildEnv(group); // местность, собранная кодом (без файла модели)
   } else {
     const g = new THREE.Mesh(new THREE.CircleGeometry(200, 64), new THREE.MeshStandardMaterial({ color: story.ground, roughness: 1 }));
     g.rotation.x = -Math.PI / 2; g.receiveShadow = true; group.add(g);
@@ -352,7 +354,6 @@ function setPlaying(v) {
   if (voice?.audio) { if (playing) voice.audio.play().catch(() => {}); else voice.audio.pause(); }
   b.classList.toggle('paused', !playing); b.title = tr(playing ? 'pause' : 'play'); b.setAttribute('aria-label', b.title);
   $('stage').classList.toggle('is-paused', !playing);
-  if (playing && current && inPlayer()) setTimeout(() => { if (playing) toast(tr('hintPause'), { ms: 5200, once: 'pause', icon: '⏸' }); }, 9000);
 }
 $('play-btn').addEventListener('click', () => {
   if (!current) return;
@@ -666,7 +667,7 @@ function frame() {
     world.updateClouds(dt);
     // атмосфера: тише на паузе и при выключенной озвучке, гул — в сценах с дрожью камеры
     let tension = 0; for (const [a, b] of current.story.shake || []) if (t > a && t < b) tension = Math.min(1, (t - a) / 3, (b - t) / 3);
-    ambience.update(inPlayer() && voice.on ? voice.vol * (playing ? 1 : 0.35) : 0, world.state.night, tension, clockTime);
+    ambience.update(inPlayer() && voice.on ? voice.vol * (playing ? 1 : 0.35) : 0, world.state.night, tension, clockTime, playing);
     if (bannerTimer > 0) { bannerTimer -= dt; if (bannerTimer <= 0) $('chapter-banner').classList.remove('show'); }
   }
   if (inVR()) { if (current) updateVR(dt); renderer.render(scene, camera); }

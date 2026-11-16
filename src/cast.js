@@ -62,6 +62,25 @@ export const PAL = {
     trousers: [0x2b2118, 0x3b2a22], hair: [0x1a120c, 0x2b1d12], skin: [0xffffff, 0xf3dcc4, 0xd2a888],
   },
   porter: { tunic: [0x6f7a5a, 0x7a6a4a, 0x5a6a7a], headcloth: [0xcdbf9d, 0xb8a47a], trousers: [0x6b5a3c], skin: [0xffffff, 0xd2a888, 0xb98c68] },
+  // --- «Қазақ хандығы»: цвета условные, нужны, чтобы различать фигуры; портретов ханов не сохранилось ---
+  nomad: { tunic: [0x7a5a3a, 0x5a6a4a, 0x4a5a7a, 0x8a6a3a, 0x6a3a2a, 0x3f5a52], hat: [0x5a3b2a, 0x3b3b44, 0x6a4a2a], fur: [0x6b4c32, 0x4a3426, 0x8a6a4a] },
+  sarbaz: { tunic: [0x4a5a7a, 0x5a4a3a, 0x3f4f5f], helm: [0x7d8189, 0x6b6f76], vest: [0x6b6f76, 0x5a5e66] },
+  oirat: { tunic: [0x3a2a3a, 0x2a2a35, 0x4a2a2a], helmet: [0x5a5550, 0x44403c], shield: [0x3a3030, 0x4a2a22] },
+  bukhara: { tunic: [0x2d6a5a, 0x2d4a7a, 0x7a6a2d], helmet: [0x9a9aa2], shield: [0x2d5a7a, 0x7a2d3a] },
+  moghul: { tunic: [0x2d5a4a], hat: [0x1f3a4a], hair: [0x1a120c], skin: [0xe8c9a8] },
+  said: { tunic: [0x5a2d6a], hat: [0x3a1f4a], hair: [0x1a120c], skin: [0xf3dcc4] },
+  burunduk: { tunic: [0x4a4a52], hat: [0x2a2a30], hair: [0x8a8a8a], skin: [0xe4c2a2] },
+  kerey: { tunic: [0x7a2d3a], hat: [0x3a2a1c], hair: [0x241810], skin: [0xf3dcc4] },
+  zhanibek: { tunic: [0x2d4a7a], hat: [0x3a2a1c], hair: [0x1a120c], skin: [0xe8c9a8] },
+  kasym: { tunic: [0x1f5a4a], hat: [0x5a1f2a], hair: [0xcfcfcf], skin: [0xe4c2a2] },
+  haqnazar: { tunic: [0x6a4a1f], hat: [0x2a2a30], hair: [0x1a120c], skin: [0xe8c9a8] },
+  tauekel: { tunic: [0x5a1f2a], hat: [0x1f2f5a], hair: [0x241810], skin: [0xf3dcc4] },
+  esim: { tunic: [0x2d6a5a], hat: [0x4a3a1c], hair: [0x1a120c], skin: [0xe8c9a8] },
+  zhangir: { tunic: [0x3a3f5a], hat: [0x5a4a2a], hair: [0x241810], skin: [0xf3dcc4] },
+  tauke: { tunic: [0x4a2d6a], hat: [0x6a5a2a], hair: [0x9a9a9a], skin: [0xe4c2a2] },
+  abylai: { tunic: [0x7a5a1f], hat: [0x7a2d3a], hair: [0x3a2616], skin: [0xf3dcc4] },
+  kenesary: { tunic: [0x2a3a2f], hat: [0x3a2a1c], hair: [0x1a120c], skin: [0xe8c9a8] },
+  bi: { tunic: [0x5a5a4a, 0x4a4a5a, 0x5a4a3a], headcloth: [0xe9dfc6, 0xd8cfb6], skin: [0xe4c2a2, 0xf3dcc4] },
   noble: { tunic: [0x6a2c5a, 0x2d4a7a, 0x7a2d3a, 0x2d6a5a], hat: [0x7a2d3a, 0x2d4a7a, 0x3a2a5a], hair: [0x241810, 0x3a2616], skin: [0xffffff, 0xf3dcc4] },
   elder: { tunic: [0x3d5a7a, 0x5a3a2a, 0x4a5a3a], headcloth: [0xe9dfc6, 0xcdbf9d], skin: [0xffffff, 0xe4c2a2] },
   // отдельные действующие лица (одежда — реконструкция)
@@ -96,6 +115,41 @@ function recolor(obj, pal, r) {
 }
 function shadows(root) {
   root.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+}
+
+// ---------- конь (процедурный; художественная реконструкция) ----------
+// Собран по тому же принципу, что и верблюд: суставы ног внутри тела, поэтому походка анимируется тем же кодом.
+function makeHorse(r) {
+  const base = pick(r, [0x6b4226, 0x3a2a1e, 0x8a5a32, 0xb9a48a, 0x4a3828, 0x9a6a3a, 0x2a221c]);
+  const coat = new THREE.MeshStandardMaterial({ color: base, roughness: 0.85 });
+  const dark = new THREE.MeshStandardMaterial({ color: new THREE.Color(base).multiplyScalar(0.45), roughness: 0.95 });
+  const hoof = new THREE.MeshStandardMaterial({ color: 0x1e1814, roughness: 0.8 });
+  const g = new THREE.Group(), body = new THREE.Group(); g.add(body);
+  const sph = new THREE.SphereGeometry(1, 20, 14);
+  const cap = (rad, len) => new THREE.CapsuleGeometry(rad, len, 6, 12);
+  const add = (geo, m, x, y, z, sx = 1, sy = 1, sz = 1, parent = body) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.scale.set(sx, sy, sz); o.castShadow = true; o.receiveShadow = true; parent.add(o); return o; };
+  add(sph, coat, 0, 1.28, 0, 0.36, 0.4, 0.92);                          // корпус
+  add(sph, coat, 0, 1.33, 0.62, 0.34, 0.4, 0.42);                       // грудь
+  add(sph, coat, 0, 1.36, -0.62, 0.36, 0.41, 0.42);                     // круп
+  const neck = add(cap(0.17, 0.62), coat, 0, 1.78, 0.98); neck.rotation.x = 0.72;
+  const mane = add(new THREE.BoxGeometry(0.06, 0.66, 0.2), dark, 0, 1.9, 0.86); mane.rotation.x = 0.72;
+  const head = new THREE.Group(); head.position.set(0, 2.1, 1.26); body.add(head);
+  const skull = add(cap(0.115, 0.34), coat, 0, -0.1, 0.14, 1, 1, 1, head); skull.rotation.x = 1.15;
+  add(sph, dark, 0, -0.26, 0.3, 0.085, 0.07, 0.09, head);               // храп
+  for (const sx of [-1, 1]) { add(sph, hoof, sx * 0.1, 0, 0.1, 0.022, 0.022, 0.022, head); const ear = add(sph, coat, sx * 0.07, 0.13, -0.02, 0.03, 0.075, 0.025, head); ear.rotation.z = -sx * 0.25; }
+  const tail = add(cap(0.05, 0.62), dark, 0, 1.12, -1.02); tail.rotation.x = -0.28;
+  const legs = [];
+  for (const [sx, sz, ph] of [[-1, 0.6, 0], [1, 0.6, Math.PI], [-1, -0.62, Math.PI], [1, -0.62, 0]]) {
+    const hip = new THREE.Group(); hip.position.set(sx * 0.2, 1.16, sz); g.add(hip);
+    const front = sz > 0;
+    add(cap(front ? 0.095 : 0.12, 0.36), coat, 0, -0.24, 0, 1, 1, 1, hip);
+    const knee = new THREE.Group(); knee.position.set(0, -0.52, 0); hip.add(knee);
+    add(sph, coat, 0, 0, 0, 0.07, 0.075, 0.07, knee);
+    add(cap(0.05, 0.42), dark, 0, -0.28, 0, 1, 1, 1, knee);
+    add(new THREE.CylinderGeometry(0.07, 0.085, 0.1, 10), hoof, 0, -0.58, 0.01, 1, 1, 1, knee);
+    legs.push({ hip, knee, ph, front });
+  }
+  return { g, legs, body, head };
 }
 
 // ---------- верблюд (процедурный, двугорбый; художественная реконструкция) ----------
@@ -281,8 +335,8 @@ export async function buildCast(story, group) {
         // индивидуальность: темп движений, взгляд, смена поз
         inst.rate = 0.9 + r() * 0.22; inst.head = obj.getObjectByName('Head');
         inst.look = 0; inst.lookTarget = 0; inst.lookTimer = r() * 4; inst.varTimer = 2 + r() * 9; inst.varBase = null; inst.varClip = null;
-      } else if (spec.kind === 'camel') {
-        const cam = makeCamel(r); group.add(cam.g);
+      } else if (spec.kind === 'camel' || spec.kind === 'horse') {
+        const cam = spec.kind === 'horse' ? makeHorse(r) : makeCamel(r); group.add(cam.g);
         inst.wrapper = cam.g; inst.camel = cam; inst.phase = r() * 6; cam.g.scale.setScalar(spec.scale || 1);
         inst.mats = ownMaterials(cam.g);
       }
