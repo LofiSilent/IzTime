@@ -244,6 +244,9 @@ function setAlpha(inst, a) {
   inst.wrapper.visible = a > 0.002;
 }
 
+// Облегчённый режим для VR-шлемов: большие отряды показываются на треть
+export const castQuality = { lite: false };
+
 export async function buildCast(story, group) {
   const animGltf = await loadGLB('/models/anim/UAL1_Standard.glb');
   const propsGltf = story.props?.length ? await loadGLB('/models/props.glb') : null;
@@ -264,7 +267,7 @@ export async function buildCast(story, group) {
       let ox, oz;
       if (spec.scatter) { const a = r() * 6.283, d = Math.sqrt(r()) * spec.scatter; ox = Math.cos(a) * d; oz = Math.sin(a) * d; }
       else { ox = (c - (cols - 1) / 2) * sp + (r() - 0.5) * (spec.jitter ?? 0.5); oz = (row - (rows - 1) / 2) * sp + (r() - 0.5) * (spec.jitter ?? 0.5); }
-      const inst = { off: [ox, oz], tOff: i * (spec.stagger || 0) + r() * (spec.lag ?? 0.4), yaw: spec.yaw ?? 0, curYaw: spec.yaw ?? 0, skip: 0 };
+      const inst = { idx: i, off: [ox, oz], tOff: i * (spec.stagger || 0) + r() * (spec.lag ?? 0.4), yaw: spec.yaw ?? 0, curYaw: spec.yaw ?? 0, skip: 0 };
       if (spec.kind === 'character') {
         const obj = cloneSkinned(src.scene);
         recolor(obj, PAL[spec.pal], r);
@@ -349,6 +352,7 @@ export async function buildCast(story, group) {
         if (spec.appear && p.before) vis = false;
         if (spec.vanish && p.after) vis = false;
         if (spec.vis && (t < spec.vis[0] || t > spec.vis[1])) vis = false;
+        if (castQuality.lite && instances.length > 10 && inst.idx % 3 !== 0) vis = false; // VR: меньше фигур
         // человек вплотную к камере закрывает кадр и «разрезается» ближней плоскостью — плавно прячем его
         const cdy = camPos.y - inst.wrapper.position.y;
         const tooClose = vis && Math.hypot(p.x + inst.off[0] - camPos.x, p.z + inst.off[1] - camPos.z) < (inst.alpha < 0.5 ? 1.45 : 1.25) && cdy > -0.5 && cdy < 2.6;

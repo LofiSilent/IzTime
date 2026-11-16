@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { createWorld } from './world.js';
 import { createFX } from './fx.js';
-import { buildCast, loadGLB, loadProgress, storyAssets } from './cast.js';
+import { buildCast, loadGLB, loadProgress, storyAssets, castQuality } from './cast.js';
+import { createVRHud } from './vrhud.js';
 import { Director } from './director.js';
 import { createNature } from './nature.js';
 import { createAmbience } from './ambience.js';
@@ -24,6 +25,7 @@ const camWorld = new THREE.Vector3();
 // камера живёт внутри «оснастки»: в обычном режиме она стоит в нуле, в VR переносит зрителя в точку съёмки
 const rig = new THREE.Group(); scene.add(rig); rig.add(camera);
 const inVR = () => renderer.xr.isPresenting;
+const vrHud = createVRHud(scene);
 // ---------- состояние ----------
 let current = null; // { story, group, cast, director, markers }
 let t = 0;
@@ -60,7 +62,7 @@ function setCamMode(m) {
 }
 $('cam-btn').addEventListener('click', () => current && setCamMode(camMode === 'director' ? 'free' : 'director'));
 
-let vrShot = -2;
+let vrShot = -2, vrSnap = false;
 let drag = null;
 renderer.domElement.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY, moved: false }; });
 window.addEventListener('pointerup', () => { drag = null; });
@@ -87,7 +89,7 @@ function applyCamera(time) {
     current.director.update(t, time);
     const d = current.director;
     if (vrShot !== d.shotIndex || vrShot === -2) {
-      vrShot = d.shotIndex ?? -1;
+      vrShot = d.shotIndex ?? -1; vrSnap = true; // после склейки панель сразу встаёт перед взглядом
       rig.position.set(d.pos.x, Math.max(0, d.pos.y - 1.6), d.pos.z);
       rig.rotation.set(0, Math.atan2(d.pos.x - d.look.x, d.pos.z - d.look.z), 0);
     }
@@ -419,6 +421,12 @@ $('fs-btn').addEventListener('click', toggleFullscreen);
 renderer.xr.enabled = true;
 renderer.xr.setReferenceSpaceType('local-floor');
 navigator.xr?.isSessionSupported?.('immersive-vr').then((ok) => { if (ok) $('vr-btn').classList.remove('hidden'); }).catch(() => {});
+// Лёгкий режим на время сеанса: автономный шлем (Quest 2) слабее компьютера, а кадр рисуется дважды
+function setVRLite(on) {
+  castQuality.lite = on; world.setLite(on);
+  current?.nature?.group.traverse((m) => { if (m.isInstancedMesh) { m.userData.full ??= m.count; m.count = on ? Math.floor(m.userData.full * 0.3) : m.userData.full; } });
+}
+let vrHint = 0, vrStick = 0;
 $('vr-btn').addEventListener('click', async () => {
   if (!current) return;
   const active = renderer.xr.getSession();
@@ -426,13 +434,38 @@ $('vr-btn').addEventListener('click', async () => {
   try {
     const session = await navigator.xr.requestSession('immersive-vr', { optionalFeatures: ['local-floor', 'bounded-floor'] });
     vrShot = -2;
+    renderer.xr.setFoveation(1);               // меньше деталей по краям зрения — заметно быстрее
+    renderer.xr.setFramebufferScaleFactor(0.9);
+    setVRLite(true);
     await renderer.xr.setSession(session);
-    $('vr-btn').classList.add('on'); setPlaying(true); toast(tr('vrStart'), { ms: 5000 });
+    $('vr-btn').classList.add('on'); closeCard(); closePanels(); setPlaying(true);
+    vrHud.setVisible(true); vrHint = 9;
+    // курок — пауза и продолжение, боковая кнопка — следующая глава
+    session.addEventListener('selectstart', () => setPlaying(!playing));
+    session.addEventListener('squeezestart', () => jumpChapter(1));
     session.addEventListener('end', () => {
-      $('vr-btn').classList.remove('on'); rig.position.set(0, 0, 0); rig.rotation.set(0, 0, 0); world.resize();
+      $('vr-btn').classList.remove('on'); vrHud.setVisible(false); setVRLite(false);
+      rig.position.set(0, 0, 0); rig.rotation.set(0, 0, 0); world.resize();
     });
   } catch { toast(tr('vrNo')); }
 });
+function updateVR(dt) {
+  // стик влево и вправо — предыдущая и следующая глава
+  vrStick -= dt;
+  for (const src of renderer.xr.getSession()?.inputSources || []) {
+    const ax = src.gamepad?.axes; const x = ax ? (Math.abs(ax[2] || 0) > Math.abs(ax[0] || 0) ? ax[2] : ax[0]) || 0 : 0;
+    if (Math.abs(x) > 0.75 && vrStick <= 0) { jumpChapter(x > 0 ? 1 : -1); vrStick = 0.8; }
+  }
+  const snap = vrSnap; vrSnap = false;
+  vrHud.update(camera, dt, snap);
+  vrHint -= dt;
+  const list = current.story.subtitles || []; const times = cueTimes();
+  const ci = times.findIndex((c) => t >= c[0] && t < c[1]);
+  const text = ci >= 0 ? (list[ci][LANG_COL[getLang()]] || list[ci][2]) : '';
+  if (vrHint > 0) vrHud.draw(tr('vrControls'), text);
+  else if (!playing) vrHud.draw(tr('vrPaused'), text);
+  else vrHud.draw(bannerTimer > 0 ? chTitle(chapterIndex()) : '', subsOn ? text : '');
+}
 document.addEventListener('fullscreenchange', () => {
   stage.classList.toggle('is-fs', !!document.fullscreenElement);
   const k = document.fullscreenElement ? 'exitFs' : 'fullscreen'; $('fs-btn').title = tr('fullscreen');
@@ -636,7 +669,7 @@ function frame() {
     ambience.update(inPlayer() && voice.on ? voice.vol * (playing ? 1 : 0.35) : 0, world.state.night, tension, clockTime);
     if (bannerTimer > 0) { bannerTimer -= dt; if (bannerTimer <= 0) $('chapter-banner').classList.remove('show'); }
   }
-  if (inVR()) renderer.render(scene, camera);
+  if (inVR()) { if (current) updateVR(dt); renderer.render(scene, camera); }
   else if (inPlayer()) composer.render();
 }
 
@@ -822,7 +855,7 @@ async function snapshot(name, w = 1600, h = 900) {
   world.resize();
   return fetch('/api/dev-snapshot', { method: 'POST', body: JSON.stringify({ name, data }) }).then((r) => r.status);
 }
-window.iztime = { rig, toast, get voice() { return voice; }, snapshot, checkCam, heightAt, scene, get cur() { return current; }, get t() { return t; }, look: (p, l, fov = 30) => { manual.pos.set(...p); manual.look.set(...l); manual.fov = fov; camMode = 'manual'; }, actor: (id, i = 0) => { const v = new THREE.Vector3(); return current.cast.anchor(id, v) ? v.toArray() : null; }, seek: (x) => seek(x), setCam: (m) => setCamMode(m), get story() { return current?.story; } };
+window.iztime = { rig, toast, vrHud, setVRLite, updateVR, get voice() { return voice; }, snapshot, checkCam, heightAt, scene, get cur() { return current; }, get t() { return t; }, look: (p, l, fov = 30) => { manual.pos.set(...p); manual.look.set(...l); manual.fov = fov; camMode = 'manual'; }, actor: (id, i = 0) => { const v = new THREE.Vector3(); return current.cast.anchor(id, v) ? v.toArray() : null; }, seek: (x) => seek(x), setCam: (m) => setCamMode(m), get story() { return current?.story; } };
 
 applyStatic(); renderLang(); renderHome(); renderTabs(); updateContentNote(); setPlaying(false);
 // пока человек читает главную, тихо скачиваем модели главной истории — потом сцена откроется быстрее

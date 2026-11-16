@@ -112,6 +112,7 @@ export function createWorld(viewport) {
   composer.addPass(new OutputPass());
 
   function resize() {
+    if (renderer.xr.isPresenting) return; // в шлеме размер кадра задаёт устройство
     const w = viewport.clientWidth, h = viewport.clientHeight;
     renderer.setSize(w, h, false);
     composer.setSize(w, h);
@@ -178,5 +179,7 @@ export function createWorld(viewport) {
     }
   }
 
-  return { renderer, scene, camera, composer, sun, hemi, resize, setTimeOfDay, updateClouds, state, size };
+  // лёгкий режим для шлема: без теней от солнца
+  const setLite = (on) => { sun.castShadow = !on; renderer.shadowMap.needsUpdate = true; };
+  return { setLite, renderer, scene, camera, composer, sun, hemi, resize, setTimeOfDay, updateClouds, state, size };
 }
