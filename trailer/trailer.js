@@ -30,6 +30,18 @@ function words(c, s, x, y, t, o = {}) {
   s.split(' ').forEach((w, i) => { const u = ease((t - i * stagger) / 0.32); text(c, w, cx, y + (1 - u) * size * 0.5, { size, font, weight, color, alpha: u * alpha }); cx += c.measureText(`${w} `).width; });
   c.restore();
 }
+// текст печатается по буквам, с мигающим курсором
+function typed(c, s, x, y, t, o = {}) {
+  const cps = o.cps || 22, n = Math.floor(clamp(t * cps / s.length) * s.length);
+  text(c, s.slice(0, n), x, y, o);
+  if (n < s.length && t > 0) { c.save(); c.font = `${o.weight || 700} ${o.size || 60}px ${o.font || SERIF}`; const w = c.measureText(s.slice(0, n)).width; c.restore(); c.save(); c.fillStyle = o.color || INK; c.globalAlpha = Math.floor(t * 6) % 2 ? 0.9 : 0.2; c.fillRect(x + w + 6, y - (o.size || 60) * 0.8, 5, (o.size || 60) * 0.9); c.restore(); }
+}
+// расходящиеся лучи света (за логотипом и крупными фразами)
+function rays(c, x, y, t, a = 0.35) {
+  c.save(); c.translate(x, y); c.rotate(t * 0.12); c.globalAlpha = a;
+  for (let i = 0; i < 18; i++) { c.rotate(Math.PI / 9); const g = c.createLinearGradient(0, 0, 1300, 0); g.addColorStop(0, 'rgba(224,164,88,0.55)'); g.addColorStop(1, 'rgba(224,164,88,0)'); c.fillStyle = g; c.beginPath(); c.moveTo(0, 0); c.lineTo(1300, -70); c.lineTo(1300, 70); c.closePath(); c.fill(); }
+  c.restore();
+}
 function rr(c, x, y, w, h, r) { c.beginPath(); c.roundRect(x, y, w, h, r); }
 function shade(c, a, color = DARK) { c.save(); c.globalAlpha = clamp(a); c.fillStyle = color; c.fillRect(0, 0, W, H); c.restore(); }
 function gradLeft(c, a = 0.85, w = 1100) { const g = c.createLinearGradient(0, 0, w, 0); g.addColorStop(0, `rgba(18,13,10,${a})`); g.addColorStop(1, 'rgba(18,13,10,0)'); c.fillStyle = g; c.fillRect(0, 0, w, H); }
@@ -98,23 +110,23 @@ seg(8, { e: 0, vo: [0.4, 0], draw(c, t) {
   const u = ease(t / 1.4); text(c, '1219', W / 2, 590, { size: 300, align: 'center', alpha: env(t, 8 * B, 1.0, 0.3), ls: 60 - u * 40, shadow: false });
   text(c, 'ОТРАР · ДОЛИНА СЫРДАРЬИ', W / 2, 690, { size: 30, font: SANS, weight: 600, align: 'center', color: AMBER, alpha: env(t - 0.8, 8 * B - 0.8, 0.6, 0.3), ls: 10, shadow: false });
 } });
-seg(12, { e: 1, scene: 266, tr: 'zoom', impact: 1.2, vo: [0.9, 1], draw(c, t) {
-  gradBottom(c, 0.78); flash(c, t);
+seg(12, { e: 1, scene: 266, tr: 'zoomblur', impact: 1.2, vo: [0.9, 1], draw(c, t) {
+  gradBottom(c, 0.78);
   words(c, 'Город, который держался', 140, 820, t - 0.5, { size: 84 }); words(c, 'пять месяцев', 140, 925, t - 1.2, { size: 104, color: AMBER });
 } });
-CUTS.forEach(([st, name], i) => seg(2, { e: 3, scene: st, tr: ['pushL', 'pushU', 'pushR', 'zoom', 'pushL', 'pushU'][i], impact: 0.7, draw(c, t) {
-  flash(c, t, 0.35); label(c, name.toUpperCase(), 140, 180, t);
+CUTS.forEach(([st, name], i) => seg(2, { e: 3, scene: st, tr: ['whipL', 'glitch', 'up', 'zoomblur', 'whipR', 'flash'][i], impact: 0.7, draw(c, t) {
+  label(c, name.toUpperCase(), 140, 180, t);
   text(c, `0${i + 1}`, W - 140, 930, { size: 150, align: 'right', alpha: 0.9 * ease(t / 0.2) });
 } }));
-seg(8, { e: 3, scene: 1040, tr: 'zoom', impact: 1.4, draw(c, t) {
-  shade(c, 0.62); flash(c, t, 0.8);
+seg(8, { e: 3, scene: 1040, tr: 'flash', impact: 1.4, draw(c, t) {
+  shade(c, 0.66); rays(c, W / 2, 500, t, 0.5 * ease(t / 0.6));
   const u = ease(t / 0.5), s = 1 + (1 - u) * 0.5; c.save(); c.translate(W / 2, 520); c.scale(s, s); logo(c, 0, 40, 250, u, 'center'); c.restore();
   c.save(); c.globalAlpha = ease((t - 0.5) / 0.5); c.fillStyle = AMBER; c.fillRect(W / 2 - 170 * ease((t - 0.5) / 0.6), 618, 340 * ease((t - 0.5) / 0.6), 3); c.restore();
   text(c, 'ИСТОРИЯ В ДВИЖЕНИИ', W / 2, 700, { size: 40, font: SANS, weight: 600, align: 'center', ls: 14, alpha: ease((t - 0.8) / 0.6) });
 } });
-seg(12, { e: 1, scene: 316, tr: 'pushL', impact: 0.8, vo: [0.5, 2], speed: (t) => (t < 8 * B ? 1 : 0), draw(c, t) {
+seg(12, { e: 1, scene: 316, tr: 'dip', impact: 0.8, vo: [0.5, 2], speed: (t) => (t < 8 * B ? 1 : 0), draw(c, t) {
   gradLeft(c, 0.7, 1200); const f = 8 * B;
-  if (t < f) words(c, 'Это не фильм.', 140, 560, t - 0.3, { size: 120, alpha: env(t, f, 0.3, 0.2) });
+  if (t < f) typed(c, 'Это не фильм.', 140, 560, t - 0.3, { size: 120, alpha: env(t, f, 0.3, 0.2), cps: 16 });
   else {
     const k = t - f; shade(c, 0.28 * ease(k / 0.3)); flash(c, k, 0.7);
     const s = 1 + (1 - ease(k / 0.3)) * 0.7; c.save(); c.translate(W - 420, 520); c.scale(s, s); c.globalAlpha = ease(k / 0.2);
@@ -122,30 +134,30 @@ seg(12, { e: 1, scene: 316, tr: 'pushL', impact: 0.8, vo: [0.5, 2], speed: (t) =
     words(c, 'Здесь можно', 140, 500, k - 0.1, { size: 110 }); words(c, 'остановиться.', 140, 630, k - 0.4, { size: 110, color: AMBER });
   }
 } });
-seg(12, { e: 2, scene: 62, speed: 0.5, tr: 'pushU', impact: 1.0, vo: [0.5, 7],
+seg(12, { e: 2, scene: 62, speed: 0.5, tr: 'zoomblur', impact: 1.0, vo: [0.5, 7],
   orbit: (t) => { const u = inout(t / (12 * B)); return { target: [0, 9, 14], theta: -0.95 + u * 1.9, phi: 0.5 - u * 0.24, radius: 86 - u * 44 }; },
   draw(c, t) {
-    gradBottom(c, 0.8, 480); flash(c, t, 0.4); label(c, 'СВОБОДНАЯ КАМЕРА', 140, 180, t); dragHint(c, t, 12 * B);
+    gradBottom(c, 0.8, 480); label(c, 'СВОБОДНАЯ КАМЕРА', 140, 180, t); dragHint(c, t, 12 * B);
     words(c, 'Смотри', 140, 850, t - 0.2, { size: 100 }); words(c, 'с любой стороны', 140, 955, t - 0.5, { size: 100, color: AMBER });
   } });
-SCRUB.forEach((st, i) => seg(2, { e: 3, scene: st, tr: ['pushL', 'pushR'][i % 2], impact: 0.6, draw(c, t) {
-  gradBottom(c, 0.85, 460); flash(c, t, 0.3);
+SCRUB.forEach((st, i) => seg(2, { e: 3, scene: st, tr: i === 0 ? 'glitch' : 'cut', impact: 0.6, draw(c, t) {
+  gradBottom(c, 0.85, 460); 
   label(c, 'ГЛАВЫ И ПЕРЕМОТКА', 140, 180, i === 0 ? t : 1);
   text(c, 'Прыгай в любой момент истории', 140, 260, { size: 64, alpha: i === 0 ? ease(t / 0.4) : 1 });
   const prev = i ? SCRUB[i - 1] : 0, pos = (prev + (st - prev) * ease(t / 0.3)) / duration;
   let ci = 0; chapters.forEach((ch, k) => { if (st >= ch.t) ci = k; });
   timeline(c, pos, `${ci + 1}. ${chapters[ci].title}`, i === 0 ? t : 1);
 } }));
-seg(16, { e: 2, tr: 'zoom', impact: 1.0, vo: [0.7, 3], draw(c, t) {
+seg(16, { e: 2, tr: 'up', impact: 1.0, vo: [0.7, 3], draw(c, t) {
   c.fillStyle = DARK; c.fillRect(0, 0, W, H); glow(c, 1400, 400, 1000, 'rgba(224,164,88,0.22)');
   const z = 1 + inout(t / (16 * B)) * 0.07; mock(c, t < 2.4 ? img.paused : img.card, 880, 230, 940, null, ease(t / 0.4), (0.9 + 0.1 * ease(t / 0.5)) * z);
   text(c, 'МЕТКИ', 120, 250, { size: 28, font: SANS, weight: 700, color: AMBER, ls: 8, alpha: ease(t / 0.3), shadow: false });
-  words(c, 'Нажми на метку', 120, 350, t - 0.2, { size: 64 });
+  typed(c, 'Нажми на метку', 120, 350, t - 0.2, { size: 64 });
   BADGES.forEach(([name, col], i) => { const k = t - 2.4 - i * B; if (k > 0) pill(c, name, 120, 450 + i * 82, { bg: col, size: 34, alpha: ease(k / 0.2), scale: 1 + (1 - ease(k / 0.25)) * 0.5 }); });
   text(c, 'Каждая деталь говорит,', 120, 840, { size: 36, font: SANS, weight: 500, color: SOFT, alpha: ease((t - 5) / 0.5), shadow: false });
   text(c, 'насколько ей можно верить.', 120, 890, { size: 36, font: SANS, weight: 500, color: SOFT, alpha: ease((t - 5.3) / 0.5), shadow: false });
 } });
-seg(16, { e: 2, tr: 'pushL', impact: 1.0, vo: [0.7, 4], draw(c, t) {
+seg(16, { e: 2, tr: 'whipL', impact: 1.0, vo: [0.7, 4], draw(c, t) {
   c.fillStyle = DARK; c.fillRect(0, 0, W, H); glow(c, 500, 700, 1000, 'rgba(181,80,47,0.25)');
   mock(c, img.answer, 1300, 116, 426, [1194, 64, 390, 740], ease(t / 0.4), 0.92 + 0.08 * ease(t / 0.5) + inout(t / (16 * B)) * 0.04);
   text(c, 'ИИ-АССИСТЕНТ', 120, 250, { size: 28, font: SANS, weight: 700, color: AMBER, ls: 8, alpha: ease(t / 0.3), shadow: false });
@@ -157,34 +169,34 @@ seg(16, { e: 2, tr: 'pushL', impact: 1.0, vo: [0.7, 4], draw(c, t) {
   text(c, 'Нет данных — так и скажет.', 120, 815, { size: 34, font: SANS, weight: 500, color: SOFT, alpha: ease((t - 5) / 0.5), shadow: false });
 } });
 const LANG_AT = [3.0, 5.6, 8.4]; // когда внутри сцены звучит каждый язык
-seg(26, { e: 1, scene: 851.5, speed: 0.6, tr: 'pushU', impact: 1.0, vo: [0.4, 8], lang: true, draw(c, t) {
-  gradBottom(c, 0.7, 380); gradLeft(c, 0.5, 1000); flash(c, t, 0.4);
+seg(26, { e: 1, scene: 851.5, speed: 0.6, tr: 'iris', impact: 1.0, vo: [0.4, 8], lang: true, draw(c, t) {
+  gradBottom(c, 0.7, 380); gradLeft(c, 0.5, 1000); 
   label(c, 'ТРИ ЯЗЫКА', 140, 180, t); words(c, 'Озвучка и субтитры', 140, 290, t - 0.2, { size: 84 });
   let li = -1; LANG_AT.forEach((at, i) => { if (t >= at) li = i; });
   let x = 140; LANGS.forEach(([l], i) => { x += pill(c, l, x, 400, { size: 50, bg: i === li ? AMBER : 'rgba(36,27,20,0.85)', fg: i === li ? '#1B1410' : INK, alpha: ease((t - 0.6 - i * 0.12) / 0.3), scale: i === li ? 1.12 : 1 }) + 26; });
-  const on = li >= 0 && snip && t - LANG_AT[li] < Math.min(2.6, snip.dur[li]);
+  const on = li >= 0 && snip && t - LANG_AT[li] < Math.min(2.6, li === 0 ? 2.6 : snip.dur[li]);
   bars(c, 140, 520, t, on);
   if (li >= 0 && snip) text(c, snip.cue[LANGS[li][2]], W / 2, 900, { size: 54, font: SANS, weight: 600, align: 'center', alpha: env(t - LANG_AT[li], 2.7, 0.25, 0.25) });
 } });
-seg(8, { e: 2, scene: 944, tr: 'pushL', impact: 0.9, draw(c, t) {
-  gradLeft(c, 0.75, 1100); flash(c, t, 0.4); label(c, 'БЕТА', 140, 430, t);
+seg(8, { e: 2, scene: 944, tr: 'glitch', impact: 0.9, draw(c, t) {
+  gradLeft(c, 0.75, 1100); label(c, 'БЕТА', 140, 430, t);
   words(c, 'Режим VR', 140, 560, t - 0.2, { size: 130 });
   text(c, 'Встань внутри сцены в шлеме Meta Quest', 140, 640, { size: 40, font: SANS, weight: 500, color: SOFT, alpha: ease((t - 0.8) / 0.5) });
 } });
-NUMS.forEach(([st, num, lab], i) => seg(4, { e: 3, scene: st, tr: ['zoom', 'pushL', 'pushU', 'pushR'][i], impact: 0.8, draw(c, t) {
-  gradLeft(c, 0.82, 1200); flash(c, t, 0.4);
+NUMS.forEach(([st, num, lab], i) => seg(4, { e: 3, scene: st, tr: ['flash', 'up', 'whipR', 'zoomblur'][i], impact: 0.8, draw(c, t) {
+  gradLeft(c, 0.82, 1200); 
   const u = ease(t / 0.3), s = 1 + (1 - u) * 0.4; c.save(); c.translate(140, 640); c.scale(s, s); text(c, num, 0, 0, { size: 360, color: AMBER, alpha: u }); c.restore();
   text(c, lab, 150, 730, { size: 52, font: SANS, weight: 600, alpha: ease((t - 0.2) / 0.3) });
 } }));
-seg(20, { e: 3, scene: 30, tr: 'zoom', impact: 1.3, vo: [0.5, 9], draw(c, t) {
-  shade(c, 0.6); flash(c, t, 0.7); label(c, 'В ПЛАНАХ', 140, 200, t);
+seg(20, { e: 3, scene: 30, tr: 'dip', impact: 1.3, vo: [0.5, 9], draw(c, t) {
+  shade(c, 0.6); rays(c, 1500, 260, t, 0.25); label(c, 'В ПЛАНАХ', 140, 200, t);
   words(c, 'Дальше — больше', 140, 320, t - 0.1, { size: 110, color: AMBER });
   card(c, 140, 400, 1640, 150, 'Новые истории', ['Қазақ хандығы · Аныракайская битва · Шёлковый путь'], t - 1.2);
   card(c, 140, 570, 1640, 150, 'Новые функции', ['Тест после истории · голоса героев · вид от первого лица'], t - 2.4);
   card(c, 140, 740, 1640, 150, 'Графика и детализация', ['Лица, города и анимация станут подробнее'], t - 3.6);
 } });
-seg(20, { e: 2, scene: 1062, tr: 'zoom', impact: 1.4, vo: [0.9, 6], draw(c, t) {
-  shade(c, 0.66); flash(c, t, 0.8);
+seg(20, { e: 2, scene: 1062, tr: 'flash', impact: 1.4, vo: [0.9, 6], draw(c, t) {
+  shade(c, 0.68); rays(c, W / 2, 440, t, 0.45 * ease(t / 0.8));
   const u = ease(t / 0.6), s = 1 + (1 - u) * 0.4; c.save(); c.translate(W / 2, 440); c.scale(s, s); logo(c, 0, 30, 220, u, 'center'); c.restore();
   text(c, 'Захват Отрара · 1219–1220', W / 2, 560, { size: 46, align: 'center', alpha: ease((t - 0.6) / 0.5) });
   const k = ease((t - 1.3) / 0.4); c.save(); c.globalAlpha = k; c.font = `700 44px ${SANS}`; const w = c.measureText('iztime.onrender.com').width + 120;
@@ -207,7 +219,7 @@ async function renderAudio() {
   const say = (buf, at, gain = 1.6, max = 99) => { const s = ac.createBufferSource(); s.buffer = buf; const g = ac.createGain(); g.gain.value = gain; s.connect(g).connect(out); s.start(at, 0, max); const d = Math.min(max, buf.duration); duck.gain.setTargetAtTime(0.38, at - 0.12, 0.08); duck.gain.setTargetAtTime(1, at + d, 0.25); };
   for (const [at, i] of VO) say(vo[i], at);
   const ls = SEGS.find((s) => s.lang);
-  if (snip) for (let i = 0; i < 3; i++) say(await dec(`/audio/otrar/${LANGS[i][1]}/${snip.file[i]}`), ls.a + LANG_AT[i], 1.5, 2.6);
+  if (snip) for (let i = 0; i < 3; i++) say(await dec(i === 0 ? '/trailer/vo/kk.wav' : `/audio/otrar/${LANGS[i][1]}/${snip.file[i]}`), ls.a + LANG_AT[i], 1.5, 2.8);
 
   const noise = ac.createBuffer(1, SR * 2, SR); const nd = noise.getChannelData(0); for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
   const nz = (at, len, type, f, vol, dest = duck, q = 1) => { const n = ac.createBufferSource(); n.buffer = noise; n.loop = true; const fl = ac.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q; const g = ac.createGain(); g.gain.setValueAtTime(vol, at); g.gain.exponentialRampToValueAtTime(0.0001, at + len); n.connect(fl).connect(g).connect(dest); n.start(at, Math.random()); n.stop(at + len + 0.02); };
@@ -257,16 +269,28 @@ function drawFrame(t, dt) {
     sctx.drawImage(o.frame(dt * sp), 0, 0, W, H);
   }
   curSeg = s; s.draw(sctx, lt);
-  // сборка кадра: лёгкий «толчок» картинки в такт и переход от прошлой сцены
-  const ph = (t / B) % 1, z = 1 + (s.e >= 3 ? 0.03 : s.e >= 2 ? 0.012 : 0) * (1 - ease(ph * 2.5));
-  const TR = 0.3, u = s.tr && lt < TR ? inout(lt / TR) : 1;
+  // сборка кадра: переход от прошлой сцены (картинка внутри сцены не дёргается)
+  const TRL = { cut: 0, flash: 0.36, glitch: 0.24, whipL: 0.32, whipR: 0.32, up: 0.36, zoomblur: 0.42, dip: 0.5, iris: 0.5 };
+  const len = TRL[s.tr] ?? 0, u = len && lt < len ? lt / len : 1, eu = inout(u);
   ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
-  const put = (src, dx, dy, sc = 1, a = 1) => { ctx.save(); ctx.globalAlpha = a; ctx.translate(W / 2 + dx, H / 2 + dy); ctx.scale(sc, sc); ctx.drawImage(src, -W / 2, -H / 2); ctx.restore(); };
-  if (u >= 1) put(scn, 0, 0, z);
-  else if (s.tr === 'pushL') { put(prev, -W * u, 0); put(scn, W * (1 - u), 0, z); }
-  else if (s.tr === 'pushR') { put(prev, W * u, 0); put(scn, -W * (1 - u), 0, z); }
-  else if (s.tr === 'pushU') { put(prev, 0, -H * u); put(scn, 0, H * (1 - u), z); }
-  else { put(scn, 0, 0, z * (1.25 - 0.25 * u)); put(prev, 0, 0, 1 + u * 0.6, 1 - u); }
+  const put = (src, dx = 0, dy = 0, sc = 1, a = 1, blur = 0) => { ctx.save(); ctx.globalAlpha = a; if (blur > 0.3) ctx.filter = `blur(${blur.toFixed(1)}px)`; ctx.translate(W / 2 + dx, H / 2 + dy); ctx.scale(sc, sc); ctx.drawImage(src, -W / 2, -H / 2); ctx.restore(); };
+  // размытие в движении: несколько полупрозрачных копий вдоль направления
+  const smear = (src, dx, dy, k) => { put(src, dx, dy); for (let j = 1; j <= 4; j++) put(src, dx - k * j * 0.06 * Math.sign(dx || 1) * (dx ? 1 : 0), dy - k * j * 0.06 * Math.sign(dy || 1) * (dy ? 1 : 0), 1, 0.22, 0); };
+  if (u >= 1) put(scn);
+  else if (s.tr === 'flash') { put(u < 0.4 ? prev : scn, 0, 0, u < 0.4 ? 1 + u * 0.1 : 1.04 - (u - 0.4) * 0.07); ctx.save(); ctx.globalAlpha = u < 0.4 ? u / 0.4 : 1 - (u - 0.4) / 0.6; ctx.fillStyle = '#FFF7EC'; ctx.fillRect(0, 0, W, H); ctx.restore(); }
+  else if (s.tr === 'whipL' || s.tr === 'whipR') { const d = s.tr === 'whipL' ? -1 : 1, sp = Math.sin(u * Math.PI) * 900; smear(prev, d * W * eu, 0, sp * -d); smear(scn, -d * W * (1 - eu), 0, sp * -d); }
+  else if (s.tr === 'up') { const sp = Math.sin(u * Math.PI) * 500; smear(prev, 0, -H * eu, -sp); smear(scn, 0, H * (1 - eu), -sp); }
+  else if (s.tr === 'zoomblur') { put(prev, 0, 0, 1 + eu * 0.25, 1 - eu, eu * 18); put(scn, 0, 0, 1.18 - 0.18 * eu, eu, (1 - eu) * 22); }
+  else if (s.tr === 'dip') { if (u < 0.5) put(prev, 0, 0, 1, 1 - u * 2); else put(scn, 0, 0, 1.03 - (u - 0.5) * 0.06, (u - 0.5) * 2); }
+  else if (s.tr === 'iris') { put(prev); ctx.save(); ctx.beginPath(); ctx.arc(W / 2, H / 2, eu * Math.hypot(W, H) / 2, 0, 7); ctx.clip(); put(scn); ctx.restore(); ctx.save(); ctx.strokeStyle = AMBER; ctx.lineWidth = 6; ctx.globalAlpha = 1 - eu; ctx.beginPath(); ctx.arc(W / 2, H / 2, eu * Math.hypot(W, H) / 2, 0, 7); ctx.stroke(); ctx.restore(); }
+  else if (s.tr === 'glitch') {
+    // цифровой сбой: полосы со сдвигом и цветное расслоение
+    const src = u < 0.5 ? prev : scn, r = (k) => (Math.sin(k * 91.7 + Math.floor(t * 30) * 13.1) + 1) / 2;
+    put(src);
+    for (let k = 0; k < 9; k++) { const y = r(k) * H, h = 20 + r(k + 5) * 110, dx = (r(k + 9) - 0.5) * 260; ctx.drawImage(src, 0, y, W, h, dx, y, W, h); }
+    ctx.save(); ctx.globalCompositeOperation = 'screen'; ctx.globalAlpha = 0.45; ctx.filter = 'hue-rotate(180deg) saturate(3)'; ctx.drawImage(src, 18, 0); ctx.filter = 'hue-rotate(-60deg) saturate(3)'; ctx.drawImage(src, -18, 0); ctx.restore();
+  }
+  else put(scn);
   // киношные полосы, виньетка, вход и выход
   const v = ctx.createRadialGradient(W / 2, H / 2, H * 0.45, W / 2, H / 2, H * 0.95); v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,0.5)'); ctx.fillStyle = v; ctx.fillRect(0, 0, W, H);
   ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, 96); ctx.fillRect(0, H - 96, W, 96);
