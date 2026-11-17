@@ -663,7 +663,7 @@ const vrIn = createVRInput({
 function updateVR(dt) {
   vrStick -= dt;
   vrIn.update(dt, { explore: true, quizBusy: !!quizVR?.open_ });
-  let mx = 0, mz = 0, run = false;
+  let mx = 0, mz = 0, my = 0, run = false;
   for (const src of renderer.xr.getSession()?.inputSources || []) {
     const gp = src.gamepad; if (!gp) continue;
     const ax = gp.axes, sx = ax[2] ?? ax[0] ?? 0, sy = ax[3] ?? ax[1] ?? 0;
@@ -676,7 +676,9 @@ function updateVR(dt) {
       if (down(0)) jumpChapter(1);
       if (down(1)) { setCamMode(camMode === 'free' ? 'director' : 'free'); if (camMode === 'free') { fp.fly = false; fp.pos.copy(rig.position).y += EYE; fp.yaw = rig.rotation.y; } vrShot = -2; }
       // поворот рывком на 30°: в шлеме это меньше укачивает, чем плавный
-      if (Math.abs(sx) > 0.7 && vrStick <= 0) { fp.yaw -= Math.sign(sx) * Math.PI / 6; vrStick = 0.35; if (camMode !== 'free') rig.rotation.y -= Math.sign(sx) * Math.PI / 6; }
+      // правый стик вверх/вниз — полёт (как E/Q на компьютере)
+      if (Math.abs(sy) > 0.35 && Math.abs(sy) > Math.abs(sx)) my = -sy;
+      if (Math.abs(sx) > 0.7 && Math.abs(sx) >= Math.abs(sy) && vrStick <= 0) { fp.yaw -= Math.sign(sx) * Math.PI / 6; vrStick = 0.35; if (camMode !== 'free') rig.rotation.y -= Math.sign(sx) * Math.PI / 6; }
       if (btn(1)) run = true;
     } else {
       if (down(0)) jumpChapter(-1);
@@ -686,6 +688,10 @@ function updateVR(dt) {
     }
   }
   // идти по земле туда, куда смотрит голова
+  if (my) {
+    if (camMode !== 'free') { setCamMode('free'); fp.pos.copy(rig.position).y += EYE; fp.yaw = rig.rotation.y; }
+    fp.fly = true; fp.pos.y += my * (run ? 12 : 4) * dt; moveFree(_mv.set(0, 0, 0));
+  }
   if ((mx || mz) && camMode !== 'free') { setCamMode('free'); fp.fly = false; fp.pos.copy(rig.position).y += EYE; fp.yaw = rig.rotation.y; }
   if ((mx || mz) && camMode === 'free') {
     const d = new THREE.Vector3(); camera.getWorldDirection(d); d.y = 0; d.normalize();

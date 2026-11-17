@@ -54,6 +54,21 @@ export const otrarChatter = [
   { id: 'night', actor: 'karachaTroops', t0: 632, t1: 660, tone: 'whisper', who: W('Воин Карачи', 'Қарашаның жауынгері', "Karacha's soldier"), lines: [
     W('Тише! Не звените оружием.', 'Ақырын! Қаруды сылдыратпа.', 'Quiet! Do not rattle your weapons.'),
   ] },
+  // ===== атака: жители и стража ночью у ворот =====
+  { id: 'panic', actor: 'panic0', t0: 672, t1: 700, tone: 'sad', who: W('Горожанин', 'Қала тұрғыны', 'Townsman'), lines: [
+    W('Монголы в городе! Бегите к цитадели!', 'Монғолдар қалада! Ішкі қамалға қашыңдар!', 'The Mongols are in the city! Run to the citadel!'),
+    W('Ворота открыли изнутри — нас предали!', 'Қақпаны іштен ашты — бізді сатты!', 'The gate was opened from inside — we are betrayed!'),
+  ] },
+  { id: 'panicF', actor: 'panic1', t0: 672, t1: 700, tone: 'sad', who: W('Горожанка', 'Қала тұрғыны', 'Townswoman'), lines: [
+    W('Дети, за мной! Не отставайте!', 'Балалар, соңымнан! Қалмаңдар!', 'Children, follow me! Keep up!'),
+  ] },
+  { id: 'doors', actor: 'doorShut', t0: 672, t1: 690, tone: 'sad', who: W('Хозяйка', 'Үй иесі', 'Housewife'), lines: [
+    W('Закрывай засов! Быстрее!', 'Ысырманы жап! Тезірек!', 'Bolt the door! Hurry!'),
+  ] },
+  { id: 'guardsRun', actor: 'guardsRun', t0: 668, t1: 700, tone: 'stern', who: W('Стражник', 'Күзетші', 'Guard'), lines: [
+    W('К воротам! Держать улицу!', 'Қақпаға! Көшені ұстаңдар!', 'To the gate! Hold the street!'),
+    W('Всадники! Копья вперёд!', 'Аттылар! Найзаны алға!', 'Riders! Spears forward!'),
+  ] },
   // ===== изгнание жителей =====
   ...[0, 1, 2].map((k) => ({ id: `exile${k}`, actor: `exiles${k}`, t0: 748, t1: 880, tone: 'sad', who: W('Житель', 'Тұрғын', 'Townsperson'), lines: [
     [W('Куда нас гонят?', 'Бізді қайда айдап барады?', 'Where are they driving us?'), W('Держись рядом, не потеряйся.', 'Қасымда жүр, адасып қалма.', 'Stay close, do not get lost.')],
