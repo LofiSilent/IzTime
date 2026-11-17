@@ -323,6 +323,29 @@ def build(key, cfg):
     skirt.matrix_parent_inverse = arm.matrix_world.inverted()
     md = skirt.modifiers.new("Armature", "ARMATURE"); md.object = arm
     for pl in me.polygons: pl.use_smooth = True
+    # перехват талии: кольца ткани по форме тела от верха юбки до груди — между верхом и юбкой не просвечивает тело
+    bm2 = bmesh.new(); rings2 = []
+    zs = [z_top - 0.06 + k * 0.04 for k in range(7)]
+    for z in zs:
+        pts = [(v.co.x, v.co.y) for i, v in enumerate(body.data.vertices) if dom[i] in TORSO + THIGH and abs(v.co.z - z) < 0.02]
+        rx = (max(abs(x) for x, _ in pts) if pts else wx) + 0.03
+        ry = (max(abs(y) for _, y in pts) if pts else wy) + 0.03
+        cy = (sum(y for _, y in pts) / len(pts)) if pts else 0.0
+        rings2.append([bm2.verts.new((math.cos(2 * math.pi * k / SEG) * rx, cy + math.sin(2 * math.pi * k / SEG) * ry, z)) for k in range(SEG)])
+    for r in range(len(rings2) - 1):
+        for sgm in range(SEG):
+            n = (sgm + 1) % SEG
+            bm2.faces.new((rings2[r][sgm], rings2[r][n], rings2[r + 1][n], rings2[r + 1][sgm]))
+    me2 = bpy.data.meshes.new("waist"); bm2.to_mesh(me2); bm2.free()
+    waist = bpy.data.objects.new("waist", me2); bpy.context.collection.objects.link(waist)
+    me2.materials.append(tunic_mat)
+    g0, g1 = waist.vertex_groups.new(name="pelvis"), waist.vertex_groups.new(name="spine_01")
+    for v in me2.vertices:
+        k = min(1.0, max(0.0, (v.co.z - zs[0]) / (zs[-1] - zs[0])))
+        g0.add([v.index], 1 - k, "REPLACE"); g1.add([v.index], k, "REPLACE")
+    waist.parent = arm; waist.matrix_parent_inverse = arm.matrix_world.inverted()
+    mdw = waist.modifiers.new("Armature", "ARMATURE"); mdw.object = arm
+    for pl in me2.polygons: pl.use_smooth = True
     if cfg["trousers"] is not None:
         shell(body, "trousers", trousers_pred, 0.014, flat_mat("trousers", rgb(cfg["trousers"]), 0.9), smooth=3)
     if cfg.get("vest"):
