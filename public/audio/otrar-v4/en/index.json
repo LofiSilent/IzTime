@@ -1,0 +1,660 @@
+{
+ "0": {
+  "file": "000.m4a",
+  "dur": 8.52,
+  "window": 8.6,
+  "voice": "Harry (ElevenLabs)",
+  "model": "eleven_v3"
+ },
+ "1": {
+  "file": "001.m4a",
+  "dur": 8.56,
+  "window": 8.8,
+  "voice": "Harry (ElevenLabs)",
+  "model": "eleven_v3"
+ },
+ "2": {
+  "file": "002.m4a",
+  "dur": 8.91,
+  "window": 7.6,
+  "voice": "Harry (ElevenLabs)",
+  "model": "eleven_v3"
+ },
+ "3": {
+  "file": "003.m4a",
+  "dur": 9.28,
+  "window": 9.3,
+  "voice": "Harry (ElevenLabs)",
+  "model": "eleven_v3"
+ },
+ "4": {
+  "file": "004.m4a",
+  "dur": 10.53,
+  "window": 11.6,
+  "voice": "Harry (ElevenLabs)",
+  "model": "eleven_v3"
+ },
+ "5": {
+  "file": "005.m4a",
+  "dur": 12.75,
+  "window": 12.1,
+  "voice": "Harry (ElevenLabs)",
+  "model": "eleven_v3"
+ },
+ "6": {
+  "file": "006.m4a",
+  "dur": 10.9,
+  "window": 10.1,
+  "voice": "Harry (ElevenLabs)",
+  "model": "eleven_v3"
+ },
+ "7": {
+  "file": "007.m4a",
+  "dur": 10.11,
+  "window": 10.7,
+  "voice": "Harry (ElevenLabs)",
+  "model": "eleven_v3"
+ },
+ "8": {
+  "file": "008.m4a",
+  "dur": 10.03,
+  "window": 9.3,
+  "voice": "Harry (ElevenLabs)",
+  "model": "eleven_v3"
+ },
+ "9": {
+  "file": "009.m4a",
+  "dur": 13.97,
+  "window": 12.5,
+  "voice": "Harry (ElevenLabs)",
+  "model": "eleven_v3"
+ },
+ "10": {
+  "file": "010.m4a",
+  "dur": 10.27,
+  "window": 10.4,
+  "voice": "Harry (ElevenLabs)",
+  "model": "eleven_v3"
+ },
+ "11": {
+  "file": "011.m4a",
+  "dur": 8.51,
+  "window": 10.1,
+  "voice": "Harry (ElevenLabs)",
+  "model": "eleven_v3"
+ },
+ "12": {
+  "file": "012.m4a",
+  "dur": 8.49,
+  "window": 8,
+  "voice": "Harry (ElevenLabs)",
+  "model": "eleven_v3"
+ },
+ "13": {
+  "file": "013.m4a",
+  "dur": 8.4,
+  "window": 8.9,
+  "voice": "Harry (ElevenLabs)",
+  "model": "eleven_v3"
+ },
+ "14": {
+  "file": "014.m4a",
+  "dur": 11.13,
+  "window": 12.5,
+  "voice": "Harry (ElevenLabs)",
+  "model": "eleven_v3"
+ },
+ "15": {
+  "file": "015.m4a",
+  "dur": 8.52,
+  "window": 9,
+  "voice": "Harry (ElevenLabs)",
+  "model": "eleven_v3"
+ },
+ "16": {
+  "file": "016.m4a",
+  "dur": 11.65,
+  "window": 11.4,
+  "voice": "Harry (ElevenLabs)",
+  "model": "eleven_v3"
+ },
+ "17": {
+  "file": "017.m4a",
+  "dur": 6.77,
+  "window": 6.4,
+  "voice": "Harry (ElevenLabs)",
+  "model": "eleven_v3"
+ },
+ "18": {
+  "file": "018.m4a",
+  "dur": 12.19,
+  "window": 11.5,
+  "voice": "Harry (ElevenLabs)",
+  "model": "eleven_v3"
+ },
+ "19": {
+  "file": "019.m4a",
+  "dur": 7.05,
+  "window": 6.9,
+  "voice": "Harry (ElevenLabs)",
+  "model": "eleven_v3"
+ },
+ "20": {
+  "file": "020.m4a",
+  "dur": 12.65,
+  "window": 10,
+  "voice": "Harry (ElevenLabs)",
+  "model": "eleven_v3"
+ },
+ "21": {
+  "file": "021.m4a",
+  "dur": 11.63,
+  "window": 12,
+  "voice": "Harry (ElevenLabs)",
+  "model": "eleven_v3"
+ },
+ "22": {
+  "file": "022.m4a",
+  "dur": 9.4,
+  "window": 9.5,
+  "voice": "Harry (ElevenLabs)",
+  "model": "eleven_v3"
+ },
+ "23": {
+  "file": "023.m4a",
+  "dur": 10.47,
+  "window": 9.4,
+  "voice": "Harry (ElevenLabs)",
+  "model": "eleven_v3"
+ },
+ "24": {
+  "file": "024.m4a",
+  "dur": 7.52,
+  "window": 8.8,
+  "voice": "Harry (ElevenLabs)",
+  "model": "eleven_v3"
+ },
+ "25": {
+  "file": "025.m4a",
+  "dur": 9.8,
+  "window": 10.2,
+  "voice": "Harry (ElevenLabs)",
+  "model": "eleven_v3"
+ },
+ "26": {
+  "file": "026.m4a",
+  "dur": 5.16,
+  "window": 5.8,
+  "voice": "Harry (ElevenLabs)",
+  "model": "eleven_v3"
+ },
+ "27": {
+  "file": "027.m4a",
+  "dur": 11.08,
+  "window": 8.4,
+  "voice": "Harry (ElevenLabs)",
+  "model": "eleven_v3"
+ },
+ "28": {
+  "file": "028.m4a",
+  "dur": 13.61,
+  "window": 12.2,
+  "voice": "Harry (ElevenLabs)",
+  "model": "eleven_v3"
+ },
+ "29": {
+  "file": "029.m4a",
+  "dur": 9.08,
+  "window": 10.5,
+  "voice": "Harry (ElevenLabs)",
+  "model": "eleven_v3"
+ },
+ "30": {
+  "file": "030.m4a",
+  "dur": 10.23,
+  "window": 9.3,
+  "voice": "Harry (ElevenLabs)",
+  "model": "eleven_v3"
+ },
+ "31": {
+  "file": "031.m4a",
+  "dur": 9.26,
+  "window": 8.5,
+  "voice": "Harry (ElevenLabs)",
+  "model": "eleven_v3"
+ },
+ "32": {
+  "file": "032.m4a",
+  "dur": 10.74,
+  "window": 9.5,
+  "voice": "Harry (ElevenLabs)",
+  "model": "eleven_v3"
+ },
+ "33": {
+  "file": "033.m4a",
+  "dur": 8.39,
+  "window": 8.1,
+  "voice": "Harry (ElevenLabs)",
+  "model": "eleven_v3"
+ },
+ "34": {
+  "file": "034.m4a",
+  "dur": 11.2,
+  "window": 10.9,
+  "voice": "Harry (ElevenLabs)",
+  "model": "eleven_v3"
+ },
+ "35": {
+  "file": "035.m4a",
+  "dur": 8.12,
+  "window": 6.6,
+  "voice": "Harry (ElevenLabs)",
+  "model": "eleven_v3"
+ },
+ "36": {
+  "file": "036.m4a",
+  "dur": 8.51,
+  "window": 6.9,
+  "voice": "Harry (ElevenLabs)",
+  "model": "eleven_v3"
+ },
+ "37": {
+  "file": "037.m4a",
+  "dur": 9.62,
+  "window": 8.7,
+  "voice": "Harry (ElevenLabs)",
+  "model": "eleven_v3"
+ },
+ "38": {
+  "file": "038.m4a",
+  "dur": 9.63,
+  "window": 9.6,
+  "voice": "Harry (ElevenLabs)",
+  "model": "eleven_v3"
+ },
+ "39": {
+  "file": "039.m4a",
+  "dur": 8.48,
+  "window": 7.3,
+  "voice": "Harry (ElevenLabs)",
+  "model": "eleven_v3"
+ },
+ "40": {
+  "file": "040.m4a",
+  "dur": 9.89,
+  "window": 8.6,
+  "voice": "Harry (ElevenLabs)",
+  "model": "eleven_v3"
+ },
+ "41": {
+  "file": "041.m4a",
+  "dur": 7.66,
+  "window": 9.5,
+  "voice": "Harry (ElevenLabs)",
+  "model": "eleven_v3"
+ },
+ "42": {
+  "file": "042.m4a",
+  "dur": 8.64,
+  "window": 7.5,
+  "voice": "Harry (ElevenLabs)",
+  "model": "eleven_v3"
+ },
+ "43": {
+  "file": "043.m4a",
+  "dur": 9.79,
+  "window": 10,
+  "voice": "Harry (ElevenLabs)",
+  "model": "eleven_v3"
+ },
+ "44": {
+  "file": "044.m4a",
+  "dur": 8.65,
+  "window": 9.5,
+  "voice": "Harry (ElevenLabs)",
+  "model": "eleven_v3"
+ },
+ "45": {
+  "file": "045.m4a",
+  "dur": 8.99,
+  "window": 7.9,
+  "voice": "Harry (ElevenLabs)",
+  "model": "eleven_v3"
+ },
+ "46": {
+  "file": "046.m4a",
+  "dur": 6.81,
+  "window": 6.5,
+  "voice": "Harry (ElevenLabs)",
+  "model": "eleven_v3"
+ },
+ "47": {
+  "file": "047.m4a",
+  "dur": 10.01,
+  "window": 7.9,
+  "voice": "Harry (ElevenLabs)",
+  "model": "eleven_v3"
+ },
+ "48": {
+  "file": "048.m4a",
+  "dur": 9.41,
+  "window": 8.3,
+  "voice": "Harry (ElevenLabs)",
+  "model": "eleven_v3"
+ },
+ "49": {
+  "file": "049.m4a",
+  "dur": 10.99,
+  "window": 8.5,
+  "voice": "Harry (ElevenLabs)",
+  "model": "eleven_v3"
+ },
+ "50": {
+  "file": "050.m4a",
+  "dur": 6.77,
+  "window": 6.6,
+  "voice": "Harry (ElevenLabs)",
+  "model": "eleven_v3"
+ },
+ "51": {
+  "file": "051.m4a",
+  "dur": 7.67,
+  "window": 7.1,
+  "voice": "Harry (ElevenLabs)",
+  "model": "eleven_v3"
+ },
+ "52": {
+  "file": "052.m4a",
+  "dur": 9.56,
+  "window": 9.9,
+  "voice": "Harry (ElevenLabs)",
+  "model": "eleven_v3"
+ },
+ "53": {
+  "file": "053.m4a",
+  "dur": 7.3,
+  "window": 8,
+  "voice": "Harry (ElevenLabs)",
+  "model": "eleven_v3"
+ },
+ "54": {
+  "file": "054.m4a",
+  "dur": 8.65,
+  "window": 8.4,
+  "voice": "Harry (ElevenLabs)",
+  "model": "eleven_v3"
+ },
+ "55": {
+  "file": "055.m4a",
+  "dur": 9.24,
+  "window": 9,
+  "voice": "Harry (ElevenLabs)",
+  "model": "eleven_v3"
+ },
+ "56": {
+  "file": "056.m4a",
+  "dur": 10.38,
+  "window": 8.3,
+  "voice": "Harry (ElevenLabs)",
+  "model": "eleven_v3"
+ },
+ "57": {
+  "file": "057.m4a",
+  "dur": 8.05,
+  "window": 7.6,
+  "voice": "Harry (ElevenLabs)",
+  "model": "eleven_v3"
+ },
+ "58": {
+  "file": "058.m4a",
+  "dur": 7.75,
+  "window": 7.5,
+  "voice": "Harry (ElevenLabs)",
+  "model": "eleven_v3"
+ },
+ "59": {
+  "file": "059.m4a",
+  "dur": 8.1,
+  "window": 7.2,
+  "voice": "Harry (ElevenLabs)",
+  "model": "eleven_v3"
+ },
+ "60": {
+  "file": "060.m4a",
+  "dur": 5.49,
+  "window": 4.9,
+  "voice": "Harry (ElevenLabs)",
+  "model": "eleven_v3"
+ },
+ "61": {
+  "file": "061.m4a",
+  "dur": 8.59,
+  "window": 7.7,
+  "voice": "Harry (ElevenLabs)",
+  "model": "eleven_v3"
+ },
+ "62": {
+  "file": "062.m4a",
+  "dur": 10.35,
+  "window": 9.5,
+  "voice": "Harry (ElevenLabs)",
+  "model": "eleven_v3"
+ },
+ "63": {
+  "file": "063.m4a",
+  "dur": 6.58,
+  "window": 6.6,
+  "voice": "Harry (ElevenLabs)",
+  "model": "eleven_v3"
+ },
+ "64": {
+  "file": "064.m4a",
+  "dur": 6.96,
+  "window": 6.2,
+  "voice": "Harry (ElevenLabs)",
+  "model": "eleven_v3"
+ },
+ "65": {
+  "file": "065.m4a",
+  "dur": 6.98,
+  "window": 7.5,
+  "voice": "Harry (ElevenLabs)",
+  "model": "eleven_v3"
+ },
+ "66": {
+  "file": "066.m4a",
+  "dur": 6.66,
+  "window": 7.2,
+  "voice": "Harry (ElevenLabs)",
+  "model": "eleven_v3"
+ },
+ "67": {
+  "file": "067.m4a",
+  "dur": 10.15,
+  "window": 9.5,
+  "voice": "Harry (ElevenLabs)",
+  "model": "eleven_v3"
+ },
+ "68": {
+  "file": "068.m4a",
+  "dur": 8.29,
+  "window": 6.5,
+  "voice": "Harry (ElevenLabs)",
+  "model": "eleven_v3"
+ },
+ "69": {
+  "file": "069.m4a",
+  "dur": 5.21,
+  "window": 4.2,
+  "voice": "Harry (ElevenLabs)",
+  "model": "eleven_v3"
+ },
+ "70": {
+  "file": "070.m4a",
+  "dur": 8.31,
+  "window": 8.9,
+  "voice": "Harry (ElevenLabs)",
+  "model": "eleven_v3"
+ },
+ "71": {
+  "file": "071.m4a",
+  "dur": 8.55,
+  "window": 8.1,
+  "voice": "Harry (ElevenLabs)",
+  "model": "eleven_v3"
+ },
+ "72": {
+  "file": "072.m4a",
+  "dur": 13.17,
+  "window": 10.8,
+  "voice": "Harry (ElevenLabs)",
+  "model": "eleven_v3"
+ },
+ "73": {
+  "file": "073.m4a",
+  "dur": 9.04,
+  "window": 8.3,
+  "voice": "Harry (ElevenLabs)",
+  "model": "eleven_v3"
+ },
+ "74": {
+  "file": "074.m4a",
+  "dur": 9.79,
+  "window": 8,
+  "voice": "Harry (ElevenLabs)",
+  "model": "eleven_v3"
+ },
+ "75": {
+  "file": "075.m4a",
+  "dur": 9.03,
+  "window": 9.9,
+  "voice": "Harry (ElevenLabs)",
+  "model": "eleven_v3"
+ },
+ "76": {
+  "file": "076.m4a",
+  "dur": 7.44,
+  "window": 6.8,
+  "voice": "Harry (ElevenLabs)",
+  "model": "eleven_v3"
+ },
+ "77": {
+  "file": "077.m4a",
+  "dur": 9.83,
+  "window": 8.3,
+  "voice": "Harry (ElevenLabs)",
+  "model": "eleven_v3"
+ },
+ "78": {
+  "file": "078.m4a",
+  "dur": 6.97,
+  "window": 6.3,
+  "voice": "Harry (ElevenLabs)",
+  "model": "eleven_v3"
+ },
+ "79": {
+  "file": "079.m4a",
+  "dur": 7.16,
+  "window": 7.1,
+  "voice": "Harry (ElevenLabs)",
+  "model": "eleven_v3"
+ },
+ "80": {
+  "file": "080.m4a",
+  "dur": 8.3,
+  "window": 7.3,
+  "voice": "Harry (ElevenLabs)",
+  "model": "eleven_v3"
+ },
+ "81": {
+  "file": "081.m4a",
+  "dur": 10.19,
+  "window": 9,
+  "voice": "Harry (ElevenLabs)",
+  "model": "eleven_v3"
+ },
+ "82": {
+  "file": "082.m4a",
+  "dur": 8.37,
+  "window": 9.7,
+  "voice": "Harry (ElevenLabs)",
+  "model": "eleven_v3"
+ },
+ "83": {
+  "file": "083.m4a",
+  "dur": 10.75,
+  "window": 8.5,
+  "voice": "Harry (ElevenLabs)",
+  "model": "eleven_v3"
+ },
+ "84": {
+  "file": "084.m4a",
+  "dur": 8.22,
+  "window": 8.1,
+  "voice": "Harry (ElevenLabs)",
+  "model": "eleven_v3"
+ },
+ "85": {
+  "file": "085.m4a",
+  "dur": 7.93,
+  "window": 7.8,
+  "voice": "Harry (ElevenLabs)",
+  "model": "eleven_v3"
+ },
+ "86": {
+  "file": "086.m4a",
+  "dur": 8.1,
+  "window": 7.4,
+  "voice": "Harry (ElevenLabs)",
+  "model": "eleven_v3"
+ },
+ "87": {
+  "file": "087.m4a",
+  "dur": 6.8,
+  "window": 7.3,
+  "voice": "Harry (ElevenLabs)",
+  "model": "eleven_v3"
+ },
+ "88": {
+  "file": "088.m4a",
+  "dur": 10.8,
+  "window": 9.8,
+  "voice": "Harry (ElevenLabs)",
+  "model": "eleven_v3"
+ },
+ "89": {
+  "file": "089.m4a",
+  "dur": 7.58,
+  "window": 7.2,
+  "voice": "Harry (ElevenLabs)",
+  "model": "eleven_v3"
+ },
+ "90": {
+  "file": "090.m4a",
+  "dur": 8.19,
+  "window": 6.7,
+  "voice": "Harry (ElevenLabs)",
+  "model": "eleven_v3"
+ },
+ "91": {
+  "file": "091.m4a",
+  "dur": 8.95,
+  "window": 7.6,
+  "voice": "Harry (ElevenLabs)",
+  "model": "eleven_v3"
+ },
+ "92": {
+  "file": "092.m4a",
+  "dur": 5.39,
+  "window": 5.2,
+  "voice": "Harry (ElevenLabs)",
+  "model": "eleven_v3"
+ },
+ "93": {
+  "file": "093.m4a",
+  "dur": 7.26,
+  "window": 6.1,
+  "voice": "Harry (ElevenLabs)",
+  "model": "eleven_v3"
+ }
+}

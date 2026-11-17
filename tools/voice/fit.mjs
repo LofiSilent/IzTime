@@ -12,7 +12,7 @@ const GAP = 0.45, HEAD = 0.6, TAIL = 0.5, MAXRATE = 1.22;
 const report = [];
 
 for (const lang of ['ru', 'kk', 'en']) {
-  const f = path.join(ROOT, 'public/audio', otrar.voiceDir || otrar.id, lang, 'index.json');
+  const f = path.join(ROOT, 'public/audio', (typeof otrar.voiceDir === 'object' ? otrar.voiceDir[lang] : otrar.voiceDir) || otrar.id, lang, 'index.json');
   if (!fs.existsSync(f)) { report.push(`${lang}: нет озвучки`); continue; }
   const idx = JSON.parse(fs.readFileSync(f, 'utf8'));
   let carry = 0; // конец последней фразы предыдущей главы: если она не уместилась, следующая глава начинается позже

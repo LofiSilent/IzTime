@@ -14,7 +14,7 @@ export function createChatter(story, cast, box, camera, viewport) {
   let index = null, indexLang = null;
   const loadIndex = (lang) => {
     if (indexLang === lang) return; indexLang = lang; index = null;
-    fetch(`/audio/${story.voiceDir || story.id}/chatter/${lang}/index.json`).then((r) => (r.ok ? r.json() : null)).then((j) => { if (indexLang === lang) index = j; }).catch(() => {});
+    fetch(`/audio/${story.chatterDir || story.id}/chatter/${lang}/index.json`).then((r) => (r.ok ? r.json() : null)).then((j) => { if (indexLang === lang) index = j; }).catch(() => {});
   };
   let audio = null;
   function say(g, lang, canSpeak, vol) {
@@ -29,7 +29,7 @@ export function createChatter(story, cast, box, camera, viewport) {
     g.el = el; g.until = 2.2 + text.length * 0.055;
     const id = `${g.id}_${g.line % g.lines.length}`;
     if (canSpeak && index?.[id] && !audio) {
-      audio = new Audio(`/audio/${story.voiceDir || story.id}/chatter/${lang}/${index[id]}`);
+      audio = new Audio(`/audio/${story.chatterDir || story.id}/chatter/${lang}/${index[id]}`);
       audio.volume = 0.55 * vol;
       audio.play().catch(() => {});
       audio.onended = () => { audio = null; };

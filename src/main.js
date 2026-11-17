@@ -751,11 +751,13 @@ async function voiceIndex(lang) {
   const id = current?.story.id; if (!id) return null;
   const key = `${id}/${lang}`;
   if (!(key in voice.index)) {
-    voice.index[key] = fetch(`/audio/${current.story.voiceDir || id}/${lang}/index.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null)
+    voice.index[key] = fetch(`/audio/${voiceDirOf(current.story, lang)}/${lang}/index.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null)
       .then((j) => { voice.ready[key] = j; if (current) updateSubs(true, true); return j; });
   }
   return voice.index[key];
 }
+// папка озвучки: строка — общая для всех языков, объект — своя для каждого
+function voiceDirOf(story, lang) { const v = story.voiceDir; return (typeof v === 'object' ? v[lang] : v) || story.id; }
 function voiceStop() { if (voice.audio) { voice.audio.pause(); voice.audio = null; } voice.cue = -1; }
 async function voicePlay(i, offset = 0) {
   if (!voice.on || !current || i < 0) return;
@@ -767,14 +769,14 @@ async function voicePlay(i, offset = 0) {
   const entry = idx[i];
   if (offset * (entry.rate || 1) > entry.dur - 0.2) return;
   offset *= entry.rate || 1;
-  const a = new Audio(`/audio/${current.story.voiceDir || current.story.id}/${lang}/${entry.file}`);
+  const a = new Audio(`/audio/${voiceDirOf(current.story, lang)}/${lang}/${entry.file}`);
   a.volume = voice.vol; a.playbackRate = speed * (entry.rate || 1); a.preservesPitch = true; voice.rate = entry.rate || 1;
   a.currentTime = offset;
   if (voice.audio) voice.audio.pause();
   voice.audio = a; voice.cue = i; voice.lang = lang;
   if (playing) a.play().catch(() => {});
   // заранее подгружаем следующую фразу
-  if (idx[i + 1]) { const n = new Audio(`/audio/${current.story.voiceDir || current.story.id}/${lang}/${idx[i + 1].file}`); n.preload = 'auto'; }
+  if (idx[i + 1]) { const n = new Audio(`/audio/${voiceDirOf(current.story, lang)}/${lang}/${idx[i + 1].file}`); n.preload = 'auto'; }
 }
 // вызывается при смене фразы субтитров или после перемотки
 function voiceSync(i, cueStart, jumped) {

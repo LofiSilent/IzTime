@@ -14,8 +14,10 @@ const [lang, idArg, ...rest] = process.argv.slice(2);
 const opt = (k, d) => { const a = rest.find((x) => x.startsWith(`--${k}=`)); return a ? a.slice(k.length + 3) : d; };
 const TEST = rest.includes('--test');
 // какой ключ из .env брать: --key=ELEVENLABS_API_KEY_2 (по умолчанию ELEVENLABS_API_KEY)
-const KEY = env[opt('key', 'ELEVENLABS_API_KEY')];
-if (!KEY) { console.error('Нет ключа ElevenLabs в .env'); process.exit(1); }
+// все ключи ELEVENLABS_API_KEY* из .env; когда у одного кончаются знаки — берём следующий
+const KEYS = Object.keys(env).filter((k) => /^ELEVENLABS_API_KEY/.test(k)).sort().reverse().map((k) => env[k]).filter(Boolean);
+if (!KEYS.length) { console.error('Нет ключа ElevenLabs в .env'); process.exit(1); }
+let KEY = KEYS[0];
 const MODEL = opt('model', 'eleven_v3');
 const VOICE = opt('voice', 'SOYHLrjzK2X1ezoPC6cr'); // Harry — Fierce Warrior (premade)
 const VOICE_NAME = 'Harry (ElevenLabs)';
@@ -64,6 +66,7 @@ async function tts(text) {
     });
     if (r.ok) return Buffer.from(await r.arrayBuffer());
     const body = await r.text();
+    if (r.status === 401 && /quota_exceeded/.test(body) && KEYS.indexOf(KEY) < KEYS.length - 1) { KEY = KEYS[KEYS.indexOf(KEY) + 1]; console.warn('  знаки на ключе кончились — следующий ключ'); attempt--; continue; }
     if (r.status === 429 || r.status >= 500) { console.warn(`  ${r.status}, повтор через ${5 * (attempt + 1)} с`); await sleep(5000 * (attempt + 1)); continue; }
     throw new Error(`ElevenLabs ${r.status}: ${body.slice(0, 300)}`);
   }

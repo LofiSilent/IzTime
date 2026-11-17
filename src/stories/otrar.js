@@ -398,7 +398,9 @@ export const otrar = {
   meta: '/models/otrar_meta.json',
   groundAt,
   subtitles: otrarSubs,
-  voiceDir: 'otrar-v3', // озвучка текста v3 (старая — public/audio/otrar)
+  // озвучка текста v3 по языкам: otrar-v4 — Harry (ElevenLabs), otrar-v3 — Gemini
+  voiceDir: { ru: 'otrar-v4', kk: 'otrar-v3', en: 'otrar-v3' },
+  chatterDir: 'otrar-v3',
   chatter: otrarChatter,
   quiz: otrarQuiz,
   hotspotI18n: otrarHotspotI18n,
