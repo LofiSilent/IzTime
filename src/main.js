@@ -862,7 +862,10 @@ const offline = {
   seek(sec) { seek(sec); voiceStop(); },
   // один кадр: история сдвигается на dt секунд
   frame(dt) { t = Math.min(current.story.duration, t + dt); clockTime += dt; tick(dt); applyCamera(clockTime); world.updateClouds(dt); composer.render(); return renderer.domElement; },
-  end() { renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2)); world.resize(); renderer.setAnimationLoop(frame); },
+  // свободная камера: облёт вокруг точки (для показа в ролике)
+  orbit({ target, theta, phi, radius }) { camMode = 'free'; orbit.target.set(...target); orbit.theta = theta; orbit.phi = phi; orbit.radius = radius; },
+  director() { camMode = 'director'; },
+  end() { camMode = 'director'; setCamUI(); renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2)); world.resize(); renderer.setAnimationLoop(frame); },
 };
 window.iztime = { offline, rig, toast, vrHud, setVRLite, updateVR, get voice() { return voice; }, snapshot, checkCam, heightAt, scene, get cur() { return current; }, get t() { return t; }, look: (p, l, fov = 30) => { manual.pos.set(...p); manual.look.set(...l); manual.fov = fov; camMode = 'manual'; }, actor: (id, i = 0) => { const v = new THREE.Vector3(); return current.cast.anchor(id, v) ? v.toArray() : null; }, seek: (x) => seek(x), setCam: (m) => setCamMode(m), get story() { return current?.story; } };
 
