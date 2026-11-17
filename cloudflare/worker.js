@@ -29,6 +29,9 @@ export default {
         }
       }
       for (const [name, value] of Object.entries(headers)) output.headers.set(name, value);
+      // страница всегда свежая (иначе шлем и телефоны показывают старую версию); файлы сборки с хешем — надолго
+      if ((output.headers.get('content-type') || '').includes('text/html')) output.headers.set('cache-control', 'no-store');
+      else if (url.pathname.startsWith('/assets/')) output.headers.set('cache-control', 'public, max-age=31536000, immutable');
       return output;
     }
     if (request.method !== 'POST') return json({ error: 'Метод не поддерживается' }, 405);
