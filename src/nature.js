@@ -117,6 +117,68 @@ export function createNature(scene, groundAt, opts = {}) {
   grass.count = n; grass.receiveShadow = true;
   group.add(grass);
 
+  // --- камни по степи ---
+  const rockGeo = new THREE.DodecahedronGeometry(0.5, 0);
+  { const p = rockGeo.attributes.position; for (let k = 0; k < p.count; k++) p.setY(k, p.getY(k) * 0.45); rockGeo.computeVertexNormals(); }
+  const rocks = new THREE.InstancedMesh(rockGeo, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, flatShading: true }), 900);
+  n = 0;
+  for (let k = 0; k < 4000 && n < 900; k++) {
+    const a = Math.random() * Math.PI * 2, r = rand(30, 1200);
+    const x = center[0] + Math.cos(a) * r, z = center[1] + Math.sin(a) * r;
+    if (!ok(x, z)) continue;
+    const s = Math.pow(Math.random(), 3) * 2.2 + 0.25;
+    pv.set(x, groundAt(x, z) - 0.08 * s, z); q.setFromEuler(new THREE.Euler(rand(-0.3, 0.3), Math.random() * 6.28, rand(-0.3, 0.3))); sc.set(s * rand(0.8, 1.4), s, s * rand(0.8, 1.3));
+    rocks.setMatrixAt(n, m4.compose(pv, q, sc)); rocks.setColorAt(n, col.setHex([0xb8ad96, 0xa89f8a, 0xc2b59a, 0x9c9384][n % 4]).multiplyScalar(rand(0.85, 1.1))); n++;
+  }
+  rocks.count = n; rocks.castShadow = true; rocks.receiveShadow = true; group.add(rocks);
+
+  // --- густая трава и ковыль вокруг зрителя ---
+  // Растения привязаны к ячейкам мировой сетки (а не к камере), поэтому при ходьбе они стоят на месте,
+  // а слой просто «дорисовывается» впереди. Пересчёт — когда камера сдвинулась на пару метров.
+  const NEAR_R = 42;
+  const plumeGeo = (() => {
+    const pos = [];
+    for (let i = 0; i < 9; i++) {
+      const a = Math.random() * Math.PI * 2, h = rand(0.55, 0.95), w = 0.018, bend = rand(0.15, 0.35);
+      const ca = Math.cos(a), sa = Math.sin(a), lx = Math.cos(a + 1.57) * w, lz = Math.sin(a + 1.57) * w;
+      const mx = ca * bend * 0.4, mz = sa * bend * 0.4, tx = ca * bend, tz = sa * bend;
+      pos.push(-lx, 0, -lz, lx, 0, lz, mx, h * 0.6, mz, lx, 0, lz, -lx, 0, -lz, mx, h * 0.6, mz);
+      pos.push(mx - lx, h * 0.6, mz - lz, mx + lx, h * 0.6, mz + lz, tx, h, tz, mx + lx, h * 0.6, mz + lz, mx - lx, h * 0.6, mz - lz, tx, h, tz);
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    const nr = new Float32Array(pos.length); for (let i = 1; i < nr.length; i += 3) nr[i] = 1; g.setAttribute('normal', new THREE.BufferAttribute(nr, 3));
+    return g;
+  })();
+  const nearTuft = new THREE.InstancedMesh(grassGeometry(), windMaterial(0xffffff, 0.26, uniforms), 7000);
+  nearTuft.material.flatShading = false; nearTuft.receiveShadow = true; nearTuft.frustumCulled = false;
+  const nearPlume = new THREE.InstancedMesh(plumeGeo, windMaterial(0xd9d2b4, 0.42, uniforms), 2600);
+  nearPlume.material.flatShading = false; nearPlume.receiveShadow = true; nearPlume.frustumCulled = false;
+  group.add(nearTuft, nearPlume);
+  const hash = (i, j, s) => { const v = Math.sin(i * 127.1 + j * 311.7 + s * 74.7) * 43758.5453; return v - Math.floor(v); };
+  const patch = (x, z) => 0.5 + 0.5 * Math.sin(x * 0.09 + Math.sin(z * 0.07) * 2) * Math.sin(z * 0.11 + 1.7);
+  let nearAt = null;
+  function fillNear(cx, cz) {
+    const lay = (mesh, cell, max, seed, pal, sMin, sMax) => {
+      let c = 0;
+      const r = Math.ceil(NEAR_R / cell), i0 = Math.floor(cx / cell), j0 = Math.floor(cz / cell);
+      for (let di = -r; di <= r && c < max; di++) for (let dj = -r; dj <= r && c < max; dj++) {
+        const i = i0 + di, j = j0 + dj;
+        const x = (i + hash(i, j, seed)) * cell, z = (j + hash(j, i, seed + 1)) * cell;
+        const dd = Math.hypot(x - cx, z - cz); if (dd > NEAR_R) continue;
+        if (hash(i, j, seed + 2) > 0.25 + patch(x, z) * 0.75) continue;  // пятнами, а не ровным ковром
+        if (!ok(x, z)) continue;
+        const s = rand(sMin, sMax) * (dd > NEAR_R - 6 ? (NEAR_R - dd) / 6 : 1);
+        pv.set(x, groundAt(x, z) - 0.02, z); q.setFromAxisAngle(yAx, hash(i, j, seed + 3) * 6.28); sc.set(s, s * (0.8 + hash(j, i, seed + 4) * 0.6), s);
+        mesh.setMatrixAt(c, m4.compose(pv, q, sc)); mesh.setColorAt(c, col.setHex(pal[(i * 7 + j) % pal.length]).multiplyScalar(0.85 + hash(i, j, seed + 5) * 0.3)); c++;
+      }
+      mesh.count = c; mesh.instanceMatrix.needsUpdate = true; if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    };
+    lay(nearTuft, 0.85, 7000, 11, gpal, 0.55, 1.1);
+    lay(nearPlume, 1.5, 2600, 23, [0xffffff], 0.6, 1.0);
+    nearAt = [cx, cz];
+  }
+  const yAx = new THREE.Vector3(0, 1, 0);
+
   // --- птицы: несколько стай кружат над городом и степью ---
   const birdGeo = new THREE.BufferGeometry();
   // тело + два крыла (крылья машут в шейдере по знаку x)
@@ -177,6 +239,12 @@ export function createNature(scene, groundAt, opts = {}) {
       }
     }
     birds.instanceMatrix.needsUpdate = true;
+    // ближний слой травы: только когда камера у земли (сверху его не видно, а пересчёт не бесплатный)
+    if (camPos) {
+      const low = camPos.y - groundAt(camPos.x, camPos.z) < 30;
+      nearTuft.visible = nearPlume.visible = low;
+      if (low && (!nearAt || Math.hypot(camPos.x - nearAt[0], camPos.z - nearAt[1]) > 3)) fillNear(camPos.x, camPos.z);
+    }
     // пылинки: следуют за камерой, медленно плывут, видны днём
     moteMat.opacity = 0.55 * day;
     if (camPos) {

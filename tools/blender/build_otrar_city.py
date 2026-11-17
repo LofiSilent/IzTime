@@ -14,8 +14,27 @@
 import sys, os, math
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import *
+from common import _make
 
 out_path = sys.argv[sys.argv.index("--") + 1] if "--" in sys.argv else "otrar_city.glb"
+import json
+cmat("leaf", 0x6a7434, 1.0)
+cmat("leaf2", 0x9c8a3c, 1.0)      # осень 1219 г.: часть листвы желтеет
+cmat("bark", 0x4a3a2a, 1.0)
+cmat("water", 0x40565e, 0.18)
+
+def smoothstep(a, b, x):
+    k = max(0.0, min(1.0, (x - a) / (b - a))); return k * k * (3 - 2 * k)
+
+def relief(x, z):
+    """Пологие увалы степи (координаты three: z к югу). Та же формула — в src/terrain.js."""
+    d = math.hypot(x, z + 190.0)
+    a = smoothstep(430.0, 650.0, d) * 1.2 + smoothstep(800.0, 1500.0, d) * 9.0
+    if a <= 0: return 0.0
+    b = 0.5 * math.sin(x * 0.013 + 1.3) * math.sin(z * 0.011 + 0.4) + 0.3 * math.sin(x * 0.031 - z * 0.024 + 2.1) + 0.15 * math.sin(x * 0.071 + z * 0.053)
+    return a * (b + 0.95) / 1.9
+
+OBST = []   # препятствия для персонажей и свободной камеры (план, координаты three)
 
 PH = 4.0            # высота плато (ДОПУЩЕНИЕ)
 H = 9.0             # высота стены над плато (ДОПУЩЕНИЕ)
@@ -114,8 +133,7 @@ def fan(name, poly, d, h, mat):
     return reg(o, mat, name, "box")
 
 # ---------- рельеф ----------
-bpy.ops.mesh.primitive_circle_add(vertices=96, radius=1800, fill_type="NGON", location=(0, 0, -0.03))
-reg(bpy.context.active_object, "ground", "plain")
+# Ровный диск земли убран: степь с увалами и травой строится в браузере (src/terrain.js).
 fan("plateau", OUT, -2.0, PH, "packed")
 band("berm_in", OUT, -2.0, PH, 2.5, PH, "packed")
 band("ditch_in", OUT, 2.5, PH, 3.0, PH - DD, "adobe_d")
@@ -135,17 +153,82 @@ def merlon(x, y, z, ang=0.0, plain=False):
         o.rotation_euler = (0, 0, ang + math.radians(45))
 
 
+def ribbon(name, pts, z0, z1, thick, mat, closed):
+    """Сплошная стена вдоль ломаной: внешняя и внутренняя грани, верх, торцы. Нормали контура
+    усреднены, поэтому соседние участки не перекрываются и не мерцают."""
+    import bmesh
+    n = len(pts)
+    ns = []
+    for i in range(n):
+        a = pts[i - 1] if (closed or i > 0) else pts[i]
+        b = pts[(i + 1) % n] if (closed or i < n - 1) else pts[i]
+        tx, ty = b[0] - a[0], b[1] - a[1]; L = math.hypot(tx, ty) or 1
+        ns.append((ty / L, -tx / L))
+    bm = bmesh.new()
+    h = thick / 2
+    ob = [bm.verts.new((p[0] + q[0] * h, p[1] + q[1] * h, z0)) for p, q in zip(pts, ns)]
+    ot = [bm.verts.new((p[0] + q[0] * h, p[1] + q[1] * h, z1)) for p, q in zip(pts, ns)]
+    ib = [bm.verts.new((p[0] - q[0] * h, p[1] - q[1] * h, z0)) for p, q in zip(pts, ns)]
+    it = [bm.verts.new((p[0] - q[0] * h, p[1] - q[1] * h, z1)) for p, q in zip(pts, ns)]
+    m = n if closed else n - 1
+    for i in range(m):
+        j = (i + 1) % n
+        bm.faces.new((ob[i], ob[j], ot[j], ot[i]))
+        bm.faces.new((ib[j], ib[i], it[i], it[j]))
+        bm.faces.new((ot[i], ot[j], it[j], it[i]))
+    if not closed:
+        bm.faces.new((ib[0], ob[0], ot[0], it[0]))
+        bm.faces.new((ob[-1], ib[-1], it[-1], ot[-1]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    me = bpy.data.meshes.new(name); bm.to_mesh(me); bm.free()
+    o = bpy.data.objects.new(name, me); bpy.context.collection.objects.link(o)
+    return reg(o, mat, name, "box")
+
+
 def wall_ring(poly, base, height, thick, skip=None, step_tower=42.0, mat="adobe_a", tower_r=3.0, tower_from=None):
+    # участки подряд без пропусков — одна лента
+    n = len(poly)
+    keep = [not (skip and skip((poly[i][0] + poly[(i + 1) % n][0]) / 2, (poly[i][1] + poly[(i + 1) % n][1]) / 2)) for i in range(n)]
+    runs = []
+    if all(keep):
+        runs.append((list(poly), True))
+    else:
+        s0 = keep.index(False)
+        cur = []
+        for k in range(1, n + 1):
+            i = (s0 + k) % n
+            if keep[i]:
+                if not cur: cur.append(poly[i])
+                cur.append(poly[(i + 1) % n])
+            elif cur:
+                runs.append((cur, False)); cur = []
+        if cur: runs.append((cur, False))
+    for pts, closed in runs:
+        ribbon("wall", pts, base, base + height, thick, mat, closed)
+        # карниз чуть ниже верха стены: грани не совпадают с гранями стены
+        ribbon("wall_cornice", pts, base + height - 0.34, base + height - 0.06, thick + 0.3, "adobe_d", closed)
+        # пилястры-контрфорсы снаружи через каждые ~9 м
+        acc = 0.0
+        for i in range(len(pts) - 1):
+            (x0, y0), (x1, y1) = pts[i], pts[i + 1]
+            L = math.hypot(x1 - x0, y1 - y0); acc += L
+            if acc > 9.0:
+                acc = 0.0
+                ang = math.atan2(y1 - y0, x1 - x0); nx, ny = (y1 - y0) / (L or 1), -(x1 - x0) / (L or 1)
+                bx, by = (x0 + x1) / 2 + nx * (thick / 2 + 0.25), (y0 + y1) / 2 + ny * (thick / 2 + 0.25)
+                box("buttress", (1.1, 0.5, height - 1.2), (bx, by, base + (height - 1.2) / 2), "adobe_d", rot=(0, 0, ang))
+        for i in range(len(pts) - 1):
+            (x0, y0), (x1, y1) = pts[i], pts[i + 1]
+            OBST.append({"t": "seg", "a": [round(x0, 2), round(-y0, 2)], "b": [round(x1, 2), round(-y1, 2)], "r": round(thick / 2 + 0.25, 2), "y0": round(base, 2), "y1": round(base + height, 2)})
+        if closed:
+            (x0, y0), (x1, y1) = pts[-1], pts[0]
+            OBST.append({"t": "seg", "a": [round(x0, 2), round(-y0, 2)], "b": [round(x1, 2), round(-y1, 2)], "r": round(thick / 2 + 0.25, 2), "y0": round(base, 2), "y1": round(base + height, 2)})
     acc = 0.0
-    for i in range(len(poly)):
-        (x0, y0), (x1, y1) = poly[i], poly[(i + 1) % len(poly)]
+    for i in range(n):
+        if not keep[i]: continue
+        (x0, y0), (x1, y1) = poly[i], poly[(i + 1) % n]
         mx, my = (x0 + x1) / 2, (y0 + y1) / 2
-        if skip and skip(mx, my):
-            continue
-        L = math.hypot(x1 - x0, y1 - y0); ang = math.atan2(y1 - y0, x1 - x0)
-        box("wall", (L + 0.25, thick, height), (mx, my, base + height / 2), mat, rot=(0, 0, ang))
-        box("wall_cornice", (L + 0.25, thick + 0.3, 0.3), (mx, my, base + height - 0.15), "adobe_d", rot=(0, 0, ang))
-        acc += L
+        acc += math.hypot(x1 - x0, y1 - y0)
         if acc >= step_tower:
             acc = 0.0
             tb = tower_from if tower_from is not None else base
@@ -155,6 +238,11 @@ def wall_ring(poly, base, height, thick, skip=None, step_tower=42.0, mat="adobe_
             for k in range(12):
                 a = k / 12 * math.tau
                 merlon(mx + math.cos(a) * tower_r, my + math.sin(a) * tower_r, tb + th + 0.4, a + math.pi / 2, plain=True)
+            # бойницы башни
+            for k in range(3):
+                a = k / 3 * math.tau + 0.4
+                box("slit_v", (0.22, 0.4, 0.9), (mx + math.cos(a) * tower_r, my + math.sin(a) * tower_r, base + height - 1.5), "dark", rot=(0, 0, a + math.pi / 2))
+            OBST.append({"t": "c", "p": [round(mx, 2), round(-my, 2)], "r": tower_r + 0.3, "y0": round(tb, 2), "y1": round(tb + th + 1.0, 2)})
 
 near_gate = lambda x, y: abs(x) < 10.5 and y < 0
 wall_ring(OUT, PH - DD, H + DD, T, skip=near_gate, tower_from=PH - DD)
@@ -291,30 +379,100 @@ def build_bridge():
 lifted(build_gate, PH)
 lifted(build_bridge, PH)
 
-# ---------- подъездная дорога по склону ----------
-for k in range(0, 40):
-    y0 = -27.0 - k * 4.0; y1 = y0 - 4.0
-    z0 = ground(0, y0); z1 = ground(0, y1)
-    ang = math.atan2(z0 - z1, 4.0)
-    box("road_out", (6.0, 4.15, 0.12), (0, (y0 + y1) / 2, (z0 + z1) / 2 + 0.02), "packed", rot=(ang, 0, 0))
+# ---------- подъездная дорога по склону: одна полоса по рельефу ----------
+def road_strip():
+    import bmesh
+    bm = bmesh.new(); rows = []
+    for k in range(0, 41):
+        y = -27.0 - k * 4.0; z = ground(0, y) + 0.06
+        rows.append((bm.verts.new((-3.0, y, z)), bm.verts.new((3.0, y, z))))
+    for (a0, a1), (b0, b1) in zip(rows, rows[1:]):
+        bm.faces.new((a0, a1, b1, b0))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    for f in bm.faces:
+        if f.normal.z < 0: f.normal_flip()
+    me = bpy.data.meshes.new("road_out"); bm.to_mesh(me); bm.free()
+    o = bpy.data.objects.new("road_out", me); bpy.context.collection.objects.link(o)
+    reg(o, "packed", "road_out", "box")
+road_strip()
 
 # ---------- город на плато ----------
+def ob_box(x, y, w, d, ang=0.0, z0=0.0, z1=3.0, pad=0.25):
+    """Препятствие-прямоугольник (координаты Blender -> three: z = -y)."""
+    OBST.append({"t": "b", "p": [round(x, 2), round(-y, 2)], "h": [round(w / 2 + pad, 2), round(d / 2 + pad, 2)], "a": round(-ang, 3), "y0": round(z0, 2), "y1": round(z1, 2), "lift": 1})
+
+def ob_c(x, y, r, z0=0.0, z1=2.0):
+    OBST.append({"t": "c", "p": [round(x, 2), round(-y, 2)], "r": round(r + 0.25, 2), "y0": round(z0, 2), "y1": round(z1, 2), "lift": 1})
+
+def blob(name, r, loc, mat, scale=(1, 1, 1)):
+    """Низкополигональная «шапка» кроны (икосфера), чтобы сотни деревьев не утяжеляли сцену."""
+    import bmesh
+    o = _make(name, lambda bm: bmesh.ops.create_icosphere(bm, subdivisions=1, radius=r), loc, scale=scale)
+    me = o.data
+    for v in me.vertices:
+        k = 1 + (rnd.random() - 0.5) * 0.35
+        v.co.x *= k; v.co.y *= k; v.co.z *= 1 + (rnd.random() - 0.5) * 0.3
+    return reg(o, mat, name, "cyl")
+
+def tree(x, y, s=1.0, kind=None):
+    """Дерево во дворе: тополь (узкий) или карагач (раскидистый). Порода и число деревьев — допущение."""
+    kind = kind or rnd.choice(["poplar", "elm", "elm"])
+    h = (rnd.uniform(5.5, 8.5) if kind == "poplar" else rnd.uniform(3.6, 5.2)) * s
+    cyl("trunk", 0.16 * s, h * 0.55, (x, y, h * 0.275), "bark", 8)
+    leaf = "leaf2" if rnd.random() < 0.35 else "leaf"
+    if kind == "poplar":
+        for k in range(3):
+            blob("crown", 0.9 * s, (x + rnd.uniform(-0.2, 0.2), y + rnd.uniform(-0.2, 0.2), h * (0.5 + k * 0.17)), leaf, (1, 1, 2.0))
+    else:
+        for k in range(4):
+            a = k / 4 * math.tau + rnd.uniform(0, 1)
+            blob("crown", rnd.uniform(1.1, 1.6) * s, (x + math.cos(a) * 0.9 * s, y + math.sin(a) * 0.9 * s, h * 0.72 + rnd.uniform(-0.3, 0.4)), leaf, (1, 1, 0.75))
+        blob("crown", 1.5 * s, (x, y, h * 0.86), leaf, (1, 1, 0.7))
+    ob_c(x, y, 0.25, 0, h)
+
+def roof_clutter(x, y, w, d, h):
+    """Быт на плоской крыше: снопы, сохнущий ковёр, кувшины, хворост."""
+    r = rnd.random()
+    if r < 0.3:
+        for k in range(rnd.randint(2, 4)):
+            cyl("sheaf", 0.22, 0.7, (x + rnd.uniform(-w / 3, w / 3), y + rnd.uniform(-d / 3, d / 3), h + 0.35), "straw", 10, rot=(math.radians(rnd.uniform(-70, 70)), math.radians(90), 0))
+    elif r < 0.5:
+        box("carpet", (min(w * 0.7, 1.8), min(d * 0.6, 1.2), 0.03), (x, y, h + 0.02), rnd.choice(["awn_a", "awn_b", "cloth_r", "cloth_g"]), rot=(0, 0, rnd.uniform(0, 0.4)))
+    elif r < 0.65:
+        for k in range(rnd.randint(1, 3)):
+            blob("roof_pot", 0.22, (x + rnd.uniform(-w / 3, w / 3), y + rnd.uniform(-d / 3, d / 3), h + 0.25), "pot", (1, 1, 1.2))
+    elif r < 0.8:
+        for k in range(5):
+            cyl("brushwood", 0.05, 1.4, (x + rnd.uniform(-0.3, 0.3), y + rnd.uniform(-d / 4, d / 4), h + 0.08 + k * 0.06), "wood_d", 6, rot=(0, math.radians(90), rnd.uniform(0, 3)))
+
 def house_detail(i, x, y):
     w, d = rnd.uniform(2.4, 3.4), rnd.uniform(2.4, 3.4)
     two = rnd.random() < 0.3
     h = rnd.uniform(3.4, 4.0) if two else rnd.uniform(1.9, 2.8)
     wall = rnd.choice(["adobe_a", "adobe_b", "plaster_w", "plaster"]) if not two else rnd.choice(["plaster_w", "adobe_b"])
     box(f"house_{i}", (w, d, h), (x, y, h / 2), wall)
+    ob_box(x, y, w, d, 0, 0, h)
+    roof_clutter(x, y, w, d, h)
     pt = 0.18
     for (sx, sy, lx, ly) in ((w, pt, 0, d / 2 - pt / 2), (w, pt, 0, -d / 2 + pt / 2), (pt, d, w / 2 - pt / 2, 0), (pt, d, -w / 2 + pt / 2, 0)):
         box("parapet", (sx, sy, 0.3), (x + lx, y + ly, h + 0.15), "adobe_d")
     s = -1 if x > 0 else 1
     box("door", (0.06, 0.75, 1.4), (x + s * (w / 2 + 0.01), y, 0.7), "wood_d")
+    # деревянная рама и порог двери
+    for dy in (-0.43, 0.43):
+        box("door_frame", (0.1, 0.1, 1.55), (x + s * (w / 2 + 0.03), y + dy, 0.78), "wood")
+    box("door_lintel", (0.12, 1.05, 0.12), (x + s * (w / 2 + 0.04), y, 1.58), "wood")
+    box("door_step", (0.4, 1.0, 0.12), (x + s * (w / 2 + 0.2), y, 0.06), "adobe_d")
     if two:
         box("door_up", (0.06, 0.6, 0.9), (x + s * (w / 2 + 0.01), y + rnd.uniform(-0.6, 0.6), 2.7), "dark")
         box("balcony", (0.7, 1.4, 0.1), (x + s * (w / 2 + 0.35), y, 2.4), "wood")
     for k in (-1, 1):
-        box("win", (d * 0.18, 0.05, 0.5), (x + k * w * 0.22, y + d / 2 + 0.01, h * 0.62), "dark")
+        wx, wz = x + k * w * 0.22, h * 0.62
+        box("win", (d * 0.18, 0.05, 0.5), (wx, y + d / 2 + 0.01, wz), "dark")
+        # решётка-панджара
+        for q in (-1, 0, 1):
+            box("lattice", (0.03, 0.04, 0.5), (wx + q * d * 0.05, y + d / 2 + 0.035, wz), "wood")
+        box("lattice", (d * 0.18, 0.04, 0.03), (wx, y + d / 2 + 0.035, wz), "wood")
     if rnd.random() < 0.3:
         box("ladder", (0.5, 0.06, 2.2), (x + w / 2 + 0.05, y - d / 2, h / 2 + 0.2), "wood", rot=(math.radians(10), 0, 0))
     # выступающие балки перекрытия (концы брёвен над фасадом)
@@ -344,20 +502,26 @@ def house_simple(i, x, y):
     h = rnd.uniform(2.4, 3.4)
     mat = rnd.choice(["adobe_a", "adobe_b", "plaster_w"])
     box(f"h{i}", (w, d, h), (x - 0.8, y - 0.6, h / 2), mat)
+    ob_box(x - 0.8, y - 0.6, w, d, 0, 0, h)
+    if rnd.random() < 0.4: roof_clutter(x - 0.8, y - 0.6, w, d, h)
+    box("h_door", (0.75, 0.06, 1.4), (x - 0.8 + rnd.uniform(-w / 4, w / 4), y - 0.6 - d / 2 - 0.01, 0.7), "wood_d")
     box("h_parapet", (w, 0.2, 0.3), (x - 0.8, y - 0.6 - d / 2 + 0.1, h + 0.15), "adobe_d")
     if rnd.random() < 0.65:
         w2, d2, h2 = rnd.uniform(2.0, 3.0), rnd.uniform(2.0, 3.0), rnd.uniform(2.0, 2.8)
         box("h_annex", (w2, d2, h2), (x + w / 2 - 0.3, y + d / 2 + 0.3, h2 / 2), mat)
+        ob_box(x + w / 2 - 0.3, y + d / 2 + 0.3, w2, d2, 0, 0, h2)
     if rnd.random() < 0.75:   # стенка дворика
         box("yard_wall", (w + 2.4, 0.4, 1.6), (x + 0.4, y + d / 2 + 1.6, 0.8), "adobe_d")
-        box("yard_wall", (0.4, d + 1.6, 1.6), (x + w / 2 + 1.6, y + 0.2, 0.8), "adobe_d")
+        box("yard_wall", (0.4, d + 1.6, 1.52), (x + w / 2 + 1.6, y + 0.2, 0.76), "adobe_d")
+        ob_box(x + 0.4, y + d / 2 + 1.6, w + 2.4, 0.4, 0, 0, 1.6); ob_box(x + w / 2 + 1.6, y + 0.2, 0.4, d + 1.6, 0, 0, 1.6)
+        if rnd.random() < (0.2 if TREES_ON else 0): tree(x + w / 2 + 0.4, y + d / 2 + 0.6, rnd.uniform(0.8, 1.05))
     if rnd.random() < 0.25:
         cyl("tandyr", 0.4, 0.5, (x + 0.8, y + d / 2 + 0.6, 0.25), "pot", 12, True)
 
 
 def build_town():
     box("road_in", (3.4, 66, 0.1), (0, 19, 0.06), "cobble")
-    box("plaza", (11, 7, 0.1), (0, -8.5, 0.07), "cobble")
+    box("plaza", (11, 7, 0.1), (0, -8.5, 0.1), "cobble")
     # ---------- рынок, бочки, колодец ----------
     def stall(x, y, mat):
         for dx in (-1.0, 1.0):
@@ -365,6 +529,7 @@ def build_town():
                 cyl("stall_post", 0.05, 2.3, (x + dx, y + dy, 1.15), "wood_d", 8)
         plane("stall_awning", (2.5, 1.9), (x, y, 2.38), mat, rot=(math.radians(8), 0, 0))
         box("stall_table", (1.8, 0.8, 0.8), (x, y, 0.4), "wood")
+        ob_box(x, y, 2.1, 1.5, 0, 0, 2.3)
         for k in range(4):
             sphere("goods", 0.17, (x - 0.7 + k * 0.45, y + rnd.uniform(-0.15, 0.15), 0.98), rnd.choice(["pot", "rope", "cloth_r", "cloth_g"]), (1, 1, 0.9))
 
@@ -372,21 +537,50 @@ def build_town():
 
     def barrel(x, y):
         cyl("barrel", 0.34, 0.9, (x, y, 0.45), "wood", 14, True)
+        ob_c(x, y, 0.34, 0, 0.9)
         torus("barrel_band", 0.35, 0.025, (x, y, 0.22), "iron"); torus("barrel_band", 0.35, 0.025, (x, y, 0.68), "iron")
 
     for (x, y) in ((-3.0, -6.0), (-2.7, -6.45), (3.1, -11.2), (6.4, -5.0), (-6.4, -11.6)):
         barrel(x, y)
     for (x, y) in ((6.2, -11.0), (-6.5, -5.0), (3.4, -5.4)):
         box("crate", (0.7, 0.7, 0.7), (x, y, 0.35), "wood", rot=(0, 0, rnd.uniform(0, 1)))
+        ob_c(x, y, 0.45, 0, 1.2)
         box("crate", (0.55, 0.55, 0.55), (x + 0.1, y + 0.05, 0.97), "wood", rot=(0, 0, rnd.uniform(0, 1)))
     cyl("well", 0.9, 0.9, (0, -1.0, 0.45), "adobe_d", 20, True)
+    ob_c(0, -1.0, 0.95, 0, 3.0)
+    # ведро и ворот колодца
+    cyl("well_roller", 0.09, 1.5, (0, -1.0, 2.6), "wood", 10, rot=(0, math.radians(90), 0))
+    cyl("well_bucket", 0.16, 0.26, (0.35, -1.0, 1.25), "wood_d", 10)
+    # арыки вдоль главной улицы (вода в городе — по археологии Отрара были водоводы; вид — допущение)
+    for sx in (-2.0, 2.0):
+        box("aryk_bank", (0.7, 46, 0.06), (sx, 26, 0.04), "adobe_d")
+        box("aryk_water", (0.42, 46, 0.03), (sx, 26, 0.075), "water")
+    # деревья у площади
+    for (tx, ty) in ((-8.6, -3.2), (8.4, -3.6), (-9.2, -13.0), (9.0, -12.6)):
+        tree(tx, ty, 1.0, "elm")
+    # баня с куполом к западу от площади (бани XI–XII вв. на Отраре известны по раскопкам; облик — допущение)
+    bx, by = -14.0, -9.0
+    box("bath", (5.2, 5.2, 3.0), (bx, by, 1.5), "adobe_b")
+    cyl("bath_drum", 2.2, 0.6, (bx, by, 3.3), "adobe_b", 24, True)
+    sphere("bath_dome", 2.2, (bx, by, 3.6), "plaster", (1, 1, 0.75))
+    cyl("bath_lantern", 0.35, 0.5, (bx, by, 5.4), "plaster", 10, True)
+    box("bath_door", (0.06, 1.0, 1.8), (bx + 2.62, by, 0.9), "dark")
+    ob_box(bx, by, 5.2, 5.2, 0, 0, 6)
     cyl("well_water", 0.72, 0.05, (0, -1.0, 0.8), "dark", 20)
     for sx in (-1, 1):
         cyl("well_post", 0.06, 2.0, (sx * 0.8, -1.0, 1.9), "wood_d", 8)
     box("well_beam", (1.8, 0.1, 0.1), (0, -1.0, 2.9), "wood_d")
 
 
+_ko = len(OBST)
 lifted(build_town, PH)
+for ob in OBST[_ko:]:
+    ob["y0"] += PH; ob["y1"] += PH; ob.pop("lift", None)
+# ворота: башни-препятствия (проезд между ними свободен)
+for sgn in (-1, 1):
+    OBST.append({"t": "c", "p": [sgn * 6.4, 14.9], "r": 3.9, "y0": PH - DD, "y1": PH + 13.0})
+    # торцы блока ворот по сторонам проезда
+    OBST.append({"t": "b", "p": [sgn * 3.0, 14.0], "h": [0.75, 2.4], "a": 0, "y0": PH, "y1": PH + 11.0})
 
 def build_houses():
     n = 0
@@ -406,9 +600,11 @@ def build_houses():
                     skip = True
                 if not skip and step_ok and (near or rnd.random() < 0.6):
                     px, py = x + rnd.uniform(-0.45, 0.45), y + rnd.uniform(-0.45, 0.45)
-                    k0 = len(CREATED)
+                    k0 = len(CREATED); ko = len(OBST)
                     (house_detail if near else house_simple)(n, px, py)
                     gz = PH + CH if dc < -2 else PH
+                    for ob in OBST[ko:]:
+                        ob["y0"] += gz; ob["y1"] += gz; ob.pop("lift", None)
                     for o in CREATED[k0:]:
                         o.location.z += gz
                     n += 1
@@ -425,13 +621,20 @@ def build_houses():
             continue
         if sdist(OUT, cx, cy) < 70:
             continue
+        k0 = len(CREATED); ko = len(OBST)
         house_simple(10000 + m, cx, cy); m += 1
+        gz = relief(cx, -cy)
+        for o in CREATED[k0:]:
+            o.location.z += gz
+        for ob in OBST[ko:]:
+            ob["y0"] += gz; ob["y1"] += gz; ob.pop("lift", None)
     print("RABAD", m)
 
 PAL_X, PAL_Y = 0.0, 95.0      # дворец на цитадели (место и облик — допущение)
 def build_palace():
     W, D, HH = 18.0, 13.0, 6.0
     box("palace", (W, D, HH), (PAL_X, PAL_Y, HH / 2), "plaster_w")
+    OBST.append({"t": "b", "p": [PAL_X, -PAL_Y], "h": [W / 2 + 0.3, D / 2 + 0.3], "a": 0, "y0": PH + CH, "y1": PH + CH + HH - 0.5})
     for (sx, sy, lx, ly) in ((W, 0.5, 0, D / 2 - 0.25), (W, 0.5, 0, -D / 2 + 0.25), (0.5, D, W / 2 - 0.25, 0), (0.5, D, -W / 2 + 0.25, 0)):
         box("palace_parapet", (sx, sy, 1.0), (PAL_X + lx, PAL_Y + ly, HH + 0.5), "adobe_a")
     box("palace_iwan", (5.0, 1.0, 7.0), (PAL_X, PAL_Y - D / 2 - 0.4, 3.5), "plaster")
@@ -444,6 +647,7 @@ def build_palace():
         box("brick_pile", (0.38, 0.2, 0.2), (PAL_X + 4 + rnd.uniform(-0.6, 0.6), PAL_Y - 2 + rnd.uniform(-0.5, 0.5), HH + 0.1 + (k // 4) * 0.2), "adobe_b", rot=(0, 0, rnd.uniform(0, 3)))
 lifted(build_palace, PH + CH)
 
+TREES_ON = True
 build_houses()
 
 # повозка у подножия склона
@@ -454,4 +658,13 @@ for (cx, cy) in ((-8.5, -48.0),):
         cyl("cart_wheel", 0.6, 0.1, (cx, cy + sy, gz + 0.6), "wood_d", 18, rot=(math.pi / 2, 0, 0))
     box("cart_load", (1.6, 0.9, 0.5), (cx, cy, gz + 1.25), "straw")
 
-finalize(out_path, join_all=True)
+meta = {
+    "note": "Сгенерировано tools/blender/build_otrar_city.py. Координаты three.js: x, z (z = -y Blender).",
+    "mound": [[round(x, 2), round(-y, 2)] for x, y in OUT[::2]],
+    "citadel": [[round(x, 2), round(-y, 2)] for x, y in CIT[::2]],
+    "obstacles": OBST,
+}
+with open(os.path.join(os.path.dirname(out_path), "otrar_meta.json"), "w") as f:
+    json.dump(meta, f, ensure_ascii=False, separators=(",", ":"))
+print("OBSTACLES", len(OBST))
+finalize(out_path, join_all=True, draco=True)

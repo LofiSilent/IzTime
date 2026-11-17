@@ -367,12 +367,22 @@ def apply_uv(o):
 
 
 
-def finalize(out_path, join_all=True):
+def finalize(out_path, join_all=True, draco=False):
     """UV, объединение (по материалу или по группе 'имя/деталь'), экспорт."""
     bpy.context.view_layer.update()
     meshes = [o for o in bpy.data.objects if o.type == "MESH"]
     for o in meshes:
         apply_uv(o)
+    if join_all:
+        # Трансформации запекаются в вершины: иначе объединённый меш наследует растянутый масштаб первой детали,
+        # и при сжатии Draco точность по одной из осей падает до метров (колодец становился «ящиком»).
+        from mathutils import Matrix
+        for o in meshes:
+            if o.data.users > 1:
+                o.data = o.data.copy()
+            o.data.transform(o.matrix_world)
+            o.parent = None
+            o.matrix_world = Matrix.Identity(4)
     groups = {}
     for o in meshes:
         key = o.data.materials[0].name if join_all else o.name.split("/")[0]
@@ -394,6 +404,9 @@ def finalize(out_path, join_all=True):
     if not join_all:
         bpy.data.objects.remove(root, do_unlink=True)
     bpy.ops.object.select_all(action="SELECT")
+    extra = dict(export_draco_mesh_compression_enable=True, export_draco_mesh_compression_level=7,
+                 export_draco_position_quantization=14, export_draco_normal_quantization=10,
+                 export_draco_texcoord_quantization=12) if draco else {}
     bpy.ops.export_scene.gltf(filepath=out_path, export_format="GLB", export_apply=True,
-                              export_image_format="JPEG", export_jpeg_quality=82)
+                              export_image_format="JPEG", export_jpeg_quality=82, **extra)
     print("EXPORTED", out_path, os.path.getsize(out_path) // 1024, "KB;", len(groups), "objects")

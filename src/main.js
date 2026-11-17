@@ -7,6 +7,10 @@ import { Director } from './director.js';
 import { createNature } from './nature.js';
 import { createAmbience } from './ambience.js';
 import { createVolleys } from './volley.js';
+import { createSite, buildTerrain } from './terrain.js';
+import { createChatter } from './chatter.js';
+import { createWorksites } from './worksite.js';
+import { createQuizGame, createQuizDOM, createQuizVR } from './quiz.js';
 import { stories } from './stories.js';
 import { LANGS, tr, getLang, setLang, onLang, applyStatic, storyText, STORY_I18N, getTheme, setTheme } from './i18n.js';
 
@@ -31,7 +35,7 @@ let current = null; // { story, group, cast, director, markers }
 let t = 0;
 let playing = true;
 let speed = 1;
-let camMode = 'director'; // 'director' | 'free'
+let camMode = 'director'; // 'director' | 'free' (прогулка/полёт) | 'orbit' (облёт для ролика) | 'manual'
 let lastChapter = -1;
 let bannerTimer = 0;
 let clockTime = 0;
@@ -48,41 +52,133 @@ function setCamUI() {
   const b = $('cam-btn'); const k = camMode === 'director' ? 'camDirector' : 'camFree';
   b.title = tr(k); b.setAttribute('aria-label', tr(k)); b.classList.toggle('on', camMode !== 'director');
 }
+// ---------- свободная камера: «прогулка» и «полёт» ----------
+// ПК: мышь (зажать и вести) — осмотреться, WASD или стрелки — идти, Shift — бегом, E/Q — вверх/вниз (полёт),
+// G — ходьба/полёт, колесо — вперёд/назад. Телефон: джойстик слева, вести пальцем по сцене — осмотреться.
+// VR: левый стик — идти, правый — поворот рывком, держать боковую кнопку — бегом.
+const fp = { pos: new THREE.Vector3(), yaw: 0, pitch: 0, fly: false, vy: 0 };
+const EYE = 1.65;
+const keys = new Set();
+const joy = { x: 0, y: 0, up: 0 };
+function enterFree() {
+  fp.pos.copy(camera.position);
+  const d = new THREE.Vector3(); camera.getWorldDirection(d);
+  fp.yaw = Math.atan2(-d.x, -d.z); fp.pitch = Math.asin(THREE.MathUtils.clamp(d.y, -0.99, 0.99));
+  const g = current.story.groundAt ? current.story.groundAt(fp.pos.x, fp.pos.z) : 0;
+  fp.fly = fp.pos.y - g > 3.2; // сверху — полёт, у земли — пешком
+  setWalkUI();
+}
+function setWalkUI() {
+  const b = $('walk-btn'); if (!b) return;
+  b.classList.toggle('hidden', camMode !== 'free');
+  b.dataset.mode = fp.fly ? 'fly' : 'walk';
+  b.title = tr(fp.fly ? 'modeFly' : 'modeWalk'); b.setAttribute('aria-label', b.title);
+  $('joy')?.classList.toggle('hidden', camMode !== 'free' || !matchMedia('(pointer: coarse)').matches);
+  $('fly-pad')?.classList.toggle('hidden', camMode !== 'free' || !fp.fly || !matchMedia('(pointer: coarse)').matches);
+}
 function setCamMode(m) {
-  if (camMode !== m && m !== 'manual') toast(tr(m === 'free' ? 'hintFree' : 'hintDirector'), { ms: 2200 });
+  if (camMode !== m && m === 'free') toast(tr(matchMedia('(pointer: coarse)').matches ? 'hintFreeTouch' : 'hintFree'), { ms: 5200, once: 'free-keys' });
+  if (camMode !== m && m === 'director') toast(tr('hintDirector'), { ms: 1800 });
+  const was = camMode;
   camMode = m;
-  setCamUI();
-  if (m === 'free') {
-    const d = camera.position.clone().sub(current.director.look);
-    orbit.target.copy(current.director.look);
-    orbit.radius = Math.max(6, d.length());
-    orbit.theta = Math.atan2(d.x, d.z);
-    orbit.phi = Math.asin(THREE.MathUtils.clamp(d.y / orbit.radius, -0.2, 1));
-  }
+  if (m === 'free' && was !== 'free') enterFree();
+  setCamUI(); setWalkUI();
 }
 $('cam-btn').addEventListener('click', () => current && setCamMode(camMode === 'director' ? 'free' : 'director'));
+$('walk-btn')?.addEventListener('click', () => { fp.fly = !fp.fly; setWalkUI(); toast(tr(fp.fly ? 'modeFly' : 'modeWalk'), { ms: 1200 }); });
 
 let vrShot = -2, vrSnap = false;
 let drag = null;
-renderer.domElement.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY, moved: false }; });
-window.addEventListener('pointerup', () => { drag = null; });
+renderer.domElement.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY, moved: false, id: e.pointerId }; });
+window.addEventListener('pointerup', (e) => { if (drag?.id === e.pointerId) drag = null; });
 window.addEventListener('pointermove', (e) => {
-  if (!drag || !current) return;
+  if (!drag || !current || drag.id !== e.pointerId) return;
   if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 5) return;
   if (camMode !== 'free') setCamMode('free');
   drag.moved = true;
-  orbit.theta -= (e.clientX - drag.x) * 0.006;
-  orbit.phi = THREE.MathUtils.clamp(orbit.phi + (e.clientY - drag.y) * 0.004, 0.03, 1.45);
+  const k = e.pointerType === 'touch' ? 0.005 : 0.0035;
+  fp.yaw -= (e.clientX - drag.x) * k;
+  fp.pitch = THREE.MathUtils.clamp(fp.pitch - (e.clientY - drag.y) * k, -1.45, 1.45);
   drag.x = e.clientX; drag.y = e.clientY;
 });
 renderer.domElement.addEventListener('wheel', (e) => {
   e.preventDefault();
   if (!current) return;
   if (camMode !== 'free') setCamMode('free');
-  orbit.radius = THREE.MathUtils.clamp(orbit.radius * (1 + e.deltaY * 0.0012), 3, 160);
+  const f = new THREE.Vector3(); camera.getWorldDirection(f);
+  if (!fp.fly) { f.y = 0; f.normalize(); }
+  moveFree(f.multiplyScalar(-e.deltaY * (fp.fly ? 0.05 : 0.012)));
 }, { passive: false });
+const MOVE_KEYS = { KeyW: 1, KeyA: 1, KeyS: 1, KeyD: 1, ArrowUp: 1, ArrowDown: 1, KeyE: 1, KeyQ: 1, ShiftLeft: 1, ShiftRight: 1 };
+window.addEventListener('keyup', (e) => keys.delete(e.code));
+window.addEventListener('blur', () => keys.clear());
+
+// перемещение с учётом препятствий и земли
+function moveFree(delta) {
+  const st = current.story;
+  fp.pos.add(delta);
+  const g = st.groundAt ? st.groundAt(fp.pos.x, fp.pos.z) : 0;
+  if (st.site && fp.pos.y - g < EYE + 4) {
+    const q = st.site.push(fp.pos.x, fp.pos.z, fp.pos.y - EYE, 0.35);
+    fp.pos.x = q[0]; fp.pos.z = q[1];
+  }
+  const g2 = st.groundAt ? st.groundAt(fp.pos.x, fp.pos.z) : 0;
+  if (!fp.fly) fp.pos.y = g2 + EYE;
+  else fp.pos.y = Math.max(g2 + 0.6, Math.min(600, fp.pos.y));
+  // не уходим за край мира
+  const r = Math.hypot(fp.pos.x, fp.pos.z + 190); if (r > 1900) { fp.pos.x *= 1900 / r; fp.pos.z = -190 + (fp.pos.z + 190) * (1900 / r); }
+}
+const _f = new THREE.Vector3(), _r = new THREE.Vector3(), _mv = new THREE.Vector3();
+function updateFree(dt) {
+  if (camMode !== 'free' || !current) return;
+  const run = keys.has('ShiftLeft') || keys.has('ShiftRight');
+  let fx = 0, fz = 0, fy = 0;
+  if (keys.has('KeyW') || keys.has('ArrowUp')) fz += 1;
+  if (keys.has('KeyS') || keys.has('ArrowDown')) fz -= 1;
+  if (keys.has('KeyD') || keys.has('ArrowRight')) fx += 1;
+  if (keys.has('KeyA') || keys.has('ArrowLeft')) fx -= 1;
+  if (keys.has('KeyE')) fy += 1;
+  if (keys.has('KeyQ')) fy -= 1;
+  fx += joy.x; fz += joy.y; fy += joy.up;
+  if (fy && !fp.fly) { fp.fly = true; setWalkUI(); }
+  if (!fx && !fz && !fy) { if (!fp.fly) moveFree(_mv.set(0, 0, 0)); return; }
+  const sp = (fp.fly ? 14 : 3.6) * (run ? 3 : 1);
+  _f.set(-Math.sin(fp.yaw), 0, -Math.cos(fp.yaw));
+  _r.set(Math.cos(fp.yaw), 0, -Math.sin(fp.yaw));
+  if (fp.fly) _f.set(-Math.sin(fp.yaw) * Math.cos(fp.pitch), Math.sin(fp.pitch), -Math.cos(fp.yaw) * Math.cos(fp.pitch));
+  _mv.set(0, 0, 0).addScaledVector(_f, fz).addScaledVector(_r, fx);
+  if (_mv.lengthSq() > 1) _mv.normalize();
+  _mv.multiplyScalar(sp * dt); _mv.y += fy * sp * 0.7 * dt;
+  moveFree(_mv);
+}
+
+// джойстик на сенсорных экранах
+(function setupJoystick() {
+  const pad = $('joy'); if (!pad) return;
+  const knob = pad.querySelector('i'); let id = null, cx = 0, cy = 0;
+  pad.addEventListener('pointerdown', (e) => { e.stopPropagation(); id = e.pointerId; pad.setPointerCapture(id); const r = pad.getBoundingClientRect(); cx = r.left + r.width / 2; cy = r.top + r.height / 2; mv(e); });
+  const mv = (e) => {
+    if (e.pointerId !== id) return;
+    let dx = e.clientX - cx, dy = e.clientY - cy; const R = 46, d = Math.hypot(dx, dy); if (d > R) { dx *= R / d; dy *= R / d; }
+    knob.style.transform = `translate(${dx}px, ${dy}px)`; joy.x = dx / R; joy.y = -dy / R;
+  };
+  pad.addEventListener('pointermove', mv);
+  const end = (e) => { if (e.pointerId !== id) return; id = null; joy.x = joy.y = 0; knob.style.transform = ''; };
+  pad.addEventListener('pointerup', end); pad.addEventListener('pointercancel', end);
+  for (const [sel, v] of [['#fly-up', 1], ['#fly-down', -1]]) {
+    const b = document.querySelector(sel); if (!b) continue;
+    b.addEventListener('pointerdown', (e) => { e.stopPropagation(); joy.up = v; });
+    for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(ev, () => { joy.up = 0; });
+  }
+})();
 
 function applyCamera(time) {
+  if (inVR() && camMode === 'free') {
+    // свободная прогулка в шлеме: «оснастка» стоит на земле, голова двигается сама
+    rig.position.set(fp.pos.x, fp.pos.y - EYE, fp.pos.z);
+    rig.rotation.set(0, fp.yaw, 0);
+    return;
+  }
   if (inVR()) {
     // в шлеме головой управляет зритель; мы только ставим его в точку съёмки и разворачиваем к цели.
     // Позиция меняется на склейках, внутри кадра стоим на месте — так меньше укачивает.
@@ -111,6 +207,10 @@ function applyCamera(time) {
   } else if (camMode === 'manual') {
     camera.position.copy(manual.pos); camera.lookAt(manual.look);
     if (camera.fov !== manual.fov) { camera.fov = manual.fov; camera.updateProjectionMatrix(); }
+  } else if (camMode === 'free') {
+    camera.position.copy(fp.pos);
+    camera.rotation.set(fp.pitch, fp.yaw, 0, 'YXZ');
+    if (camera.fov !== 55) { camera.fov = 55; camera.updateProjectionMatrix(); }
   } else {
     const { theta, phi, radius, target } = orbit;
     camera.position.set(
@@ -173,7 +273,7 @@ function startLoading(story) {
 
 async function loadStory(id) {
   const token = (loadStory.token = (loadStory.token || 0) + 1);
-  if (current) { scene.remove(current.group); markersEl.innerHTML = ''; current.nature?.dispose(); }
+  if (current) { scene.remove(current.group); markersEl.innerHTML = ''; current.nature?.dispose(); current.chatter?.reset(); }
   current = null;
   fx.reset();
   const story = stories.find((s) => s.id === id);
@@ -192,8 +292,26 @@ async function loadStory(id) {
     const env = await loadGLB(story.env);
     if (token !== loadStory.token) return;
     const e = env.scene.clone(true);
-    e.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    let groundMat = null;
+    e.traverse((o) => {
+      if (!o.isMesh) return;
+      o.castShadow = true; o.receiveShadow = true;
+      const m = o.material;
+      if (m.name === 'ground') groundMat = m;
+      // мелкий рельеф кладки и штукатурки по той же текстуре (швы, неровности) — без лишних файлов
+      if (m.map && !m.userData.bumped && !/awn|cloth/.test(m.name)) { m.bumpMap = m.map; m.bumpScale = /brick|adobe|cobble/.test(m.name) ? 1.6 : 0.8; m.userData.bumped = true; m.needsUpdate = true; }
+    });
     group.add(e);
+    // степь, точная высота земли по контуру холма и препятствия для людей и свободной камеры
+    if (story.meta) {
+      const meta = await fetch(story.meta).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+      if (token !== loadStory.token) return;
+      if (meta) {
+        const site = createSite(meta);
+        story.site = site; story.groundAt = site.groundAt;
+        group.add(buildTerrain(site, groundMat));
+      }
+    }
   } else if (story.buildEnv) {
     story.buildEnv(group); // местность, собранная кодом (без файла модели)
   } else {
@@ -210,9 +328,14 @@ async function loadStory(id) {
   // реквизит с окнами видимости
   const markers = (story.hotspots || []).map((h, i) => {
     const el = document.createElement('button');
-    el.className = `marker ${h.badge}`;
-    el.innerHTML = `<span class="core"></span><span class="tip"><i class="cat ${h.badge}"></i>${h.label}</span>`;
+    el.className = `marker ${h.badge}${h.kind === 'person' ? ' person' : ''}`;
+    h._label = h.label;
+    el.innerHTML = h.kind === 'person'
+      ? `<span class="core"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="4"/><path d="M4.5 20c1.2-4 4.2-6 7.5-6s6.3 2 7.5 6"/></svg></span><span class="tip"><i class="cat ${h.badge}"></i><b></b></span>`
+      : `<span class="core"></span><span class="tip"><i class="cat ${h.badge}"></i><b></b></span>`;
+    el.querySelector('.tip b').textContent = story.hotspotI18n?.[h.id]?.[getLang()]?.label || h.label;
     el.setAttribute('aria-label', h.label);
+    el.dataset.id = h.id;
     el.addEventListener('click', () => openCard(h, el));
     markersEl.appendChild(el);
     return { hotspot: h, el };
@@ -229,8 +352,10 @@ async function loadStory(id) {
   $('ticks').innerHTML = story.chapters.slice(1).map((c) => `<i style="left:${(c.t / story.duration) * 100}%"></i>`).join('');
 
   const nature = story.nature && story.groundAt ? createNature(group, story.groundAt, story.nature) : null;
-  current = { story, group, cast, director: new Director(story.camera), markers, nature, volley: story.volleys ? createVolleys(group, story.volleys) : null };
-  t = 0; lastChapter = -1; camMode = 'director'; setCamUI();
+  current = { story, group, cast, director: new Director(story.camera), markers, nature, volley: story.volleys ? createVolleys(group, story.volleys) : null,
+    chatter: story.chatter ? createChatter(story, cast, $('bubbles'), camera, viewport) : null,
+    works: story.worksites ? createWorksites(group, story.worksites, story.groundAt) : null };
+  t = 0; lastChapter = -1; camMode = 'director'; setCamUI(); setWalkUI();
   $('story-title').textContent = storyText(story.id, 'title') || story.title;
   tick(0, true);
   await loader.finish();
@@ -246,16 +371,19 @@ function seek(sec) {
   camera.getWorldPosition(camWorld);
   fx.prewarm(t, camWorld, world.state);
   seeking = false;
-  if (current) updateSubs(true, true);
+  if (current) { updateSubs(true, true); current.chatter?.reset(); }
 }
 
 // ---------- карточка ----------
+// текст метки на текущем языке (переводы — в story.hotspotI18n; русский — в самой метке)
+function hsText(h, f) { return current?.story.hotspotI18n?.[h.id]?.[getLang()]?.[f] || h[f]; }
+onLang(() => { current?.markers.forEach((m) => { const b = m.el.querySelector('.tip b'); if (b) b.textContent = hsText(m.hotspot, 'label'); m.el.setAttribute('aria-label', hsText(m.hotspot, 'label')); }); });
 function openCard(h, el) {
   setPlaying(false); closePanels();
   $('card-badge').textContent = tr('badges')[h.badge];
   $('card-badge').className = `badge ${h.badge}`;
-  $('card-title').textContent = h.title;
-  $('card-text').textContent = h.text;
+  $('card-title').textContent = hsText(h, 'title');
+  $('card-text').textContent = hsText(h, 'text');
   $('card-sources').textContent = h.sources.join('; ');
   cardHotspot = h;
   $('ask-answer').classList.add('hidden'); $('ask-input').value = '';
@@ -391,17 +519,60 @@ const SPEEDS = [0.5, 1, 1.5, 2];
 $('speed').addEventListener('click', () => { speed = SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length]; $('speed').textContent = `${speed}×`; toast(`${tr('speed')}: ${speed}×`, { ms: 1200 }); if (voice.audio) voice.audio.playbackRate = speed * (voice.rate || 1); });
 window.addEventListener('keydown', (e) => {
   if (!inPlayer() || document.activeElement?.tagName === 'INPUT') return;
+  if (quizOpen()) { if (e.code === 'Escape') closeQuiz(); return; }
+  if (current && MOVE_KEYS[e.code] && !quizOpen()) {
+    e.preventDefault(); keys.add(e.code);
+    if (camMode !== 'free' && !/Shift/.test(e.code)) setCamMode('free');
+  } else if (current && camMode === 'free' && (e.code === 'ArrowLeft' || e.code === 'ArrowRight')) { e.preventDefault(); keys.add(e.code); }
   if (e.code === 'Space') { e.preventDefault(); $('play-btn').click(); }
-  else if (e.code === 'ArrowRight' && current) seek(t + 5);
-  else if (e.code === 'ArrowLeft' && current) seek(t - 5);
+  else if (e.code === 'KeyG' && current && camMode === 'free') $('walk-btn').click();
+  else if (e.code === 'KeyV' && current) $('cam-btn').click();
+  else if (e.code === 'ArrowRight' && current && camMode !== 'free') seek(t + 5);
+  else if (e.code === 'ArrowLeft' && current && camMode !== 'free') seek(t - 5);
   else if (e.code === 'KeyF') toggleFullscreen();
   else if (e.code === 'KeyC') $('subs-btn').click();
   else if (e.code === 'KeyM') $('voice-toggle').click();
   else if (e.code === 'BracketLeft') jumpChapter(-1);
   else if (e.code === 'BracketRight') jumpChapter(1);
-  else if (e.code === 'Escape') { closePanels(); closeCard(); }
+  else if (e.code === 'Escape') { closePanels(); closeCard(); closeQuiz(); }
   wake();
 });
+
+
+// ---------- викторина «Проверь себя» ----------
+let quizGame = null, quizDOM = null, quizVR = null, quizFor = null;
+const quizOpen = () => !$('quiz').classList.contains('hidden') || !!quizVR?.open_;
+function ensureQuiz() {
+  if (!current?.story.quiz) return false;
+  if (quizFor !== current.story.id) {
+    quizFor = current.story.id;
+    quizGame = createQuizGame(current.story.quiz);
+    const done = (score, n) => { store(`iztime.quiz.${quizFor}`, `${score}/${n}`); };
+    quizDOM = createQuizDOM($('quiz'), quizGame, { lang: getLang, onClose: closeQuiz, onWatch: () => { closeQuiz(); seek(0); setPlaying(true); }, onFinish: done });
+    quizVR ||= null;
+    quizVR = createQuizVR(scene, renderer, quizGame, { lang: getLang, onFinish: done });
+  }
+  return true;
+}
+function openQuiz() {
+  if (!ensureQuiz()) return;
+  setPlaying(false); closePanels(); closeCard();
+  if (quizGame.s.done || !quizGame.s.qs.length) quizGame.start();
+  if (inVR()) { quizVR.open(camera); return; }
+  $('quiz').classList.remove('hidden'); stage.classList.add('panel-open');
+  quizDOM.render();
+}
+function closeQuiz() {
+  $('quiz').classList.add('hidden'); stage.classList.remove('panel-open'); quizVR?.close();
+}
+$('quiz-btn').addEventListener('click', () => (quizOpen() ? closeQuiz() : openQuiz()));
+// выбор ответа курком в шлеме: если панель открыта — это ответ, а не пауза
+function vrQuizSelect(e) {
+  if (!quizVR?.open_) return false;
+  return quizVR.select(e.inputSource);
+}
+function updateVRQuiz() { quizVR?.update(); }
+onLang(() => { if (quizOpen()) { quizDOM?.render(); quizVR?.draw(); } });
 
 // ---------- панели, полный экран, автоскрытие ----------
 const stage = $('stage');
@@ -428,6 +599,7 @@ function setVRLite(on) {
   current?.nature?.group.traverse((m) => { if (m.isInstancedMesh) { m.userData.full ??= m.count; m.count = on ? Math.floor(m.userData.full * 0.3) : m.userData.full; } });
 }
 let vrHint = 0, vrStick = 0;
+const vrBtn = {};
 $('vr-btn').addEventListener('click', async () => {
   if (!current) return;
   const active = renderer.xr.getSession();
@@ -441,9 +613,9 @@ $('vr-btn').addEventListener('click', async () => {
     await renderer.xr.setSession(session);
     $('vr-btn').classList.add('on'); closeCard(); closePanels(); setPlaying(true);
     vrHud.setVisible(true); vrHint = 9;
-    // курок — пауза и продолжение, боковая кнопка — следующая глава
-    session.addEventListener('selectstart', () => setPlaying(!playing));
-    session.addEventListener('squeezestart', () => jumpChapter(1));
+    // курок — пауза/продолжение (или выбор ответа в викторине); A/X — следующая/предыдущая глава,
+    // B — режиссёр/прогулка, Y — викторина; левый стик — идти, правый — поворот рывком
+    session.addEventListener('selectstart', (e) => { if (vrQuizSelect(e)) return; setPlaying(!playing); });
     session.addEventListener('end', () => {
       $('vr-btn').classList.remove('on'); vrHud.setVisible(false); setVRLite(false);
       rig.position.set(0, 0, 0); rig.rotation.set(0, 0, 0); world.resize();
@@ -451,12 +623,38 @@ $('vr-btn').addEventListener('click', async () => {
   } catch { toast(tr('vrNo')); }
 });
 function updateVR(dt) {
-  // стик влево и вправо — предыдущая и следующая глава
   vrStick -= dt;
+  let mx = 0, mz = 0, run = false;
   for (const src of renderer.xr.getSession()?.inputSources || []) {
-    const ax = src.gamepad?.axes; const x = ax ? (Math.abs(ax[2] || 0) > Math.abs(ax[0] || 0) ? ax[2] : ax[0]) || 0 : 0;
-    if (Math.abs(x) > 0.75 && vrStick <= 0) { jumpChapter(x > 0 ? 1 : -1); vrStick = 0.8; }
+    const gp = src.gamepad; if (!gp) continue;
+    const ax = gp.axes, sx = ax[2] ?? ax[0] ?? 0, sy = ax[3] ?? ax[1] ?? 0;
+    const btn = (i) => !!gp.buttons[i]?.pressed;
+    const id = src.handedness;
+    // кнопки срабатывают по нажатию (запоминаем прошлое состояние)
+    const prev = vrBtn[id] || []; const now = [btn(4), btn(5)]; vrBtn[id] = now;
+    const down = (i) => now[i] && !prev[i];
+    if (id === 'right') {
+      if (down(0)) jumpChapter(1);
+      if (down(1)) { setCamMode(camMode === 'free' ? 'director' : 'free'); if (camMode === 'free') { fp.fly = false; fp.pos.copy(rig.position).y += EYE; fp.yaw = rig.rotation.y; } vrShot = -2; }
+      // поворот рывком на 30°: в шлеме это меньше укачивает, чем плавный
+      if (Math.abs(sx) > 0.7 && vrStick <= 0) { fp.yaw -= Math.sign(sx) * Math.PI / 6; vrStick = 0.35; if (camMode !== 'free') rig.rotation.y -= Math.sign(sx) * Math.PI / 6; }
+      if (btn(1)) run = true;
+    } else {
+      if (down(0)) jumpChapter(-1);
+      if (down(1)) openQuiz();
+      if (Math.abs(sx) > 0.15 || Math.abs(sy) > 0.15) { mx = sx; mz = -sy; }
+      if (btn(1)) run = true;
+    }
   }
+  // идти по земле туда, куда смотрит голова
+  if ((mx || mz) && camMode !== 'free') { setCamMode('free'); fp.fly = false; fp.pos.copy(rig.position).y += EYE; fp.yaw = rig.rotation.y; }
+  if ((mx || mz) && camMode === 'free') {
+    const d = new THREE.Vector3(); camera.getWorldDirection(d); d.y = 0; d.normalize();
+    const r = new THREE.Vector3(-d.z, 0, d.x);
+    const v = d.multiplyScalar(mz).addScaledVector(r, mx).multiplyScalar((run ? 6 : 2.2) * dt);
+    moveFree(v);
+  }
+  updateVRQuiz(dt);
   const snap = vrSnap; vrSnap = false;
   vrHud.update(camera, dt, snap);
   vrHint -= dt;
@@ -551,7 +749,7 @@ async function voiceIndex(lang) {
   const id = current?.story.id; if (!id) return null;
   const key = `${id}/${lang}`;
   if (!(key in voice.index)) {
-    voice.index[key] = fetch(`/audio/${id}/${lang}/index.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null)
+    voice.index[key] = fetch(`/audio/${current.story.voiceDir || id}/${lang}/index.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null)
       .then((j) => { voice.ready[key] = j; if (current) updateSubs(true, true); return j; });
   }
   return voice.index[key];
@@ -567,14 +765,14 @@ async function voicePlay(i, offset = 0) {
   const entry = idx[i];
   if (offset * (entry.rate || 1) > entry.dur - 0.2) return;
   offset *= entry.rate || 1;
-  const a = new Audio(`/audio/${current.story.id}/${lang}/${entry.file}`);
+  const a = new Audio(`/audio/${current.story.voiceDir || current.story.id}/${lang}/${entry.file}`);
   a.volume = voice.vol; a.playbackRate = speed * (entry.rate || 1); a.preservesPitch = true; voice.rate = entry.rate || 1;
   a.currentTime = offset;
   if (voice.audio) voice.audio.pause();
   voice.audio = a; voice.cue = i; voice.lang = lang;
   if (playing) a.play().catch(() => {});
   // заранее подгружаем следующую фразу
-  if (idx[i + 1]) { const n = new Audio(`/audio/${current.story.id}/${lang}/${idx[i + 1].file}`); n.preload = 'auto'; }
+  if (idx[i + 1]) { const n = new Audio(`/audio/${current.story.voiceDir || current.story.id}/${lang}/${idx[i + 1].file}`); n.preload = 'auto'; }
 }
 // вызывается при смене фразы субтитров или после перемотки
 function voiceSync(i, cueStart, jumped) {
@@ -602,25 +800,35 @@ setSubsUI();
 // ---------- метки (3D → экран) ----------
 const tmp = new THREE.Vector3(), tmp0 = new THREE.Vector3(), occA = new THREE.Vector3(), occDir = new THREE.Vector3();
 const occRay = new THREE.Raycaster();
-function updateMarkers() {
+// окно, в котором метка видна: у персон — по появлениям персонажа, у остальных — vis
+function markerActor(hs) {
+  if (!hs.actors) return hs.vis && t >= hs.vis[0] && t <= hs.vis[1] ? (hs.actor || true) : null;
+  for (const [id, a, b] of hs.actors) if (t >= a && t <= b) return id;
+  return null;
+}
+let mkCount = -1, mkTimer = 0;
+function updateMarkers(dt = 0) {
   const w = viewport.clientWidth, h = viewport.clientHeight;
+  // во время просмотра в режиме режиссёра метки спрятаны, но подсказка говорит, что в кадре их можно посмотреть
   const off = playing && camMode === 'director';
   markersEl.classList.toggle('off', off);
-  if (off) return;
+  let inFrame = 0;
   for (const m of current.markers) {
     const hs = m.hotspot;
-    const on = t >= hs.vis[0] && t <= hs.vis[1];
-    if (!on) { m.el.style.display = 'none'; continue; }
+    const who = markerActor(hs);
+    if (!who) { m.el.style.display = 'none'; continue; }
     if (hs.at) tmp.set(...hs.at);
-    else { if (!current.cast.anchor(hs.actor, tmp)) { m.el.style.display = 'none'; continue; } tmp.y += hs.lift ?? 2.6; }
+    else { if (!current.cast.anchor(typeof who === 'string' ? who : hs.actor, tmp, hs.inst)) { m.el.style.display = 'none'; continue; } tmp.y += hs.lift ?? 2.6; }
     tmp0.copy(tmp);
     tmp.project(camera);
-    const visible = tmp.z < 1 && tmp.z > -1 && Math.abs(tmp.x) < 1.1 && Math.abs(tmp.y) < 1.1;
+    const visible = tmp.z < 1 && tmp.z > -1 && Math.abs(tmp.x) < 1.05 && Math.abs(tmp.y) < 1.05;
+    if (visible && camera.position.distanceTo(tmp0) < (hs.kind === 'person' ? 140 : 900)) inFrame++;
+    if (off) continue;
     m.el.style.display = visible ? 'grid' : 'none';
     // метка за стеной не видна: раз в ~0,3 с проверяем лучом, не загорожена ли точка
     if (visible && (m.checkT = (m.checkT || 0) - 1) <= 0) {
       m.checkT = 18;
-      const target = hs.at ? occA.set(...hs.at) : occA.copy(tmp0);
+      const target = occA.copy(tmp0);
       occDir.copy(target).sub(camera.position); const dist = occDir.length(); occDir.normalize();
       occRay.set(camera.position, occDir); occRay.far = dist - 1.2;
       m.occluded = occRay.intersectObject(current.group.children[0], true).length > 0;
@@ -631,17 +839,32 @@ function updateMarkers() {
     m.el.style.left = `${px}px`;
     m.el.style.top = `${(-tmp.y * 0.5 + 0.5) * h}px`;
   }
+  // напоминание: «в кадре есть метки — поставьте на паузу или включите свободную камеру»
+  mkTimer -= dt;
+  if (mkTimer <= 0 || (inFrame > 0) !== (mkCount > 0)) {
+    mkTimer = 0.5;
+    const hint = $('mk-hint');
+    if (inFrame !== mkCount) {
+      mkCount = inFrame;
+      hint.querySelector('b').textContent = String(inFrame);
+      hint.querySelector('span').textContent = tr('markersInFrame', inFrame);
+      hint.classList.remove('ping'); void hint.offsetWidth; if (inFrame) hint.classList.add('ping');
+    }
+    hint.classList.toggle('hidden', !(off && inFrame > 0));
+  }
 }
+$('mk-hint').addEventListener('click', () => { if (current) { setPlaying(false); toast(tr('markersHow'), { ms: 3200, once: 'markers-how' }); } });
 
 // ---------- кадр ----------
 function tick(dt, force = false) {
   const s = current.story;
-  const lk = camMode === 'director' ? current.director.look : camMode === 'manual' ? manual.look : orbit.target;
+  const lk = camMode === 'director' ? current.director.look : camMode === 'manual' ? manual.look : camMode === 'free' ? fp.pos : orbit.target;
   world.setTimeOfDay(s.tod, t, [Math.round(lk.x / 8) * 8, 0, Math.round(lk.z / 8) * 8]);
   current.cast.update(t, dt * speed, camera);
   camera.getWorldPosition(camWorld);
   fx.update(force ? 0 : dt * speed, t, camWorld, current.cast.movers, world.state);
   current.volley?.update(t);
+  current.works?.update(t);
   updateChapter();
   updateSubs();
   current.nature?.update(force ? 0 : dt * speed, world.state, camWorld);
@@ -659,11 +882,13 @@ function frame() {
   if (current) {
     if (playing) {
       t += dt * speed;
-      if (t >= current.story.duration) { t = current.story.duration; setPlaying(false); }
+      if (t >= current.story.duration) { t = current.story.duration; setPlaying(false); if (current.story.quiz) { toast(tr('quizInvite'), { ms: 3500, icon: '★' }); setTimeout(openQuiz, 900); } }
     }
     if (inPlayer()) tick(playing ? dt : 0);
+    updateFree(dt);
     applyCamera(clockTime);
-    updateMarkers();
+    updateMarkers(dt);
+    if (inPlayer() && !inVR()) current.chatter?.update(t, dt * speed, { lang: getLang(), playing, vol: voice.vol, canSpeak: voice.on && (!voice.audio || voice.audio.paused || voice.audio.ended) });
     world.updateClouds(dt);
     // атмосфера: тише на паузе и при выключенной озвучке, гул — в сценах с дрожью камеры
     let tension = 0; for (const [a, b] of current.story.shake || []) if (t > a && t < b) tension = Math.min(1, (t - a) / 3, (b - t) / 3);
@@ -863,11 +1088,11 @@ const offline = {
   // один кадр: история сдвигается на dt секунд
   frame(dt) { t = Math.min(current.story.duration, t + dt); clockTime += dt; tick(dt); applyCamera(clockTime); world.updateClouds(dt); composer.render(); return renderer.domElement; },
   // свободная камера: облёт вокруг точки (для показа в ролике)
-  orbit({ target, theta, phi, radius }) { camMode = 'free'; orbit.target.set(...target); orbit.theta = theta; orbit.phi = phi; orbit.radius = radius; },
+  orbit({ target, theta, phi, radius }) { camMode = 'orbit'; orbit.target.set(...target); orbit.theta = theta; orbit.phi = phi; orbit.radius = radius; },
   director() { camMode = 'director'; },
   end() { camMode = 'director'; setCamUI(); renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2)); world.resize(); renderer.setAnimationLoop(frame); },
 };
-window.iztime = { offline, rig, toast, vrHud, setVRLite, updateVR, get voice() { return voice; }, snapshot, checkCam, heightAt, scene, get cur() { return current; }, get t() { return t; }, look: (p, l, fov = 30) => { manual.pos.set(...p); manual.look.set(...l); manual.fov = fov; camMode = 'manual'; }, actor: (id, i = 0) => { const v = new THREE.Vector3(); return current.cast.anchor(id, v) ? v.toArray() : null; }, seek: (x) => seek(x), setCam: (m) => setCamMode(m), get story() { return current?.story; } };
+window.iztime = { fp, keys, stepFree: (dt) => { updateFree(dt); applyCamera(clockTime); }, offline, rig, toast, vrHud, setVRLite, updateVR, get voice() { return voice; }, snapshot, checkCam, heightAt, scene, get cur() { return current; }, get t() { return t; }, look: (p, l, fov = 30) => { manual.pos.set(...p); manual.look.set(...l); manual.fov = fov; camMode = 'manual'; }, actor: (id, i = 0) => { const v = new THREE.Vector3(); return current.cast.anchor(id, v) ? v.toArray() : null; }, seek: (x) => seek(x), setCam: (m) => setCamMode(m), get story() { return current?.story; } };
 
 applyStatic(); renderLang(); renderHome(); renderTabs(); updateContentNote(); setPlaying(false);
 // пока человек читает главную, тихо скачиваем модели главной истории — потом сцена откроется быстрее

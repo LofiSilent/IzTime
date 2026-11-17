@@ -1,0 +1,1001 @@
+{
+ "0": {
+  "file": "000.m4a",
+  "dur": 9.76,
+  "window": 8.6,
+  "start": 0.8,
+  "end": 10.44,
+  "rate": 1.051,
+  "trimmed": true
+ },
+ "1": {
+  "file": "001.m4a",
+  "dur": 9.95,
+  "window": 8.8,
+  "start": 10.6,
+  "end": 20.42,
+  "rate": 1.051,
+  "trimmed": true
+ },
+ "2": {
+  "file": "002.m4a",
+  "dur": 9.31,
+  "window": 7.6,
+  "start": 20.6,
+  "end": 29.81,
+  "rate": 1.051,
+  "trimmed": true
+ },
+ "3": {
+  "file": "003.m4a",
+  "dur": 10.52,
+  "window": 9.3,
+  "start": 29.91,
+  "end": 40.26,
+  "rate": 1.051,
+  "trimmed": true
+ },
+ "4": {
+  "file": "004.m4a",
+  "dur": 13.4,
+  "window": 10.8,
+  "start": 40.8,
+  "end": 52.67,
+  "rate": 1.163,
+  "trimmed": true
+ },
+ "5": {
+  "file": "006.m4a",
+  "dur": 17.75,
+  "window": 11.3,
+  "start": 53.5,
+  "end": 69.12,
+  "rate": 1.163,
+  "trimmed": true
+ },
+ "6": {
+  "file": "007.m4a",
+  "dur": 13.9,
+  "window": 9.4,
+  "start": 69.22,
+  "end": 81.52,
+  "rate": 1.163,
+  "trimmed": true
+ },
+ "7": {
+  "file": "008.m4a",
+  "dur": 13.27,
+  "window": 9.9,
+  "start": 81.62,
+  "end": 93.38,
+  "rate": 1.163,
+  "trimmed": true
+ },
+ "8": {
+  "file": "009.m4a",
+  "dur": 9.05,
+  "window": 8.7,
+  "start": 93.48,
+  "end": 101.62,
+  "rate": 1.163,
+  "trimmed": true
+ },
+ "9": {
+  "file": "010.m4a",
+  "dur": 16.6,
+  "window": 11.6,
+  "start": 101.72,
+  "end": 116.35,
+  "rate": 1.163,
+  "trimmed": true
+ },
+ "10": {
+  "file": "011.m4a",
+  "dur": 10.88,
+  "window": 9.6,
+  "start": 116.45,
+  "end": 126.15,
+  "rate": 1.163,
+  "trimmed": true
+ },
+ "11": {
+  "file": "012.m4a",
+  "dur": 8.62,
+  "window": 10.1,
+  "start": 126.25,
+  "end": 135.22,
+  "rate": 1,
+  "trimmed": true
+ },
+ "12": {
+  "file": "013.m4a",
+  "dur": 8.54,
+  "window": 8,
+  "start": 136.4,
+  "end": 145.29,
+  "rate": 1,
+  "trimmed": true
+ },
+ "13": {
+  "file": "014.m4a",
+  "dur": 8.76,
+  "window": 8.9,
+  "start": 145.39,
+  "end": 154.5,
+  "rate": 1,
+  "trimmed": true
+ },
+ "14": {
+  "file": "015.m4a",
+  "dur": 10.31,
+  "window": 12.5,
+  "start": 154.6,
+  "end": 165.26,
+  "rate": 1,
+  "trimmed": true
+ },
+ "15": {
+  "file": "016.m4a",
+  "dur": 7.75,
+  "window": 9,
+  "start": 167.2,
+  "end": 175.3,
+  "rate": 1,
+  "trimmed": true
+ },
+ "16": {
+  "file": "017.m4a",
+  "dur": 10.85,
+  "window": 11.4,
+  "start": 176.7,
+  "end": 187.9,
+  "rate": 1,
+  "trimmed": true
+ },
+ "17": {
+  "file": "018.m4a",
+  "dur": 5.45,
+  "window": 6.4,
+  "start": 188.6,
+  "end": 194.4,
+  "rate": 1,
+  "trimmed": true
+ },
+ "18": {
+  "file": "019.m4a",
+  "dur": 12.06,
+  "window": 11.5,
+  "start": 195.5,
+  "end": 207.91,
+  "rate": 1,
+  "trimmed": true
+ },
+ "19": {
+  "file": "020.m4a",
+  "dur": 6.42,
+  "window": 6.9,
+  "start": 208.01,
+  "end": 214.78,
+  "rate": 1,
+  "trimmed": true
+ },
+ "20": {
+  "file": "021.m4a",
+  "dur": 15.27,
+  "window": 10,
+  "start": 215.8,
+  "end": 231.2,
+  "rate": 1.015,
+  "trimmed": true
+ },
+ "21": {
+  "file": "022.m4a",
+  "dur": 10.07,
+  "window": 12,
+  "start": 231.3,
+  "end": 241.57,
+  "rate": 1.015,
+  "trimmed": true
+ },
+ "22": {
+  "file": "023.m4a",
+  "dur": 9.04,
+  "window": 9.5,
+  "start": 241.67,
+  "end": 250.93,
+  "rate": 1.015,
+  "trimmed": true
+ },
+ "23": {
+  "file": "024.m4a",
+  "dur": 14.51,
+  "window": 9.4,
+  "start": 251.03,
+  "end": 265.68,
+  "rate": 1.015,
+  "trimmed": true
+ },
+ "24": {
+  "file": "025.m4a",
+  "dur": 6.61,
+  "window": 8.8,
+  "start": 265.78,
+  "end": 272.65,
+  "rate": 1.015,
+  "trimmed": true
+ },
+ "25": {
+  "file": "026.m4a",
+  "dur": 8.63,
+  "window": 10.2,
+  "start": 272.75,
+  "end": 281.6,
+  "rate": 1.015,
+  "trimmed": true
+ },
+ "26": {
+  "file": "027.m4a",
+  "dur": 8.31,
+  "window": 5.8,
+  "start": 283.2,
+  "end": 291.74,
+  "rate": 1.015,
+  "trimmed": true
+ },
+ "27": {
+  "file": "028.m4a",
+  "dur": 9.54,
+  "window": 8.4,
+  "start": 291.84,
+  "end": 301.59,
+  "rate": 1.015,
+  "trimmed": true
+ },
+ "28": {
+  "file": "029.m4a",
+  "dur": 14.22,
+  "window": 12.2,
+  "start": 301.69,
+  "end": 316.26,
+  "rate": 1,
+  "trimmed": true
+ },
+ "29": {
+  "file": "030.m4a",
+  "dur": 8.43,
+  "window": 10.5,
+  "start": 316.36,
+  "end": 325.14,
+  "rate": 1,
+  "trimmed": true
+ },
+ "30": {
+  "file": "031.m4a",
+  "dur": 9.76,
+  "window": 9.3,
+  "start": 325.24,
+  "end": 335.35,
+  "rate": 1,
+  "trimmed": true
+ },
+ "31": {
+  "file": "032.m4a",
+  "dur": 8.99,
+  "window": 8.5,
+  "start": 335.45,
+  "end": 344.79,
+  "rate": 1,
+  "trimmed": true
+ },
+ "32": {
+  "file": "033.m4a",
+  "dur": 9.54,
+  "window": 9.5,
+  "start": 344.89,
+  "end": 354.78,
+  "rate": 1,
+  "trimmed": true
+ },
+ "33": {
+  "file": "034.m4a",
+  "dur": 7.3,
+  "window": 8.1,
+  "start": 354.88,
+  "end": 362.53,
+  "rate": 1,
+  "trimmed": true
+ },
+ "34": {
+  "file": "035.m4a",
+  "dur": 9.57,
+  "window": 10.9,
+  "start": 363.2,
+  "end": 373.12,
+  "rate": 1,
+  "trimmed": true
+ },
+ "35": {
+  "file": "036.m4a",
+  "dur": 6.7,
+  "window": 6.6,
+  "start": 374.9,
+  "end": 381.95,
+  "rate": 1,
+  "trimmed": true
+ },
+ "36": {
+  "file": "037.m4a",
+  "dur": 7.04,
+  "window": 6.9,
+  "start": 382.3,
+  "end": 389.69,
+  "rate": 1,
+  "trimmed": true
+ },
+ "37": {
+  "file": "038.m4a",
+  "dur": 17.24,
+  "window": 8.7,
+  "start": 390.8,
+  "end": 405.28,
+  "rate": 1.22,
+  "trimmed": true
+ },
+ "38": {
+  "file": "039.m4a",
+  "dur": 14.6,
+  "window": 9.6,
+  "start": 405.38,
+  "end": 417.7,
+  "rate": 1.22,
+  "trimmed": true
+ },
+ "39": {
+  "file": "040.m4a",
+  "dur": 7.53,
+  "window": 7.3,
+  "start": 417.8,
+  "end": 424.32,
+  "rate": 1.22,
+  "trimmed": true
+ },
+ "40": {
+  "file": "041.m4a",
+  "dur": 15.29,
+  "window": 8.6,
+  "start": 424.42,
+  "end": 437.3,
+  "rate": 1.22,
+  "trimmed": true
+ },
+ "41": {
+  "file": "042.m4a",
+  "dur": 7.97,
+  "window": 9.5,
+  "start": 437.4,
+  "end": 444.29,
+  "rate": 1.22,
+  "trimmed": true
+ },
+ "42": {
+  "file": "043.m4a",
+  "dur": 8.98,
+  "window": 7.5,
+  "start": 444.39,
+  "end": 453.68,
+  "rate": 1.004,
+  "trimmed": true
+ },
+ "43": {
+  "file": "044.m4a",
+  "dur": 10.11,
+  "window": 10,
+  "start": 453.78,
+  "end": 464.2,
+  "rate": 1.004,
+  "trimmed": true
+ },
+ "44": {
+  "file": "045.m4a",
+  "dur": 8.51,
+  "window": 9.5,
+  "start": 464.3,
+  "end": 473.12,
+  "rate": 1.004,
+  "trimmed": true
+ },
+ "45": {
+  "file": "046.m4a",
+  "dur": 8.31,
+  "window": 7.9,
+  "start": 473.22,
+  "end": 481.85,
+  "rate": 1.004,
+  "trimmed": true
+ },
+ "46": {
+  "file": "047.m4a",
+  "dur": 6.9,
+  "window": 6.5,
+  "start": 481.95,
+  "end": 489.17,
+  "rate": 1.004,
+  "trimmed": true
+ },
+ "47": {
+  "file": "048.m4a",
+  "dur": 8.7,
+  "window": 7.9,
+  "start": 489.27,
+  "end": 498.28,
+  "rate": 1.004,
+  "trimmed": true
+ },
+ "48": {
+  "file": "049.m4a",
+  "dur": 8.6,
+  "window": 8.3,
+  "start": 498.38,
+  "end": 507.3,
+  "rate": 1.004,
+  "trimmed": true
+ },
+ "49": {
+  "file": "050.m4a",
+  "dur": 11.06,
+  "window": 8.5,
+  "start": 507.4,
+  "end": 518.76,
+  "rate": 1.004,
+  "trimmed": true
+ },
+ "50": {
+  "file": "051.m4a",
+  "dur": 7.1,
+  "window": 6.6,
+  "start": 518.86,
+  "end": 526.28,
+  "rate": 1.004,
+  "trimmed": true
+ },
+ "51": {
+  "file": "052.m4a",
+  "dur": 7.42,
+  "window": 7.1,
+  "start": 526.38,
+  "end": 534.12,
+  "rate": 1.004,
+  "trimmed": true
+ },
+ "52": {
+  "file": "053.m4a",
+  "dur": 8.7,
+  "window": 9.9,
+  "start": 534.22,
+  "end": 543.24,
+  "rate": 1.004,
+  "trimmed": true
+ },
+ "53": {
+  "file": "054.m4a",
+  "dur": 6.27,
+  "window": 8,
+  "start": 543.34,
+  "end": 549.93,
+  "rate": 1.004,
+  "trimmed": true
+ },
+ "54": {
+  "file": "055.m4a",
+  "dur": 9.53,
+  "window": 8.4,
+  "start": 550.03,
+  "end": 559.87,
+  "rate": 1.004,
+  "trimmed": true
+ },
+ "55": {
+  "file": "056.m4a",
+  "dur": 9.83,
+  "window": 9,
+  "start": 560.8,
+  "end": 570.98,
+  "rate": 1,
+  "trimmed": true
+ },
+ "56": {
+  "file": "057.m4a",
+  "dur": 13.73,
+  "window": 8.3,
+  "start": 572.2,
+  "end": 586.28,
+  "rate": 1,
+  "trimmed": true
+ },
+ "57": {
+  "file": "058.m4a",
+  "dur": 10.22,
+  "window": 7.6,
+  "start": 586.38,
+  "end": 596.95,
+  "rate": 1,
+  "trimmed": true
+ },
+ "58": {
+  "file": "059.m4a",
+  "dur": 6.05,
+  "window": 7.5,
+  "start": 597.05,
+  "end": 603.45,
+  "rate": 1,
+  "trimmed": true
+ },
+ "59": {
+  "file": "060.m4a",
+  "dur": 7.42,
+  "window": 7.2,
+  "start": 603.55,
+  "end": 611.32,
+  "rate": 1,
+  "trimmed": true
+ },
+ "60": {
+  "file": "061.m4a",
+  "dur": 5.76,
+  "window": 4.9,
+  "start": 612.5,
+  "end": 618.61,
+  "rate": 1,
+  "trimmed": true
+ },
+ "61": {
+  "file": "062.m4a",
+  "dur": 8.34,
+  "window": 7.7,
+  "start": 619.8,
+  "end": 628.49,
+  "rate": 1,
+  "trimmed": true
+ },
+ "62": {
+  "file": "063.m4a",
+  "dur": 11.42,
+  "window": 9.5,
+  "start": 630.8,
+  "end": 640.7,
+  "rate": 1.195,
+  "trimmed": true
+ },
+ "63": {
+  "file": "064.m4a",
+  "dur": 10,
+  "window": 6.6,
+  "start": 641.8,
+  "end": 650.52,
+  "rate": 1.195,
+  "trimmed": true
+ },
+ "64": {
+  "file": "065.m4a",
+  "dur": 12.1,
+  "window": 6.2,
+  "start": 650.62,
+  "end": 661.09,
+  "rate": 1.195,
+  "trimmed": true
+ },
+ "65": {
+  "file": "066.m4a",
+  "dur": 8.39,
+  "window": 7.5,
+  "start": 661.19,
+  "end": 668.56,
+  "rate": 1.195,
+  "trimmed": true
+ },
+ "66": {
+  "file": "067.m4a",
+  "dur": 7.93,
+  "window": 7.2,
+  "start": 668.66,
+  "end": 675.64,
+  "rate": 1.195,
+  "trimmed": true
+ },
+ "67": {
+  "file": "068.m4a",
+  "dur": 13.66,
+  "window": 9.5,
+  "start": 675.74,
+  "end": 687.52,
+  "rate": 1.195,
+  "trimmed": true
+ },
+ "68": {
+  "file": "069.m4a",
+  "dur": 10.92,
+  "window": 6.5,
+  "start": 687.62,
+  "end": 697.11,
+  "rate": 1.195,
+  "trimmed": true
+ },
+ "69": {
+  "file": "070.m4a",
+  "dur": 4.78,
+  "window": 4.2,
+  "start": 697.21,
+  "end": 701.56,
+  "rate": 1.195,
+  "trimmed": true
+ },
+ "70": {
+  "file": "071.m4a",
+  "dur": 14.08,
+  "window": 8.9,
+  "start": 701.66,
+  "end": 715.6,
+  "rate": 1.036,
+  "trimmed": true
+ },
+ "71": {
+  "file": "072.m4a",
+  "dur": 8.58,
+  "window": 8.1,
+  "start": 715.7,
+  "end": 724.33,
+  "rate": 1.036,
+  "trimmed": true
+ },
+ "72": {
+  "file": "073.m4a",
+  "dur": 12.3,
+  "window": 10.8,
+  "start": 724.43,
+  "end": 736.66,
+  "rate": 1.036,
+  "trimmed": true
+ },
+ "73": {
+  "file": "074.m4a",
+  "dur": 8.07,
+  "window": 8.3,
+  "start": 736.76,
+  "end": 744.9,
+  "rate": 1.036,
+  "trimmed": true
+ },
+ "74": {
+  "file": "075.m4a",
+  "dur": 10.02,
+  "window": 8,
+  "start": 745.8,
+  "end": 755.86,
+  "rate": 1.031,
+  "trimmed": true
+ },
+ "75": {
+  "file": "076.m4a",
+  "dur": 9.4,
+  "window": 9.9,
+  "start": 756,
+  "end": 765.46,
+  "rate": 1.031,
+  "trimmed": true
+ },
+ "76": {
+  "file": "077.m4a",
+  "dur": 8.39,
+  "window": 6.8,
+  "start": 768.1,
+  "end": 776.58,
+  "rate": 1.031,
+  "trimmed": true
+ },
+ "77": {
+  "file": "078.m4a",
+  "dur": 10.9,
+  "window": 8.3,
+  "start": 777.1,
+  "end": 788.02,
+  "rate": 1.031,
+  "trimmed": true
+ },
+ "78": {
+  "file": "079.m4a",
+  "dur": 11.42,
+  "window": 6.3,
+  "start": 788.12,
+  "end": 799.54,
+  "rate": 1.031,
+  "trimmed": true
+ },
+ "79": {
+  "file": "080.m4a",
+  "dur": 10.07,
+  "window": 7.1,
+  "start": 799.64,
+  "end": 809.75,
+  "rate": 1.031,
+  "trimmed": true
+ },
+ "80": {
+  "file": "081.m4a",
+  "dur": 8.17,
+  "window": 7.3,
+  "start": 809.85,
+  "end": 818.12,
+  "rate": 1.031,
+  "trimmed": true
+ },
+ "81": {
+  "file": "082.m4a",
+  "dur": 11.71,
+  "window": 9,
+  "start": 818.22,
+  "end": 830.28,
+  "rate": 1,
+  "trimmed": true
+ },
+ "82": {
+  "file": "083.m4a",
+  "dur": 8.24,
+  "window": 9.7,
+  "start": 830.38,
+  "end": 838.97,
+  "rate": 1,
+  "trimmed": true
+ },
+ "83": {
+  "file": "084.m4a",
+  "dur": 10.02,
+  "window": 8.5,
+  "start": 839.07,
+  "end": 849.44,
+  "rate": 1,
+  "trimmed": true
+ },
+ "84": {
+  "file": "085.m4a",
+  "dur": 7.51,
+  "window": 8.1,
+  "start": 849.7,
+  "end": 857.56,
+  "rate": 1,
+  "trimmed": true
+ },
+ "85": {
+  "file": "086.m4a",
+  "dur": 8.53,
+  "window": 7.8,
+  "start": 860.1,
+  "end": 868.98,
+  "rate": 1,
+  "trimmed": true
+ },
+ "86": {
+  "file": "087.m4a",
+  "dur": 7.63,
+  "window": 7.4,
+  "start": 870.2,
+  "end": 878.18,
+  "rate": 1,
+  "trimmed": true
+ },
+ "87": {
+  "file": "088.m4a",
+  "dur": 6.53,
+  "window": 7.3,
+  "start": 879.9,
+  "end": 886.78,
+  "rate": 1,
+  "trimmed": true
+ },
+ "88": {
+  "file": "089.m4a",
+  "dur": 9.58,
+  "window": 9.8,
+  "start": 889.5,
+  "end": 899.43,
+  "rate": 1,
+  "trimmed": true
+ },
+ "89": {
+  "file": "090.m4a",
+  "dur": 7.14,
+  "window": 7.2,
+  "start": 901.6,
+  "end": 909.09,
+  "rate": 1,
+  "trimmed": true
+ },
+ "90": {
+  "file": "091.m4a",
+  "dur": 7.59,
+  "window": 6.7,
+  "start": 911.1,
+  "end": 919.04,
+  "rate": 1,
+  "trimmed": true
+ },
+ "91": {
+  "file": "092.m4a",
+  "dur": 9.01,
+  "window": 7.6,
+  "start": 920,
+  "end": 929.36,
+  "rate": 1,
+  "trimmed": true
+ },
+ "92": {
+  "file": "093.m4a",
+  "dur": 12.32,
+  "window": 5.2,
+  "start": 930.8,
+  "end": 943.47,
+  "rate": 1,
+  "trimmed": true
+ },
+ "93": {
+  "file": "094.m4a",
+  "dur": 6.23,
+  "window": 6.1,
+  "start": 943.57,
+  "end": 950.15,
+  "rate": 1,
+  "trimmed": true
+ },
+ "94": {
+  "file": "095.m4a",
+  "dur": 6.68,
+  "window": 3.9,
+  "start": 950.25,
+  "end": 957.28,
+  "rate": 1,
+  "trimmed": true
+ },
+ "95": {
+  "file": "096.m4a",
+  "dur": 6.71,
+  "window": 7.3,
+  "start": 957.38,
+  "end": 964.44,
+  "rate": 1,
+  "trimmed": true
+ },
+ "96": {
+  "file": "097.m4a",
+  "dur": 8.04,
+  "window": 8,
+  "start": 964.54,
+  "end": 972.93,
+  "rate": 1,
+  "trimmed": true
+ },
+ "97": {
+  "file": "098.m4a",
+  "dur": 6.58,
+  "window": 7.4,
+  "start": 973.03,
+  "end": 979.96,
+  "rate": 1,
+  "trimmed": true
+ },
+ "98": {
+  "file": "099.m4a",
+  "dur": 10.02,
+  "window": 7.4,
+  "start": 980.5,
+  "end": 990.87,
+  "rate": 1,
+  "trimmed": true
+ },
+ "99": {
+  "file": "100.m4a",
+  "dur": 7.87,
+  "window": 8.1,
+  "start": 990.97,
+  "end": 999.19,
+  "rate": 1,
+  "trimmed": true
+ },
+ "100": {
+  "file": "101.m4a",
+  "dur": 15.07,
+  "window": 10.4,
+  "start": 1000.8,
+  "end": 1014.4,
+  "rate": 1.138,
+  "trimmed": true
+ },
+ "101": {
+  "file": "102.m4a",
+  "dur": 12.21,
+  "window": 7.4,
+  "start": 1014.5,
+  "end": 1025.58,
+  "rate": 1.138,
+  "trimmed": true
+ },
+ "102": {
+  "file": "103.m4a",
+  "dur": 9.39,
+  "window": 8.3,
+  "start": 1025.68,
+  "end": 1034.28,
+  "rate": 1.138,
+  "trimmed": true
+ },
+ "103": {
+  "file": "104.m4a",
+  "dur": 5.62,
+  "window": 5.7,
+  "start": 1034.38,
+  "end": 1039.67,
+  "rate": 1.138,
+  "trimmed": true
+ },
+ "104": {
+  "file": "105.m4a",
+  "dur": 12.53,
+  "window": 9.7,
+  "start": 1039.77,
+  "end": 1051.14,
+  "rate": 1.138,
+  "trimmed": true
+ },
+ "105": {
+  "file": "106.m4a",
+  "dur": 9.94,
+  "window": 11,
+  "start": 1051.24,
+  "end": 1060.32,
+  "rate": 1.138,
+  "trimmed": true
+ },
+ "106": {
+  "file": "107.m4a",
+  "dur": 7.96,
+  "window": 9.7,
+  "start": 1060.8,
+  "end": 1069.11,
+  "rate": 1,
+  "trimmed": true
+ },
+ "107": {
+  "file": "108.m4a",
+  "dur": 10.2,
+  "window": 9.2,
+  "start": 1071,
+  "end": 1081.55,
+  "rate": 1,
+  "trimmed": true
+ },
+ "108": {
+  "file": "109.m4a",
+  "dur": 13.18,
+  "window": 9.2,
+  "start": 1081.65,
+  "end": 1095.18,
+  "rate": 1,
+  "trimmed": true
+ },
+ "109": {
+  "file": "110.m4a",
+  "dur": 9.17,
+  "window": 9.6,
+  "start": 1095.28,
+  "end": 1104.8,
+  "rate": 1,
+  "trimmed": true
+ },
+ "110": {
+  "file": "111.m4a",
+  "dur": 10.25,
+  "window": 8.9,
+  "start": 1104.9,
+  "end": 1115.5,
+  "rate": 1,
+  "trimmed": true
+ }
+}

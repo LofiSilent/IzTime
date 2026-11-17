@@ -1,9 +1,12 @@
 // Актёры: персонажи (толпы, палитры, анимации), верблюды и реквизит.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 
 const loader = new GLTFLoader();
+// модель города сжата Draco (в ~5 раз меньше); декодер лежит в public/draco
+const draco = new DRACOLoader(); draco.setDecoderPath('/draco/'); loader.setDRACOLoader(draco);
 const cache = new Map();
 // сколько байт каждого файла уже скачано — для честной полосы загрузки
 export const loadProgress = new Map(); // url -> { loaded, total, done }
@@ -24,7 +27,7 @@ export function storyAssets(story) {
   if (story.env) urls.add(story.env);
   urls.add('/models/anim/UAL1_Standard.glb');
   if (story.props?.length) urls.add('/models/props.glb');
-  for (const a of story.actors || []) if (a.kind === 'character') urls.add(`/models/characters/${a.model}.glb`);
+  for (const a of story.actors || []) if (a.kind === 'character' || a.kind === 'rider') urls.add(`/models/characters/${a.model}.glb`);
   return [...urls];
 }
 
@@ -315,7 +318,7 @@ export async function buildCast(story, group) {
     const r = rng((spec.seed || 1) * 7919 + count);
     const instances = [];
     let src = null;
-    if (spec.kind === 'character') src = await loadGLB(`/models/characters/${spec.model}.glb`);
+    if (spec.kind === 'character' || spec.kind === 'rider') src = await loadGLB(`/models/characters/${spec.model}.glb`);
     for (let i = 0; i < count; i++) {
       const row = Math.floor(i / cols), c = i % cols;
       let ox, oz;
@@ -335,6 +338,17 @@ export async function buildCast(story, group) {
         // индивидуальность: темп движений, взгляд, смена поз
         inst.rate = 0.9 + r() * 0.22; inst.head = obj.getObjectByName('Head');
         inst.look = 0; inst.lookTarget = 0; inst.lookTimer = r() * 4; inst.varTimer = 2 + r() * 9; inst.varBase = null; inst.varClip = null;
+      } else if (spec.kind === 'rider') {
+        // всадник: процедурный конь + персонаж в посадке (художественная реконструкция)
+        const horse = makeHorse(r); group.add(horse.g);
+        const obj = cloneSkinned(src.scene);
+        recolor(obj, PAL[spec.pal], r); shadows(obj);
+        obj.position.set(0, 1.2, -0.16); obj.scale.setScalar(0.95);
+        horse.body.add(obj);
+        inst.wrapper = horse.g; inst.camel = horse; inst.phase = r() * 6; horse.g.scale.setScalar(spec.scale || 1);
+        inst.mats = ownMaterials(horse.g);
+        inst.mixer = new THREE.AnimationMixer(obj); inst.actions = {}; inst.active = null; inst.rate = 0.9 + r() * 0.2;
+        inst.rider = { thighL: obj.getObjectByName('thigh_l'), thighR: obj.getObjectByName('thigh_r'), calfL: obj.getObjectByName('calf_l'), calfR: obj.getObjectByName('calf_r'), spine: obj.getObjectByName('spine_02') };
       } else if (spec.kind === 'camel' || spec.kind === 'horse') {
         const cam = spec.kind === 'horse' ? makeHorse(r) : makeCamel(r); group.add(cam.g);
         inst.wrapper = cam.g; inst.camel = cam; inst.phase = r() * 6; cam.g.scale.setScalar(spec.scale || 1);
@@ -415,8 +429,13 @@ export async function buildCast(story, group) {
         const a = dt <= 0 ? target : inst.alpha + Math.sign(target - inst.alpha) * Math.min(Math.abs(target - inst.alpha), dt / fadeT);
         setAlpha(inst, a);
         if (a <= 0.002) continue;
-        const x = p.x + inst.off[0] * (spec.spreadMove ? 1 : 1), z = p.z + inst.off[1];
-        const gy = story.groundAt ? story.groundAt(x, z) : 0;
+        let x = p.x + inst.off[0], z = p.z + inst.off[1];
+        let gy = story.groundAt ? story.groundAt(x, z) : 0;
+        // люди на земле обходят дома, стены, колодец, прилавки (положение — функция времени, поэтому перемотка не ломается)
+        if (story.site && !spec.y && spec.collide !== false) {
+          const q = story.site.push(x, z, gy, inst.camel ? 0.9 : 0.3);
+          if (q[0] !== x || q[1] !== z) { x = q[0]; z = q[1]; gy = story.groundAt(x, z); }
+        }
         inst.wrapper.position.set(x, (spec.y || 0) + gy, z);
         if (p.dx !== undefined && (p.moving || p.speed > 0.02)) turnTo(inst, Math.atan2(p.dx, p.dz), dt);
         else if (spec.faceTo) turnTo(inst, Math.atan2(spec.faceTo[0] - x, spec.faceTo[1] - z), dt);
@@ -425,7 +444,7 @@ export async function buildCast(story, group) {
 
         if (inst.camel) {
           const mv = p.moving ? Math.min(1, (p.speed || 1) / 1.5) : 0;
-          inst.phase += dt * (p.speed || 0) * 2.8;
+          inst.phase += dt * Math.min(p.speed || 0, 7) * (p.speed > 4 ? 1.6 : 2.8);
           for (const l of inst.camel.legs) {
             const sw = Math.sin(inst.phase + l.ph);
             l.hip.rotation.x = sw * 0.34 * mv;
@@ -437,7 +456,7 @@ export async function buildCast(story, group) {
           inst.camel.head.rotation.x = Math.sin(inst.phase * 2) * 0.06 * mv;
         }
         if (inst.mixer) {
-          let clipName = p.clip;
+          let clipName = inst.rider ? 'Sitting_Idle_Loop' : p.clip;
           // стоя на месте, человек иногда меняет позу: переминается, жестикулирует, поправляет что-то
           if (!p.moving && VARIANTS[clipName] && (spec.count || 1) > 1 && spec.mix !== false) {
             if (inst.varBase !== clipName) { inst.varBase = clipName; inst.varClip = clipName; }
@@ -469,6 +488,15 @@ export async function buildCast(story, group) {
           const every = d2 > 150 * 150 ? 0.3 : d2 > 90 * 90 ? 0.12 : d2 > 50 * 50 ? 0.05 : 0;
           if (inst.skip >= every) {
             inst.mixer.update(inst.skip); inst.skip = 0;
+            if (inst.rider) {
+              const R = inst.rider, gal = Math.min(1, (p.speed || 0) / 4);
+              // из позы «сидя на стуле» — в посадку верхом: бёдра вниз и в стороны, голени отвесно
+              if (R.thighL) { R.thighL.rotateX(0.95); R.thighL.rotateZ(-0.38); }
+              if (R.thighR) { R.thighR.rotateX(0.95); R.thighR.rotateZ(0.38); }
+              if (R.calfL) R.calfL.rotateX(-0.55);
+              if (R.calfR) R.calfR.rotateX(-0.55);
+              if (R.spine) R.spine.rotateX(0.18 * gal + Math.sin(inst.phase * 2) * 0.05 * gal); // на скаку — наклон вперёд
+            }
             // взгляд: голова поворачивается то в одну, то в другую сторону (только у близких к камере)
             if (inst.head && every === 0 && !/Crouch|Kneel|Death/.test(inst.active || '')) {
               inst.lookTimer -= dt;
@@ -492,10 +520,11 @@ export async function buildCast(story, group) {
     }
   }
 
-  function anchor(actorId, out) {
+  function anchor(actorId, out, idx) {
     const a = actors.find((q) => q.spec.id === actorId);
     if (!a) return null;
-    const i = a.instances.find((q) => q.wrapper.visible) || a.instances[0];
+    const i = (idx != null && a.instances[idx]) || a.instances.find((q) => q.wrapper.visible) || a.instances[0];
+    if (!i.wrapper.visible) return null;
     return out.copy(i.wrapper.position);
   }
 

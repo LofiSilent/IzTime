@@ -34,7 +34,10 @@ function wav(pcm, rate) {
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// произношение: в русском «Отрар» без ударения звучит как «Атрар»
+const SAY = { ru: (t) => t.replace(/Отрар/g, 'О́трар').replace(/Отырар/g, 'Оты́рар') };
 async function tts(text, lang, extra = '') {
+  text = SAY[lang] ? SAY[lang](text) : text;
   for (let attempt = 0; attempt < 8; attempt++) {
     const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`, {
       method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY },
@@ -76,20 +79,35 @@ function silences(pcm, rate) {
   rms.forEach((v, i) => { if (v < thr) { if (st < 0) st = i; } else if (st >= 0) { if (i - st >= 6) runs.push(((st + i) / 2) * 0.02); st = -1; } });
   return runs; // середины пауз (с)
 }
+// запасной способ: n-1 самых длинных пауз внутри записи — границы абзацев
+function splitByPauses(pcm, rate, n) {
+  const fr = Math.round(rate * 0.02), rms = [];
+  for (let i = 0; i + fr <= pcm.length; i += fr) { let s = 0; for (let k = 0; k < fr; k++) s += pcm[i + k] * pcm[i + k]; rms.push(Math.sqrt(s / fr)); }
+  const thr = Math.max(...rms) * 0.03, runs = []; let st = -1;
+  rms.forEach((v, i) => { if (v < thr) { if (st < 0) st = i; } else if (st >= 0) { runs.push([st, i]); st = -1; } });
+  const inner = runs.filter(([a, b]) => a > 10 && b < rms.length - 10).sort((x, y) => (y[1] - y[0]) - (x[1] - x[0])).slice(0, n - 1).sort((x, y) => x[0] - y[0]);
+  if (inner.length !== n - 1) return null;
+  // паузы между абзацами должны быть заметно длиннее пауз внутри фраз
+  const shortest = Math.min(...inner.map(([a, b]) => b - a));
+  const next = runs.filter(([a, b]) => a > 10 && b < rms.length - 10).map(([a, b]) => b - a).sort((x, y) => y - x)[n - 1] || 0;
+  if (shortest < 22 || shortest < next * 1.15) return null;
+  const first = Math.max(0, rms.findIndex((v) => v >= thr) - 3);
+  const cuts = [first, ...inner.map(([a, b]) => (a + b) >> 1), rms.length];
+  return cuts.slice(0, -1).map((c, i) => wav(Buffer.from(pcm.slice(c * fr, cuts[i + 1] * fr).buffer), rate));
+}
 async function splitChapter(wavBuf, paragraphs) {
   const rate = wavBuf.readUInt32LE(24);
   const pcm = new Int16Array(wavBuf.buffer, wavBuf.byteOffset + 44, (wavBuf.length - 44) >> 1);
   const starts = await alignStarts(wavBuf, paragraphs);
-  if (!starts) return null;
+  const fallback = () => splitByPauses(pcm, rate, paragraphs.length);
+  if (!starts) return fallback();
   const sil = silences(pcm, rate);
   const total = pcm.length / rate;
-  // если модель что-то сказала до первой фразы (например, зачитала подсказку) — отрезаем
   const snap = (x) => sil.filter((v) => Math.abs(v - x) < 1.3).sort((a, b) => Math.abs(a - x) - Math.abs(b - x))[0];
   const cuts = [starts[0] > 0.8 ? (snap(starts[0]) ?? Math.max(0, starts[0] - 0.15)) : 0];
   for (let i = 1; i < starts.length; i++) {
-    const near = sil.filter((x) => Math.abs(x - starts[i]) < 1.3).sort((a, b) => Math.abs(a - starts[i]) - Math.abs(b - starts[i]))[0];
-    const c = near ?? starts[i] - 0.15;
-    if (c <= cuts[cuts.length - 1] + 0.5 || c >= total - 0.3) return null;
+    const c = snap(starts[i]) ?? starts[i] - 0.15;
+    if (c <= cuts[cuts.length - 1] + 0.5 || c >= total - 0.3) return fallback();
     cuts.push(c);
   }
   cuts.push(total);
@@ -99,7 +117,7 @@ async function splitChapter(wavBuf, paragraphs) {
 if (BATCH) {
   const { otrar } = await import('../../src/stories/otrar.js');
   const chStarts = otrar.chapters.map((c) => c.t).concat([otrar.duration]);
-  const PAUSE = { ru: ' Между абзацами делай паузу примерно в полторы секунды.', kk: ' Абзацтар арасында шамамен бір жарым секунд кідіріс жаса.', en: ' Pause for about one and a half seconds between paragraphs.' };
+  const PAUSE = { ru: ' Между абзацами делай паузу ровно в две секунды.', kk: ' Абзацтар арасында дәл екі секунд кідіріс жаса.', en: ' Pause for exactly two seconds between paragraphs.' };
   for (const lang of langs) {
     const dir = path.join(OUTROOT, lang); fs.mkdirSync(dir, { recursive: true });
     const idxFile = path.join(dir, 'index.json');
