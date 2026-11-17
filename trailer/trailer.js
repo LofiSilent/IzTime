@@ -95,9 +95,9 @@ function card(c, x, y, w, h, title, lines, t) {
 
 // ---------- сценарий ----------
 const BADGES = [['Факт', '#9CCB8E'], ['Версия источника', '#E9C46A'], ['Реконструкция', '#8FB8E0'], ['Допущение', '#C9A6E0']];
-const CUTS = [[71, 'Торговый город'], [143, 'Караван'], [320, 'Войско у стен'], [466, 'Пять месяцев осады'], [668, 'Ночь у ворот'], [962, 'Последний бой']];
+const CUTS = [[86, 'Город строится'], [143, 'Караван'], [316, 'Конница'], [466, 'Пять месяцев осады'], [669, 'Атака у ворот'], [962, 'Последний бой']];
 const SCRUB = [60, 232, 404, 620, 800, 962];
-const NUMS = [[204, '19', 'минут истории'], [622, '15', 'глав'], [832, '124', 'фразы рассказчика'], [1006, '3', 'языка озвучки']];
+const NUMS = [[204, '19', 'минут истории'], [622, '15', 'глав'], [832, '111', 'фраз рассказчика'], [1006, '3', 'языка озвучки']];
 const LANGS = [['ҚАЗ', 'kk', 3], ['РУС', 'ru', 2], ['ENG', 'en', 4]];
 
 const SEGS = [], VO = [], IMPACTS = [];
@@ -178,10 +178,42 @@ seg(26, { e: 1, scene: 851.5, speed: 0.6, tr: 'iris', impact: 1.0, vo: [0.4, 8],
   bars(c, 140, 520, t, on);
   if (li >= 0 && snip) text(c, snip.cue[LANGS[li][2]], W / 2, 900, { size: 54, font: SANS, weight: 600, align: 'center', alpha: env(t - LANG_AT[li], 2.7, 0.25, 0.25) });
 } });
+// живые люди: реплики в облачках над головами
+seg(10, { e: 2, scene: 100, tr: 'whipR', impact: 0.9,
+  orbit: (t) => { const u = inout(t / (10 * B)); return { target: [-2.5, 5.6, 8], theta: 0.9 - u * 0.5, phi: 0.16, radius: 7.5 - u * 1.5 }; },
+  draw(c, t) {
+    gradBottom(c, 0.75, 420); label(c, 'ЖИВЫЕ ЛЮДИ', 140, 180, t);
+    const bub = (x, y, who, line, k) => { if (k <= 0) return; const a = ease(k / 0.25), sc = 0.7 + 0.3 * a; c.save(); c.globalAlpha = a; c.translate(x, y); c.scale(sc, sc);
+      c.font = `500 34px ${SANS}`; const w = Math.max(c.measureText(line).width, 200) + 56; c.fillStyle = 'rgba(255,249,238,0.96)'; rr(c, -w / 2, -110, w, 104, 26); c.fill();
+      c.beginPath(); c.moveTo(-14, -8); c.lineTo(0, 14); c.lineTo(14, -8); c.fill();
+      c.fillStyle = '#a86a24'; c.font = `700 20px ${SANS}`; c.textAlign = 'center'; c.fillText(who.toUpperCase(), 0, -74);
+      c.fillStyle = '#2a1d12'; c.font = `500 34px ${SANS}`; c.fillText(line, 0, -30); c.restore(); };
+    bub(1180, 360, 'Торговец', 'Ткань из Самарканда!', t - 0.4);
+    bub(640, 470, 'Покупательница', 'Почём этот кувшин?', t - 1.6);
+    words(c, 'Город говорит', 140, 850, t - 0.3, { size: 100 }); words(c, 'на трёх языках', 140, 955, t - 0.7, { size: 100, color: AMBER });
+  } });
+// викторина в конце истории
+seg(10, { e: 2, tr: 'up', impact: 1.0, draw(c, t) {
+  c.fillStyle = DARK; c.fillRect(0, 0, W, H); glow(c, 1300, 500, 900, 'rgba(224,164,88,0.2)');
+  text(c, 'ПРОВЕРЬ СЕБЯ', 120, 250, { size: 28, font: SANS, weight: 700, color: AMBER, ls: 8, alpha: ease(t / 0.3), shadow: false });
+  words(c, 'Викторина', 120, 370, t - 0.1, { size: 100 }); words(c, 'после истории', 120, 480, t - 0.4, { size: 100, color: AMBER });
+  const x0 = 1000, a = ease((t - 0.3) / 0.4);
+  c.save(); c.globalAlpha = a; c.fillStyle = 'rgba(30,26,23,0.96)'; rr(c, x0, 190, 780, 700, 30); c.fill(); c.strokeStyle = 'rgba(224,164,88,0.5)'; c.lineWidth = 2; c.stroke(); c.restore();
+  text(c, 'Через какие ворота ушёл Карача?', x0 + 50, 290, { size: 38, font: SANS, weight: 700, alpha: a, shadow: false });
+  ['Суфи-хане', 'Бухарские', 'Речные', 'Царские'].forEach((o, k) => {
+    const y = 350 + k * 120, ok = k === 0 && t > 2.4, kk = ease((t - 0.6 - k * 0.15) / 0.3);
+    c.save(); c.globalAlpha = kk; c.fillStyle = ok ? 'rgba(76,175,125,0.35)' : 'rgba(255,255,255,0.07)'; rr(c, x0 + 50, y, 680, 96, 18); c.fill();
+    if (ok) { c.strokeStyle = '#4caf7d'; c.lineWidth = 3; c.stroke(); } c.restore();
+    text(c, 'ABCD'[k], x0 + 92, y + 62, { size: 34, font: SANS, weight: 800, color: AMBER, alpha: kk, shadow: false });
+    text(c, o, x0 + 160, y + 62, { size: 36, font: SANS, weight: 500, alpha: kk, shadow: false });
+  });
+  if (t > 2.4) { const k = ease((t - 2.4) / 0.3); text(c, '★ ★ ★', x0 + 390, 860, { size: 54, align: 'center', color: '#f3c14b', alpha: k, shadow: false }); }
+  text(c, 'На экране и в VR', 120, 600, { size: 40, font: SANS, weight: 500, color: SOFT, alpha: ease((t - 1.2) / 0.5), shadow: false });
+} });
 seg(8, { e: 2, scene: 944, tr: 'glitch', impact: 0.9, draw(c, t) {
-  gradLeft(c, 0.75, 1100); label(c, 'БЕТА', 140, 430, t);
-  words(c, 'Режим VR', 140, 560, t - 0.2, { size: 130 });
-  text(c, 'Встань внутри сцены в шлеме Meta Quest', 140, 640, { size: 40, font: SANS, weight: 500, color: SOFT, alpha: ease((t - 0.8) / 0.5) });
+  gradLeft(c, 0.75, 1100); label(c, 'META QUEST', 140, 430, t);
+  words(c, 'Гуляй в VR', 140, 560, t - 0.2, { size: 130 });
+  text(c, 'Телепорт, руки и полёт — внутри города 1219 года', 140, 640, { size: 40, font: SANS, weight: 500, color: SOFT, alpha: ease((t - 0.8) / 0.5) });
 } });
 NUMS.forEach(([st, num, lab], i) => seg(4, { e: 3, scene: st, tr: ['flash', 'up', 'whipR', 'zoomblur'][i], impact: 0.8, draw(c, t) {
   gradLeft(c, 0.82, 1200); 
@@ -192,16 +224,16 @@ seg(20, { e: 3, scene: 30, tr: 'dip', impact: 1.3, vo: [0.5, 9], draw(c, t) {
   shade(c, 0.6); rays(c, 1500, 260, t, 0.25); label(c, 'В ПЛАНАХ', 140, 200, t);
   words(c, 'Дальше — больше', 140, 320, t - 0.1, { size: 110, color: AMBER });
   card(c, 140, 400, 1640, 150, 'Новые истории', ['Қазақ хандығы · Аныракайская битва · Шёлковый путь'], t - 1.2);
-  card(c, 140, 570, 1640, 150, 'Новые функции', ['Тест после истории · голоса героев · вид от первого лица'], t - 2.4);
-  card(c, 140, 740, 1640, 150, 'Графика и детализация', ['Лица, города и анимация станут подробнее'], t - 3.6);
+  card(c, 140, 570, 1640, 150, 'Новые функции', ['Урок с учителем в VR · голоса всех жителей · свой маршрут по городу'], t - 2.4);
+  card(c, 140, 740, 1640, 150, 'Графика и детализация', ['Сканированные модели, лица и одежда по находкам археологов'], t - 3.6);
 } });
 seg(20, { e: 2, scene: 1062, tr: 'flash', impact: 1.4, vo: [0.9, 6], draw(c, t) {
   shade(c, 0.68); rays(c, W / 2, 440, t, 0.45 * ease(t / 0.8));
   const u = ease(t / 0.6), s = 1 + (1 - u) * 0.4; c.save(); c.translate(W / 2, 440); c.scale(s, s); logo(c, 0, 30, 220, u, 'center'); c.restore();
   text(c, 'Захват Отрара · 1219–1220', W / 2, 560, { size: 46, align: 'center', alpha: ease((t - 0.6) / 0.5) });
-  const k = ease((t - 1.3) / 0.4); c.save(); c.globalAlpha = k; c.font = `700 44px ${SANS}`; const w = c.measureText('iztime.onrender.com').width + 120;
+  const k = ease((t - 1.3) / 0.4); c.save(); c.globalAlpha = k; c.font = `700 44px ${SANS}`; const w = c.measureText('iztime.qol-ai.app').width + 120;
   c.translate(W / 2, 688); c.scale(1 + Math.sin(t * 4) * 0.012, 1 + Math.sin(t * 4) * 0.012);
-  c.fillStyle = AMBER; rr(c, -w / 2, -48, w, 96, 48); c.fill(); c.fillStyle = '#1B1410'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('iztime.onrender.com', 0, 2); c.restore();
+  c.fillStyle = AMBER; rr(c, -w / 2, -48, w, 96, 48); c.fill(); c.fillStyle = '#1B1410'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('iztime.qol-ai.app', 0, 2); c.restore();
   text(c, 'ITFEST 2026 · HISTORY & CULTURE IN MOTION', W / 2, 830, { size: 26, font: SANS, weight: 600, align: 'center', color: SOFT, ls: 8, alpha: ease((t - 2) / 0.6) });
 } });
 const DUR = cursor;
@@ -219,7 +251,7 @@ async function renderAudio() {
   const say = (buf, at, gain = 1.6, max = 99) => { const s = ac.createBufferSource(); s.buffer = buf; const g = ac.createGain(); g.gain.value = gain; s.connect(g).connect(out); s.start(at, 0, max); const d = Math.min(max, buf.duration); duck.gain.setTargetAtTime(0.38, at - 0.12, 0.08); duck.gain.setTargetAtTime(1, at + d, 0.25); };
   for (const [at, i] of VO) say(vo[i], at);
   const ls = SEGS.find((s) => s.lang);
-  if (snip) for (let i = 0; i < 3; i++) say(await dec(i === 0 ? '/trailer/vo/kk.wav' : `/audio/otrar/${LANGS[i][1]}/${snip.file[i]}`), ls.a + LANG_AT[i], 1.5, 2.8);
+  if (snip) for (let i = 0; i < 3; i++) say(await dec(`/audio/${vdir(LANGS[i][1])}/${LANGS[i][1]}/${snip.file[i]}`), ls.a + LANG_AT[i], 1.5, 2.8);
 
   const noise = ac.createBuffer(1, SR * 2, SR); const nd = noise.getChannelData(0); for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
   const nz = (at, len, type, f, vol, dest = duck, q = 1) => { const n = ac.createBufferSource(); n.buffer = noise; n.loop = true; const fl = ac.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q; const g = ac.createGain(); g.gain.setValueAtTime(vol, at); g.gain.exponentialRampToValueAtTime(0.0001, at + len); n.connect(fl).connect(g).connect(dest); n.start(at, Math.random()); n.stop(at + len + 0.02); };
@@ -296,11 +328,13 @@ function drawFrame(t, dt) {
   ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, 96); ctx.fillRect(0, H - 96, W, 96);
   const a = Math.max(1 - t / 0.6, (t - (DUR - 1.2)) / 1.2); if (a > 0) shade(ctx, a, '#000');
 }
+// папка озвучки рассказчика для языка (см. voiceDir в src/stories/otrar.js)
+const vdir = (l) => { const v = window.iztime.story.voiceDir; return (typeof v === 'object' ? v[l] : v) || 'otrar'; };
 async function prepare() {
   await Promise.all(['paused', 'card', 'answer'].map(load));
   const st = window.iztime.story; chapters = st.chapters; duration = st.duration;
   const i = st.subtitles.findIndex((c) => c[2].startsWith('Так продолжалось целый месяц'));
-  const idx = await Promise.all(LANGS.map(([, l]) => fetch(`/audio/otrar/${l}/index.json`).then((r) => r.json())));
+  const idx = await Promise.all(LANGS.map(([, l]) => fetch(`/audio/${vdir(l)}/${l}/index.json`).then((r) => r.json())));
   snip = i >= 0 && idx.every((d) => d[i]) ? { cue: st.subtitles[i], file: idx.map((d) => d[i].file), dur: idx.map((d) => d[i].dur) } : null;
   window.iztime.offline.begin(W, H); curSeg = null; pctx.fillStyle = '#000'; pctx.fillRect(0, 0, W, H);
 }
