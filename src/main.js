@@ -11,6 +11,7 @@ import { createSite, buildTerrain } from './terrain.js';
 import { createChatter } from './chatter.js';
 import { createWorksites } from './worksite.js';
 import { applyPBR } from './pbr.js';
+import { createVRInput } from './vrinput.js';
 import { createQuizGame, createQuizDOM, createQuizVR } from './quiz.js';
 import { stories } from './stories.js';
 import { LANGS, tr, getLang, setLang, onLang, applyStatic, storyText, STORY_I18N, getTheme, setTheme } from './i18n.js';
@@ -607,7 +608,7 @@ $('vr-btn').addEventListener('click', async () => {
   const active = renderer.xr.getSession();
   if (active) { active.end(); return; }
   try {
-    const session = await navigator.xr.requestSession('immersive-vr', { optionalFeatures: ['local-floor', 'bounded-floor'] });
+    const session = await navigator.xr.requestSession('immersive-vr', { optionalFeatures: ['local-floor', 'bounded-floor', 'hand-tracking'] });
     vrShot = -2;
     renderer.xr.setFoveation(1);               // меньше деталей по краям зрения — заметно быстрее
     renderer.xr.setFramebufferScaleFactor(0.9);
@@ -617,15 +618,42 @@ $('vr-btn').addEventListener('click', async () => {
     vrHud.setVisible(true); vrHint = 9;
     // курок — пауза/продолжение (или выбор ответа в викторине); A/X — следующая/предыдущая глава,
     // B — режиссёр/прогулка, Y — викторина; левый стик — идти, правый — поворот рывком
-    session.addEventListener('selectstart', (e) => { if (vrQuizSelect(e)) return; setPlaying(!playing); });
+    // курок или щипок: ответ в викторине → кнопка меню на запястье → прицел телепорта (отпустить — перенестись)
+    vrIn.setActive(true);
+    session.addEventListener('selectstart', (e) => { if (vrQuizSelect(e)) return; vrIn.selectStart(e.inputSource, { explore: true, quizBusy: !!quizVR?.open_ }); });
+    session.addEventListener('selectend', (e) => vrIn.selectEnd(e.inputSource));
     session.addEventListener('end', () => {
+      vrIn.setActive(false);
       $('vr-btn').classList.remove('on'); vrHud.setVisible(false); setVRLite(false);
       rig.position.set(0, 0, 0); rig.rotation.set(0, 0, 0); world.resize();
     });
   } catch { toast(tr('vrNo')); }
 });
+// ---------- управление в шлеме: контроллеры, руки, телепорт, меню на запястье ----------
+const vrIn = createVRInput({
+  renderer, rig, scene, camera,
+  groundAt: (x, z) => (current?.story.groundAt ? current.story.groundAt(x, z) : 0),
+  onTeleport(pt) {
+    if (camMode !== 'free') { setCamMode('free'); fp.yaw = rig.rotation.y; }
+    fp.fly = false;
+    // голова встаёт ровно в точку: учитываем, на сколько зритель отошёл от центра своей комнаты
+    const hx = camera.position.x, hz = camera.position.z, c = Math.cos(fp.yaw), s = Math.sin(fp.yaw);
+    fp.pos.set(pt.x - (hx * c + hz * s), 0, pt.z - (-hx * s + hz * c));
+    moveFree(_mv.set(0, 0, 0));
+  },
+  menuItems: () => [
+    { icon: '⏮', label: tr('prevCh'), act: () => jumpChapter(-1) },
+    { icon: playing ? '⏸' : '▶', label: tr(playing ? 'pause' : 'play'), act: () => setPlaying(!playing) },
+    { icon: '⏭', label: tr('nextCh'), act: () => jumpChapter(1) },
+    { icon: camMode === 'free' ? '🎬' : '🚶', label: tr(camMode === 'free' ? 'camDirector' : 'modeWalk').replace(/\s*\(.*\)/, ''), act: () => { setCamMode(camMode === 'free' ? 'director' : 'free'); if (camMode === 'free') { fp.fly = false; fp.pos.copy(rig.position).y += EYE; fp.yaw = rig.rotation.y; } vrShot = -2; } },
+    { icon: '★', label: tr('quizTag'), act: () => openQuiz() },
+    { icon: 'CC', label: tr('subsOn').split(' ')[0], on: subsOn, act: () => $('subs-btn').click() },
+  ],
+  drawStatus: () => ({ top: current ? chTitle(chapterIndex()) : '', sub: current ? `${fmt(t)} / ${fmt(current.story.duration)}` : '' }),
+});
 function updateVR(dt) {
   vrStick -= dt;
+  vrIn.update(dt, { explore: true, quizBusy: !!quizVR?.open_ });
   let mx = 0, mz = 0, run = false;
   for (const src of renderer.xr.getSession()?.inputSources || []) {
     const gp = src.gamepad; if (!gp) continue;
@@ -1096,7 +1124,7 @@ const offline = {
   director() { camMode = 'director'; },
   end() { camMode = 'director'; setCamUI(); renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2)); world.resize(); renderer.setAnimationLoop(frame); },
 };
-window.iztime = { fp, keys, stepFree: (dt) => { updateFree(dt); applyCamera(clockTime); }, offline, rig, toast, vrHud, setVRLite, updateVR, get voice() { return voice; }, snapshot, checkCam, heightAt, scene, get cur() { return current; }, get t() { return t; }, look: (p, l, fov = 30) => { manual.pos.set(...p); manual.look.set(...l); manual.fov = fov; camMode = 'manual'; }, actor: (id, i = 0) => { const v = new THREE.Vector3(); return current.cast.anchor(id, v) ? v.toArray() : null; }, seek: (x) => seek(x), setCam: (m) => setCamMode(m), get story() { return current?.story; } };
+window.iztime = { vrIn, fp, keys, stepFree: (dt) => { updateFree(dt); applyCamera(clockTime); }, offline, rig, toast, vrHud, setVRLite, updateVR, get voice() { return voice; }, snapshot, checkCam, heightAt, scene, get cur() { return current; }, get t() { return t; }, look: (p, l, fov = 30) => { manual.pos.set(...p); manual.look.set(...l); manual.fov = fov; camMode = 'manual'; }, actor: (id, i = 0) => { const v = new THREE.Vector3(); return current.cast.anchor(id, v) ? v.toArray() : null; }, seek: (x) => seek(x), setCam: (m) => setCamMode(m), get story() { return current?.story; } };
 
 applyStatic(); renderLang(); renderHome(); renderTabs(); updateContentNote(); setPlaying(false);
 // пока человек читает главную, тихо скачиваем модели главной истории — потом сцена откроется быстрее

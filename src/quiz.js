@@ -95,14 +95,9 @@ export function createQuizVR(scene, renderer, game, { lang, onFinish }) {
   const panel = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 1.2), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthTest: false, fog: false }));
   panel.renderOrder = 1000; panel.visible = false; scene.add(panel);
   const rects = []; let hover = -1;
-  // лучи контроллеров
-  const ctrls = [0, 1].map((i) => {
-    const c = renderer.xr.getController(i);
-    const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, 0, -1)]), new THREE.LineBasicMaterial({ color: 0xffd28a, transparent: true, opacity: 0.85, depthTest: false }));
-    line.scale.z = 3; line.visible = false; line.renderOrder = 1001; c.add(line);
-    c.userData.line = line;
-    return c;
-  });
+  // контроллеры (лучи рисует src/vrinput.js; сами контроллеры живут в «оснастке» зрителя)
+  const ctrls = [0, 1].map((i) => renderer.xr.getController(i));
+
   const wrap = (text, x, y, maxW, lh) => {
     const words = String(text).split(' '); let line = '', yy = y;
     for (const w of words) { const t = line ? `${line} ${w}` : w; if (g.measureText(t).width > maxW && line) { g.fillText(line, x, yy); line = w; yy += lh; } else line = t; }
@@ -168,14 +163,14 @@ export function createQuizVR(scene, renderer, game, { lang, onFinish }) {
     camera.getWorldPosition(p); camera.getWorldDirection(d); d.y = 0; d.normalize();
     panel.position.copy(p).addScaledVector(d, 1.7); panel.position.y = p.y - 0.1;
     panel.lookAt(p.x, panel.position.y, p.z);
-    panel.visible = true; ctrls.forEach((c) => { c.userData.line.visible = true; c.parent || scene.add(c); });
+    panel.visible = true;
     draw();
   }
-  function close() { panel.visible = false; ctrls.forEach((c) => { c.userData.line.visible = false; }); }
+  function close() { panel.visible = false; }
   function update() {
     if (!panel.visible) return;
     let h = -1;
-    for (const c of ctrls) { const x = hit(c); c.userData.line.scale.z = x ? x.d : 3; if (x?.r) h = x.r.act || x.r.k; }
+    for (const c of ctrls) { const x = hit(c); if (x?.r) h = x.r.act || x.r.k; }
     if (h !== hover) { hover = h; draw(); }
   }
   function select(inputSource) {
