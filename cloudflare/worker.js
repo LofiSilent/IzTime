@@ -1,4 +1,4 @@
-import { ask } from '../server/assistant.js';
+import { ask } from './assistant.js';
 
 const headers = {
   'x-content-type-options': 'nosniff',
