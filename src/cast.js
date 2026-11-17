@@ -362,6 +362,7 @@ export async function buildCast(story, group) {
 
   // реквизит
   const propList = [];
+  const propObs = [];
   if (propsGltf) {
     for (const p of story.props) {
       const src = propsGltf.scene.getObjectByName(p.name);
@@ -374,6 +375,12 @@ export async function buildCast(story, group) {
       o.scale.multiplyScalar(p.scale || 1);
       shadows(o);
       group.add(o);
+      // реквизит — тоже препятствие: люди обходят кувшины, мешки, ящики, повозки, шатры
+      if (!p.y) {
+        const bb = new THREE.Box3().setFromObject(o);
+        const r = Math.max(bb.max.x - bb.min.x, bb.max.z - bb.min.z) * 0.45;
+        if (r > 0.15) propObs.push({ o, r, x: p.at[0], z: p.at[1], moving: !!p.path, tall: bb.max.y - bb.min.y });
+      }
       if (p.vis || p.build || p.path) propList.push({ o, vis: p.vis || (p.build ? [p.build[0], 1e9] : [-1, 1e9]), build: p.build, s0: s0.multiplyScalar(p.scale || 1), path: p.path, y: p.y || 0 });
     }
   }
@@ -391,9 +398,22 @@ export async function buildCast(story, group) {
 
   const movers = [];
   const camPos = new THREE.Vector3();
+  // выталкивание из видимого реквизита
+  function pushProps(x, z, rad) {
+    for (const q of propObs) {
+      if (q.moving || !q.o.visible) continue;
+      const dx = x - q.x, dz = z - q.z, R = q.r + rad;
+      if (Math.abs(dx) > R || Math.abs(dz) > R) continue;
+      const d = Math.hypot(dx, dz);
+      if (d < R) { const k = d > 1e-4 ? R / d : 1; x = q.x + (d > 1e-4 ? dx * k : R); z = q.z + (d > 1e-4 ? dz * k : 0); }
+    }
+    return [x, z];
+  }
+  const ground = [];
+  const sepGrid = new Map();
 
   function update(t, dt, camera) {
-    movers.length = 0;
+    movers.length = 0; ground.length = 0;
     camera.getWorldPosition(camPos);
     for (const p of propList) {
       p.o.visible = t >= p.vis[0] && t <= p.vis[1];
@@ -433,8 +453,11 @@ export async function buildCast(story, group) {
         let gy = story.groundAt ? story.groundAt(x, z) : 0;
         // люди на земле обходят дома, стены, колодец, прилавки (положение — функция времени, поэтому перемотка не ломается)
         if (story.site && !spec.y && spec.collide !== false) {
-          const q = story.site.push(x, z, gy, inst.camel ? 0.9 : 0.3);
-          if (q[0] !== x || q[1] !== z) { x = q[0]; z = q[1]; gy = story.groundAt(x, z); }
+          const rad = inst.camel ? 0.9 : 0.3;
+          const q = story.site.push(x, z, gy, rad);
+          const q2 = pushProps(q[0], q[1], rad);
+          if (q2[0] !== x || q2[1] !== z) { x = q2[0]; z = q2[1]; gy = story.groundAt(x, z); }
+          ground.push(inst, rad);
         }
         inst.wrapper.position.set(x, (spec.y || 0) + gy, z);
         if (p.dx !== undefined && (p.moving || p.speed > 0.02)) turnTo(inst, Math.atan2(p.dx, p.dz), dt);
@@ -517,6 +540,39 @@ export async function buildCast(story, group) {
         }
         if (dustRate && p.moving) movers.push({ x, y: gy, z, dx: p.dx * (p.speed || 1), dz: p.dz * (p.speed || 1), rate: dustRate });
       }
+    }
+    separate();
+  }
+  // люди не проходят друг сквозь друга: близкие пары расталкиваются (сетка 2 м), потом снова проверяются стены и реквизит
+  function separate() {
+    sepGrid.clear();
+    const key = (x, z) => Math.floor(x / 2) * 73856093 ^ Math.floor(z / 2) * 19349663;
+    for (let i = 0; i < ground.length; i += 2) {
+      const w = ground[i].wrapper.position, k = key(w.x, w.z);
+      if (!sepGrid.has(k)) sepGrid.set(k, []); sepGrid.get(k).push(i);
+    }
+    for (let pass = 0; pass < 2; pass++) {
+      for (let i = 0; i < ground.length; i += 2) {
+        const A = ground[i].wrapper.position, ra = ground[i + 1];
+        const cx = Math.floor(A.x / 2), cz = Math.floor(A.z / 2);
+        for (let gx = cx - 1; gx <= cx + 1; gx++) for (let gz = cz - 1; gz <= cz + 1; gz++) {
+          const list = sepGrid.get((gx * 73856093) ^ (gz * 19349663)); if (!list) continue;
+          for (const j of list) {
+            if (j <= i) continue;
+            const B = ground[j].wrapper.position, R = ra + ground[j + 1];
+            const dx = B.x - A.x, dz = B.z - A.z, d = Math.hypot(dx, dz);
+            if (d >= R || Math.abs(B.y - A.y) > 1.5) continue;
+            const nx = d > 1e-4 ? dx / d : 1, nz = d > 1e-4 ? dz / d : 0, h = (R - d) / 2;
+            A.x -= nx * h; A.z -= nz * h; B.x += nx * h; B.z += nz * h;
+          }
+        }
+      }
+    }
+    if (!story.site) return;
+    for (let i = 0; i < ground.length; i += 2) {
+      const P = ground[i].wrapper.position, rad = ground[i + 1];
+      const q = story.site.push(P.x, P.z, P.y, rad), q2 = pushProps(q[0], q[1], rad);
+      P.x = q2[0]; P.z = q2[1]; P.y = story.groundAt(P.x, P.z);
     }
   }
 

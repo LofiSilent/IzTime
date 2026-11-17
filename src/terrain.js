@@ -1,6 +1,7 @@
 // Местность вокруг городища: рельеф степи, точная высота земли по контуру холма и препятствия.
 // Контур холма, цитадели и список препятствий выгружает скрипт сборки города (public/models/otrar_meta.json).
 import * as THREE from 'three';
+import { GROUND_SIZE } from './pbr.js';
 
 const smoothstep = (a, b, x) => { const k = Math.min(1, Math.max(0, (x - a) / (b - a))); return k * k * (3 - 2 * k); };
 
@@ -138,6 +139,10 @@ export function buildTerrain(site, material) {
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  // UV как у откоса в модели (метры / 9) — чтобы карта нормалей и шероховатости ложилась одинаково
+  const uv = new Float32Array((pos.length / 3) * 2);
+  for (let i = 0, j = 0; i < pos.length; i += 3, j += 2) { uv[j] = pos[i] / 9; uv[j + 1] = -pos[i + 2] / 9; }
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   g.setIndex(idx);
   g.computeVertexNormals();
   const mesh = new THREE.Mesh(g, steppeMaterial(material));
@@ -153,7 +158,7 @@ function steppeMaterial(src) {
   if (m.userData.steppe) return m;
   m.userData.steppe = true;
   m.roughness = 1; m.metalness = 0;
-  if (m.map) { m.map.wrapS = m.map.wrapT = THREE.RepeatWrapping; m.map.needsUpdate = true; m.bumpMap = m.map; m.bumpScale = 1.4; }
+  if (m.map) { m.map.wrapS = m.map.wrapT = THREE.RepeatWrapping; m.map.needsUpdate = true; if (!m.normalMap) { m.bumpMap = m.map; m.bumpScale = 1.4; } }
   m.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP;')
       .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
@@ -166,17 +171,17 @@ function steppeMaterial(src) {
       .replace('#include <map_fragment>', `
       vec2 wp = vWP.xz;
       // текстура в двух масштабах — повтор плитки не читается
-      vec3 t1 = texture2D(map, wp / 9.0).rgb, t2 = texture2D(map, wp / 37.0 + 0.31).rgb;
+      vec3 t1 = texture2D(map, wp / ${GROUND_SIZE.toFixed(2)}).rgb, t2 = texture2D(map, wp / ${(GROUND_SIZE * 4.3).toFixed(2)} + 0.31).rgb;
       vec3 base = mix(t1, t2, 0.45);
       float big = fbm(wp * 0.0065), mid = fbm(wp * 0.031 + 7.0), fine = fbm(wp * 0.21);
       vec3 dry = vec3(0.80, 0.70, 0.47), sage = vec3(0.55, 0.57, 0.38), dirt = vec3(0.56, 0.45, 0.31), salt = vec3(0.86, 0.83, 0.74);
       vec3 tint = mix(dry, sage, smoothstep(0.42, 0.7, big));
       tint = mix(tint, dirt, smoothstep(0.62, 0.8, mid) * 0.55);
       tint = mix(tint, salt, smoothstep(0.78, 0.86, fbm(wp * 0.004 + 3.0)) * 0.6);
-      vec3 col = base * tint * 1.45 * (0.88 + 0.24 * fine);
+      vec3 col = base * mix(vec3(1.0), tint * 1.3, 0.55) * (0.9 + 0.2 * fine);
       diffuseColor.rgb *= col;`);
   };
-  m.customProgramCacheKey = () => 'steppe-v2';
+  m.customProgramCacheKey = () => 'steppe-v3';
   m.needsUpdate = true;
   return m;
 }

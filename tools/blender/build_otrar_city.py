@@ -244,7 +244,7 @@ def wall_ring(poly, base, height, thick, skip=None, step_tower=42.0, mat="adobe_
                 box("slit_v", (0.22, 0.4, 0.9), (mx + math.cos(a) * tower_r, my + math.sin(a) * tower_r, base + height - 1.5), "dark", rot=(0, 0, a + math.pi / 2))
             OBST.append({"t": "c", "p": [round(mx, 2), round(-my, 2)], "r": tower_r + 0.3, "y0": round(tb, 2), "y1": round(tb + th + 1.0, 2)})
 
-near_gate = lambda x, y: abs(x) < 10.5 and y < 0
+near_gate = lambda x, y: abs(x) < 7.6 and y < 0   # стена заходит внутрь башен ворот — без зазора
 wall_ring(OUT, PH - DD, H + DD, T, skip=near_gate, tower_from=PH - DD)
 # зубцы с остроконечным верхом у ворот, далее простые
 for i, (x, y) in enumerate(OUT):

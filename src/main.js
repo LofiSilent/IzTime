@@ -10,6 +10,7 @@ import { createVolleys } from './volley.js';
 import { createSite, buildTerrain } from './terrain.js';
 import { createChatter } from './chatter.js';
 import { createWorksites } from './worksite.js';
+import { applyPBR } from './pbr.js';
 import { createQuizGame, createQuizDOM, createQuizVR } from './quiz.js';
 import { stories } from './stories.js';
 import { LANGS, tr, getLang, setLang, onLang, applyStatic, storyText, STORY_I18N, getTheme, setTheme } from './i18n.js';
@@ -292,6 +293,7 @@ async function loadStory(id) {
     const env = await loadGLB(story.env);
     if (token !== loadStory.token) return;
     const e = env.scene.clone(true);
+    applyPBR(e, renderer); // фототекстуры CC0 вместо процедурных
     let groundMat = null;
     e.traverse((o) => {
       if (!o.isMesh) return;
@@ -299,7 +301,7 @@ async function loadStory(id) {
       const m = o.material;
       if (m.name === 'ground') groundMat = m;
       // мелкий рельеф кладки и штукатурки по той же текстуре (швы, неровности) — без лишних файлов
-      if (m.map && !m.userData.bumped && !/awn|cloth/.test(m.name)) { m.bumpMap = m.map; m.bumpScale = /brick|adobe|cobble/.test(m.name) ? 1.6 : 0.8; m.userData.bumped = true; m.needsUpdate = true; }
+      if (m.map && !m.userData.pbr && !m.userData.bumped && !/awn|cloth/.test(m.name)) { m.bumpMap = m.map; m.bumpScale = /brick|adobe|cobble/.test(m.name) ? 1.6 : 0.8; m.userData.bumped = true; m.needsUpdate = true; }
     });
     group.add(e);
     // степь, точная высота земли по контуру холма и препятствия для людей и свободной камеры

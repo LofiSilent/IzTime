@@ -9,12 +9,13 @@ import { otrarSubs } from '../../src/stories/otrar.subs.js';
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../..');
 const env = Object.fromEntries(fs.readFileSync(path.join(ROOT, '.env'), 'utf8').split('\n').filter((l) => l.includes('=')).map((l) => [l.slice(0, l.indexOf('=')).trim(), l.slice(l.indexOf('=') + 1).trim()]));
-const KEY = env.ELEVENLABS_API_KEY;
-if (!KEY) { console.error('Нет ELEVENLABS_API_KEY в .env'); process.exit(1); }
 
 const [lang, idArg, ...rest] = process.argv.slice(2);
 const opt = (k, d) => { const a = rest.find((x) => x.startsWith(`--${k}=`)); return a ? a.slice(k.length + 3) : d; };
 const TEST = rest.includes('--test');
+// какой ключ из .env брать: --key=ELEVENLABS_API_KEY_2 (по умолчанию ELEVENLABS_API_KEY)
+const KEY = env[opt('key', 'ELEVENLABS_API_KEY')];
+if (!KEY) { console.error('Нет ключа ElevenLabs в .env'); process.exit(1); }
 const MODEL = opt('model', 'eleven_v3');
 const VOICE = opt('voice', 'SOYHLrjzK2X1ezoPC6cr'); // Harry — Fierce Warrior (premade)
 const VOICE_NAME = 'Harry (ElevenLabs)';
@@ -73,7 +74,8 @@ let chars = 0;
 for (const i of ids) {
   // --text= заменяет текст для голоса (только для одной фразы): например, упростить кавычки и дефисы,
   // если модель на них сбивается. Субтитры при этом не меняются.
-  const text = (ids.length === 1 && opt('text', '')) || otrarSubs[i][COL];
+  let text = (ids.length === 1 && opt('text', '')) || otrarSubs[i][COL];
+  if (lang === 'ru') text = text.replace(/Отрар/g, 'О́трар'); // без ударения звучит как «Атрар»
   const name = String(i).padStart(3, '0');
   const mp3 = path.join(TMP, `${name}.mp3`), wavF = path.join(TMP, `${name}.wav`), out = path.join(OUT, `${name}.m4a`);
   const audio = await tts(text);

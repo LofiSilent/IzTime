@@ -105,7 +105,7 @@ export function createWorld(viewport) {
     fragmentShader: `uniform float uOpacity; varying vec3 vCol; varying float vA;
       void main(){
         vec2 q = gl_PointCoord - 0.5; float r = length(q);
-        float core = smoothstep(0.5, 0.0, r); core *= core;
+        float core = smoothstep(0.22, 0.0, r) + smoothstep(0.5, 0.0, r) * 0.25;
         gl_FragColor = vec4(vCol * core, core * vA * uOpacity);
       }`,
   });
@@ -225,6 +225,8 @@ export function createWorld(viewport) {
     moon.material.opacity = Math.max(0, (state.night - 0.4) / 0.6) * 0.95;
     grade.uniforms.tint.value.copy(tmpA.set(a.grade ?? 0xffffff)).lerp(tmpB.set(b.grade ?? 0xffffff), k);
     bloom.strength = 0.28 + state.night * 0.5;
+    // зерно ночью почти убираем: на тёмном небе оно рябит и «пачкает» звёзды
+    grade.uniforms.grain.value = 0.03 * (1 - state.night * 0.8);
     const cc = C(0xffffff).lerp(skyMat.uniforms.bottom.value, 0.55 + 0.3 * state.night).multiplyScalar(1 - state.night * 0.7);
     for (const c of clouds) c.material.color.copy(cc);
   }

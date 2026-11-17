@@ -16,3 +16,4 @@
 
 ## Правило
 Новый ресурс добавляем только после проверки лицензии на странице автора. Если лицензия неясна, ресурс не используем.
+| Фототекстуры (кирпич-сырец, штукатурка, сухая земля, булыжник, дерево) | Poly Haven: clay_block_wall, clay_plaster, damaged_plaster, dry_ground_01, raked_dirt, cobblestone_floor_01, medieval_wood, dark_wooden_planks | `public/textures/` | CC0 | Материалы города и степи (`src/pbr.js`) |
