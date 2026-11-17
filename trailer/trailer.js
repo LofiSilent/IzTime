@@ -317,14 +317,14 @@ export async function preview(times) {
   window.iztime.offline.end(); return { res, DUR, segs: SEGS.map((s) => +s.a.toFixed(2)) };
 }
 
-export async function render() {
+export async function render({ bitrate = 6_000_000, name = 'iztime_trailer.mp4' } = {}) {
   const total = Math.round(DUR * FPS);
   const st = (window.__trailer = { frame: 0, total, done: false, error: null, stage: 'подготовка' });
   try {
     await prepare();
     const muxer = new Muxer({ target: new ArrayBufferTarget(), video: { codec: 'avc', width: W, height: H }, audio: { codec: 'aac', sampleRate: 48000, numberOfChannels: 2 }, fastStart: 'in-memory', firstTimestampBehavior: 'offset' });
     const venc = new VideoEncoder({ output: (c, m) => muxer.addVideoChunk(c, m), error: (e) => { st.error = String(e); } });
-    venc.configure({ codec: 'avc1.640028', width: W, height: H, bitrate: 6_000_000, framerate: FPS, avc: { format: 'avc' } });
+    venc.configure({ codec: 'avc1.640028', width: W, height: H, bitrate, framerate: FPS, avc: { format: 'avc' } });
     st.stage = 'видео';
     for (let i = 0; i < total && !st.error; i++) {
       drawFrame(i / FPS, 1 / FPS);
@@ -350,7 +350,7 @@ export async function render() {
     await aenc.flush(); aenc.close();
     muxer.finalize(); st.stage = 'сохранение';
     const blob = new Blob([muxer.target.buffer], { type: 'video/mp4' }); st.size = blob.size;
-    st.saved = await save('iztime_trailer.mp4', blob);
+    st.saved = await save(name, blob);
     // пиковый уровень звука — проверка, что дорожка не пустая и не перегружена
     let pk = 0; for (let i = 0; i < L.length; i += 7) pk = Math.max(pk, Math.abs(L[i])); st.peak = +pk.toFixed(2);
   } catch (e) { st.error = String(e && e.stack || e); }
