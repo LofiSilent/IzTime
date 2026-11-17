@@ -5,6 +5,8 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
+import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 
 export const lerp = (a, b, k) => a + (b - a) * k;
 const smooth = (k) => k * k * (3 - 2 * k);
@@ -143,11 +145,34 @@ export function createWorld(viewport) {
     clouds.push(s); scene.add(s);
   }
 
+  // ---------- освещение от фотопанорамы неба (HDRI Poly Haven, CC0) ----------
+  // Даёт мягкий отражённый свет и блики «как на улице»; яркость зависит от времени суток.
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  new RGBELoader().load('/env/kloofendal_48d_partly_cloudy_puresky.hdr', (hdr) => {
+    scene.environment = pmrem.fromEquirectangular(hdr).texture; hdr.dispose(); pmrem.dispose();
+  });
+  scene.environmentIntensity = 0.5;
+
   // ---------- пост-обработка ----------
   const size = new THREE.Vector2(1, 1);
   const rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
   const composer = new EffectComposer(renderer, rt);
   composer.addPass(new RenderPass(scene, camera));
+  // затенение в углах, щелях и под предметами (ambient occlusion) — сцена перестаёт быть «плоской»
+  const gtao = new GTAOPass(scene, camera, 1, 1);
+  gtao.updateGtaoMaterial({ radius: 0.6, distanceExponent: 1.5, thickness: 1.2, scale: 1.0, samples: 12 });
+  gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 12 });
+  gtao.blendIntensity = 0.85;
+  // спрайты (облака, огонь, дым) и точки (звёзды, пылинки) для затенения — плоские прямоугольники: на время расчёта прячем
+  const gtaoRender = gtao.render.bind(gtao);
+  gtao.render = (...a) => {
+    const hidden = [];
+    scene.traverseVisible((o) => { if (o.isSprite || o.isPoints || o === sky) hidden.push(o); });
+    hidden.forEach((o) => { o.visible = false; });
+    gtaoRender(...a);
+    hidden.forEach((o) => { o.visible = true; });
+  };
+  composer.addPass(gtao);
   const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.35, 0.7, 0.88);
   composer.addPass(bloom);
   const grade = new ShaderPass({
@@ -174,6 +199,7 @@ export function createWorld(viewport) {
     renderer.setSize(w, h, false);
     composer.setSize(w, h);
     bloom.resolution.set(w, h);
+    gtao.setSize(w, h);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
     size.set(w, h);
@@ -221,6 +247,8 @@ export function createWorld(viewport) {
     skyMat.uniforms.glow.value = L('glow');
     renderer.toneMappingExposure = L('exposure');
     state.night = L('night');
+    scene.environmentIntensity = 0.55 * (1 - state.night * 0.85);
+    hemi.intensity *= 0.75; // часть рассеянного света теперь даёт панорама неба
     starMat.uniforms.uOpacity.value = Math.max(0, (state.night - 0.35) / 0.65);
     moon.material.opacity = Math.max(0, (state.night - 0.4) / 0.6) * 0.95;
     grade.uniforms.tint.value.copy(tmpA.set(a.grade ?? 0xffffff)).lerp(tmpB.set(b.grade ?? 0xffffff), k);
@@ -247,5 +275,7 @@ export function createWorld(viewport) {
 
   // лёгкий режим для шлема: без теней от солнца
   const setLite = (on) => { sun.castShadow = !on; renderer.shadowMap.needsUpdate = true; };
-  return { setLite, renderer, scene, camera, composer, sun, hemi, resize, setTimeOfDay, updateClouds, state, size };
+  // ПК послабее и шлем: без затенения в углах
+  const setAO = (on) => { gtao.enabled = on; };
+  return { setAO, setLite, renderer, scene, camera, composer, sun, hemi, resize, setTimeOfDay, updateClouds, state, size };
 }

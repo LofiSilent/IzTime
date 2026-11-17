@@ -306,13 +306,14 @@ async function loadStory(id) {
     });
     group.add(e);
     // степь, точная высота земли по контуру холма и препятствия для людей и свободной камеры
+    let terrainMesh = null;
     if (story.meta) {
       const meta = await fetch(story.meta).then((r) => (r.ok ? r.json() : null)).catch(() => null);
       if (token !== loadStory.token) return;
       if (meta) {
         const site = createSite(meta);
         story.site = site; story.groundAt = site.groundAt;
-        group.add(buildTerrain(site, groundMat));
+        terrainMesh = buildTerrain(site, groundMat); group.add(terrainMesh);
       }
     }
   } else if (story.buildEnv) {
@@ -354,10 +355,10 @@ async function loadStory(id) {
   });
   $('ticks').innerHTML = story.chapters.slice(1).map((c) => `<i style="left:${(c.t / story.duration) * 100}%"></i>`).join('');
 
-  const nature = story.nature && story.groundAt ? createNature(group, story.groundAt, story.nature) : null;
+  const nature = story.nature && story.groundAt ? createNature(group, story.groundAt, { ...story.nature, quality: castQuality }) : null;
   current = { story, group, cast, director: new Director(story.camera), markers, nature, volley: story.volleys ? createVolleys(group, story.volleys) : null,
-    chatter: story.chatter ? createChatter(story, cast, $('bubbles'), camera, viewport) : null,
-    works: story.worksites ? createWorksites(group, story.worksites, story.groundAt) : null };
+    chatter: story.chatter ? createChatter(story, cast, $('bubbles'), camera, viewport, scene) : null,
+    works: story.worksites ? createWorksites(group, story.worksites, story.groundAt) : null, terrain: group.getObjectByName('steppe') };
   t = 0; lastChapter = -1; camMode = 'director'; setCamUI(); setWalkUI();
   $('story-title').textContent = storyText(story.id, 'title') || story.title;
   tick(0, true);
@@ -599,7 +600,14 @@ navigator.xr?.isSessionSupported?.('immersive-vr').then((ok) => { if (ok) $('vr-
 // Лёгкий режим на время сеанса: автономный шлем (Quest 2) слабее компьютера, а кадр рисуется дважды
 function setVRLite(on) {
   castQuality.lite = on; world.setLite(on);
-  current?.nature?.group.traverse((m) => { if (m.isInstancedMesh) { m.userData.full ??= m.count; m.count = on ? Math.floor(m.userData.full * 0.3) : m.userData.full; } });
+  current?.nature?.group.traverse((m) => { if (m.isInstancedMesh && m.frustumCulled !== false) { m.userData.full ??= m.count; m.count = on ? Math.floor(m.userData.full * 0.3) : m.userData.full; } });
+  current?.nature?.refresh?.();
+  // степь: в шлеме — облегчённая сетка
+  if (current?.terrain) {
+    current.terrain.visible = !on;
+    if (on && !current.terrainLite) { current.terrainLite = buildTerrain(current.story.site, current.terrain.material, true); current.group.add(current.terrainLite); }
+    if (current.terrainLite) current.terrainLite.visible = on;
+  }
 }
 let vrHint = 0, vrStick = 0;
 const vrBtn = {};
@@ -611,9 +619,10 @@ $('vr-btn').addEventListener('click', async () => {
     const session = await navigator.xr.requestSession('immersive-vr', { optionalFeatures: ['local-floor', 'bounded-floor', 'hand-tracking'] });
     vrShot = -2;
     renderer.xr.setFoveation(1);               // меньше деталей по краям зрения — заметно быстрее
-    renderer.xr.setFramebufferScaleFactor(0.9);
+    renderer.xr.setFramebufferScaleFactor(0.8);
     setVRLite(true);
     await renderer.xr.setSession(session);
+    session.updateTargetFrameRate?.(72).catch?.(() => {}); // 72 Гц: больше времени на кадр, чем при 90
     $('vr-btn').classList.add('on'); closeCard(); closePanels(); setPlaying(true);
     vrHud.setVisible(true); vrHint = 9;
     // курок — пауза/продолжение (или выбор ответа в викторине); A/X — следующая/предыдущая глава,
@@ -919,8 +928,8 @@ function frame() {
     if (inPlayer()) tick(playing ? dt : 0);
     updateFree(dt);
     applyCamera(clockTime);
-    updateMarkers(dt);
-    if (inPlayer() && !inVR()) current.chatter?.update(t, dt * speed, { lang: getLang(), playing, vol: voice.vol, canSpeak: voice.on && (!voice.audio || voice.audio.paused || voice.audio.ended) });
+    if (!inVR()) updateMarkers(dt); // в шлеме меток нет, а проверка «не загорожена ли метка» — луч по всему городу
+    if (inPlayer()) current.chatter?.update(t, dt * speed, { vr: inVR(), lang: getLang(), playing, vol: voice.vol, canSpeak: voice.on && (!voice.audio || voice.audio.paused || voice.audio.ended) });
     world.updateClouds(dt);
     // атмосфера: тише на паузе и при выключенной озвучке, гул — в сценах с дрожью камеры
     let tension = 0; for (const [a, b] of current.story.shake || []) if (t > a && t < b) tension = Math.min(1, (t - a) / 3, (b - t) / 3);

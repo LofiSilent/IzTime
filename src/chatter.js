@@ -8,7 +8,29 @@ const LANG_COL = { ru: 0, kk: 1, en: 2 };
 const MAX_ON = 2;          // одновременно не больше двух облачков
 const NEAR = 32;           // м: дальше реплики не показываются
 
-export function createChatter(story, cast, box, camera, viewport) {
+// облачко для шлема: табличка на холсте, всегда повёрнута к зрителю
+function bubbleSprite(who, text, tone) {
+  const W = 512, c = document.createElement('canvas'); c.width = W; c.height = 200;
+  const g = c.getContext('2d');
+  g.font = '500 30px system-ui, sans-serif';
+  const words = text.split(' '), lines = []; let line = '';
+  for (const w of words) { const t = line ? `${line} ${w}` : w; if (g.measureText(t).width > W - 60 && line) { lines.push(line); line = w; } else line = t; }
+  if (line) lines.push(line);
+  const h = 70 + lines.length * 38; c.height = h + 24;
+  const dark = tone === 'whisper';
+  g.fillStyle = dark ? 'rgba(30,34,52,0.92)' : 'rgba(255,249,238,0.96)';
+  g.beginPath(); g.roundRect(4, 4, W - 8, h, 26); g.fill();
+  g.beginPath(); g.moveTo(W / 2 - 16, h + 2); g.lineTo(W / 2, h + 22); g.lineTo(W / 2 + 16, h + 2); g.fill();
+  g.fillStyle = dark ? '#9fb0e6' : '#a86a24'; g.font = '700 22px system-ui, sans-serif'; g.fillText(who.toUpperCase(), 28, 40);
+  g.fillStyle = dark ? '#e6e8f4' : '#2a1d12'; g.font = '500 30px system-ui, sans-serif';
+  lines.forEach((l, i) => g.fillText(l, 28, 80 + i * 38));
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false, fog: false }));
+  sp.renderOrder = 999; sp.scale.set(1.3, 1.3 * (c.height / W), 1); sp.center.set(0.5, 0);
+  return sp;
+}
+
+export function createChatter(story, cast, box, camera, viewport, scene) {
   const groups = (story.chatter || []).map((g, gi) => ({ ...g, gi, next: 1 + Math.random() * 3, line: Math.floor(Math.random() * g.lines.length), el: null, until: 0, inst: 0 }));
   const v = new THREE.Vector3(), head = new THREE.Vector3(), cp = new THREE.Vector3();
   let index = null, indexLang = null;
@@ -17,9 +39,13 @@ export function createChatter(story, cast, box, camera, viewport) {
     fetch(`/audio/${story.chatterDir || story.id}/chatter/${lang}/index.json`).then((r) => (r.ok ? r.json() : null)).then((j) => { if (indexLang === lang) index = j; }).catch(() => {});
   };
   let audio = null;
-  function say(g, lang, canSpeak, vol) {
+  function say(g, lang, canSpeak, vol, vr) {
     const ln = g.lines[g.line % g.lines.length];
     const text = ln[LANG_COL[lang]] || ln[0];
+    if (vr) {
+      g.sprite = bubbleSprite((g.who && (g.who[LANG_COL[lang]] || g.who[0])) || '', text, g.tone);
+      scene.add(g.sprite); g.sprite.position.copy(g.headPos);
+    }
     const el = document.createElement('div');
     el.className = `bubble ${g.tone || ''}`;
     el.innerHTML = '<b></b><span></span>';
@@ -38,10 +64,11 @@ export function createChatter(story, cast, box, camera, viewport) {
     g.line++;
   }
   function hide(g) {
+    if (g.sprite) { scene.remove(g.sprite); g.sprite.material.map.dispose(); g.sprite.material.dispose(); g.sprite = null; }
     if (!g.el) return;
     const el = g.el; g.el = null; el.classList.add('out'); setTimeout(() => el.remove(), 300);
   }
-  function update(t, dt, { lang, playing, canSpeak, vol }) {
+  function update(t, dt, { lang, playing, canSpeak, vol, vr = false }) {
     loadIndex(lang);
     const w = viewport.clientWidth, h = viewport.clientHeight;
     const camPos = camera.getWorldPosition(cp);
@@ -62,8 +89,9 @@ export function createChatter(story, cast, box, camera, viewport) {
           }
           if (best && dist < NEAR) {
             head.copy(best.wrapper.position); head.y += (g.lift ?? 2.05) * best.wrapper.scale.y;
+            (g.headPos ||= new THREE.Vector3()).copy(head);
             v.copy(head).project(camera);
-            ok = v.z < 1 && Math.abs(v.x) < 0.95 && v.y < 0.9 && v.y > -0.7;
+            ok = vr ? true : v.z < 1 && Math.abs(v.x) < 0.95 && v.y < 0.9 && v.y > -0.7;
             if (ok) g.pos = [(v.x * 0.5 + 0.5) * w, (-v.y * 0.5 + 0.5) * h, dist];
           }
         }
@@ -79,11 +107,12 @@ export function createChatter(story, cast, box, camera, viewport) {
         // облачко держится над говорящим, чуть уменьшаясь с расстоянием
         const s = Math.max(0.72, Math.min(1, 9 / g.pos[2]));
         g.el.style.transform = `translate(${g.pos[0]}px, ${g.pos[1]}px) translate(-50%, -100%) scale(${s.toFixed(3)})`;
+        if (g.sprite) { g.sprite.position.copy(g.headPos); g.el.style.display = vr ? 'none' : ''; }
         if (playing) g.until -= dt;
         if (g.until <= 0) { hide(g); g.next = 1.6 + Math.random() * 3.2; }
       } else if (playing) {
         g.next -= dt;
-        if (g.next <= 0) { say(g, lang, canSpeak, vol); g.el.style.transform = `translate(${g.pos[0]}px, ${g.pos[1]}px) translate(-50%, -100%)`; }
+        if (g.next <= 0) { say(g, lang, canSpeak, vol, vr); if (vr) g.el.style.display = 'none'; g.el.style.transform = `translate(${g.pos[0]}px, ${g.pos[1]}px) translate(-50%, -100%)`; }
       }
     }
     if (audio && !playing) audio.pause();

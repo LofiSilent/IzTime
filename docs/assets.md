@@ -17,3 +17,5 @@
 ## Правило
 Новый ресурс добавляем только после проверки лицензии на странице автора. Если лицензия неясна, ресурс не используем.
 | Фототекстуры (кирпич-сырец, штукатурка, сухая земля, булыжник, дерево) | Poly Haven: clay_block_wall, clay_plaster, damaged_plaster, dry_ground_01, raked_dirt, cobblestone_floor_01, medieval_wood, dark_wooden_planks | `public/textures/` | CC0 | Материалы города и степи (`src/pbr.js`) |
+| Конь с анимациями (галоп, шаг, стойка) | Quaternius «White Horse» через poly.pizza | `public/models/animals/horse.glb` | CC0 | Всадники и кони (`src/cast.js`) |
+| Небо для освещения (HDRI) | Poly Haven: kloofendal_48d_partly_cloudy_puresky (1k) | `public/env/` | CC0 | Отражённый свет сцены (`src/world.js`) |

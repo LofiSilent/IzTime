@@ -273,6 +273,7 @@ function sample(path, tt, defClip, idle) {
   return { x: last[1], z: last[2], moving: false, clip: last[3] || idle || defClip, after: true };
 }
 
+const _hv = new THREE.Vector3();
 const TURN = 2.4; // рад/с — поворот тела не мгновенный
 function turnTo(inst, target, dt) {
   let d = target - inst.curYaw; d = Math.atan2(Math.sin(d), Math.cos(d));
@@ -299,13 +300,19 @@ function setAlpha(inst, a) {
     m.opacity = a; m.depthWrite = !fading;
   }
   inst.wrapper.visible = a > 0.002;
+  // скрытый персонаж не пересчитывает матрицы своих ~70 костей каждый кадр (это была главная нагрузка в шлеме)
+  inst.wrapper.matrixWorldAutoUpdate = inst.wrapper.visible;
 }
 
 // Облегчённый режим для VR-шлемов: большие отряды показываются на треть
-export const castQuality = { lite: false };
+// lite: в шлеме радиус показа людей подстраивается так, чтобы на экране было не больше ~24 человек
+export const castQuality = { lite: false, radius: 70, maxPeople: 24 };
 
 export async function buildCast(story, group) {
   const animGltf = await loadGLB('/models/anim/UAL1_Standard.glb');
+  // анимированный конь Quaternius (CC0): галоп, шаг, стойка
+  const horseGltf = (story.actors || []).some((a) => a.kind === 'rider' || a.kind === 'horse') ? await loadGLB('/models/animals/horse.glb') : null;
+  const HORSE_COATS = [0x6b4226, 0x3a2a1e, 0x8a5a32, 0xb9a48a, 0x4a3828, 0x9a6a3a, 0x2a221c, 0xd8cbb4];
   const propsGltf = story.props?.length ? await loadGLB('/models/props.glb') : null;
   const actors = [];
   const rand = rng(1234);
@@ -338,17 +345,30 @@ export async function buildCast(story, group) {
         // индивидуальность: темп движений, взгляд, смена поз
         inst.rate = 0.9 + r() * 0.22; inst.head = obj.getObjectByName('Head');
         inst.look = 0; inst.lookTarget = 0; inst.lookTimer = r() * 4; inst.varTimer = 2 + r() * 9; inst.varBase = null; inst.varClip = null;
-      } else if (spec.kind === 'rider') {
-        // всадник: процедурный конь + персонаж в посадке (художественная реконструкция)
-        const horse = makeHorse(r); group.add(horse.g);
-        const obj = cloneSkinned(src.scene);
-        recolor(obj, PAL[spec.pal], r); shadows(obj);
-        obj.position.set(0, 1.2, -0.16); obj.scale.setScalar(0.95);
-        horse.body.add(obj);
-        inst.wrapper = horse.g; inst.camel = horse; inst.phase = r() * 6; horse.g.scale.setScalar(spec.scale || 1);
-        inst.mats = ownMaterials(horse.g);
-        inst.mixer = new THREE.AnimationMixer(obj); inst.actions = {}; inst.active = null; inst.rate = 0.9 + r() * 0.2;
-        inst.rider = { thighL: obj.getObjectByName('thigh_l'), thighR: obj.getObjectByName('thigh_r'), calfL: obj.getObjectByName('calf_l'), calfR: obj.getObjectByName('calf_r'), spine: obj.getObjectByName('spine_02') };
+      } else if (spec.kind === 'rider' || (spec.kind === 'horse' && horseGltf)) {
+        // всадник (или конь без седока): анимированный конь + персонаж в посадке (художественная реконструкция)
+        const wrap = new THREE.Group(); group.add(wrap);
+        const horse = cloneSkinned(horseGltf.scene); horse.scale.setScalar(0.46); wrap.add(horse);
+        const coat = new THREE.Color(pick(r, HORSE_COATS));
+        horse.traverse((o) => { if (!o.isMesh) return; o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false;
+          o.material = o.material.clone();
+          if (/Main|Hair/.test(o.material.name)) o.material.color.copy(coat).multiplyScalar(/Light/.test(o.material.name) ? 1.25 : /Hair/.test(o.material.name) ? 0.55 : 1); });
+        const hm = new THREE.AnimationMixer(horse), hact = {};
+        for (const n of ['Gallop', 'Walk', 'Idle', 'Idle_2', 'Eating']) { const c = horseGltf.animations.find((a) => a.name === n); if (c) { hact[n] = hm.clipAction(c); hact[n].time = r() * c.duration; } }
+        inst.horse = { mixer: hm, act: hact, cur: null, back: horse.getObjectByName('Back'), seat: 0, rest: 0 };
+        hm.update(0); wrap.updateMatrixWorld(true);
+        const bp = new THREE.Vector3(); inst.horse.back?.getWorldPosition(bp); inst.horse.rest = bp.y; inst.horse.seat = bp.y + 0.1;
+        inst.wrapper = wrap; inst.big = true; wrap.scale.setScalar(spec.scale || 1);
+        if (spec.kind === 'rider') {
+          const obj = cloneSkinned(src.scene);
+          recolor(obj, PAL[spec.pal], r); shadows(obj);
+          obj.position.set(0, inst.horse.seat - 0.42, -0.1); obj.scale.setScalar(0.95);
+          wrap.add(obj); inst.horse.riderObj = obj;
+          inst.mixer = new THREE.AnimationMixer(obj); inst.actions = {}; inst.active = null; inst.rate = 0.9 + r() * 0.2;
+          inst.rider = { thighL: obj.getObjectByName('thigh_l'), thighR: obj.getObjectByName('thigh_r'), calfL: obj.getObjectByName('calf_l'), calfR: obj.getObjectByName('calf_r'), spine: obj.getObjectByName('spine_02') };
+        }
+        inst.phase = 0;
+        inst.mats = ownMaterials(wrap);
       } else if (spec.kind === 'camel' || spec.kind === 'horse') {
         const cam = spec.kind === 'horse' ? makeHorse(r) : makeCamel(r); group.add(cam.g);
         inst.wrapper = cam.g; inst.camel = cam; inst.phase = r() * 6; cam.g.scale.setScalar(spec.scale || 1);
@@ -414,9 +434,11 @@ export async function buildCast(story, group) {
 
   function update(t, dt, camera) {
     movers.length = 0; ground.length = 0;
+    let shownPeople = 0;
     camera.getWorldPosition(camPos);
     for (const p of propList) {
       p.o.visible = t >= p.vis[0] && t <= p.vis[1];
+      p.o.matrixWorldAutoUpdate = p.o.visible;
       if (p.path && p.o.visible) {
         const q = sample(p.path, t);
         p.o.position.set(q.x, p.y + (story.groundAt ? story.groundAt(q.x, q.z) : 0), q.z);
@@ -440,7 +462,9 @@ export async function buildCast(story, group) {
         if (spec.appear && p.before) vis = false;
         if (spec.vanish && p.after) vis = false;
         if (spec.vis && (t < spec.vis[0] || t > spec.vis[1])) vis = false;
-        if (castQuality.lite && instances.length > 10 && inst.idx % 3 !== 0) vis = false; // VR: меньше фигур
+        if (castQuality.lite && instances.length > 6 && inst.idx % 3 !== 0) vis = false; // VR: меньше фигур
+        // VR: дальние люди не рисуются (в шлеме их всё равно не разглядеть, а каждый — тысячи треугольников)
+        if (castQuality.lite && vis && !inst.camel && !inst.big) { const dx = p.x - camPos.x, dz = p.z - camPos.z; if (dx * dx + dz * dz > castQuality.radius * castQuality.radius) vis = false; else shownPeople++; }
         // человек вплотную к камере закрывает кадр и «разрезается» ближней плоскостью — плавно прячем его
         const cdy = camPos.y - inst.wrapper.position.y;
         const tooClose = vis && Math.hypot(p.x + inst.off[0] - camPos.x, p.z + inst.off[1] - camPos.z) < (inst.alpha < 0.5 ? 1.45 : 1.25) && cdy > -0.5 && cdy < 2.6;
@@ -453,7 +477,7 @@ export async function buildCast(story, group) {
         let gy = story.groundAt ? story.groundAt(x, z) : 0;
         // люди на земле обходят дома, стены, колодец, прилавки (положение — функция времени, поэтому перемотка не ломается)
         if (story.site && !spec.y && spec.collide !== false) {
-          const rad = inst.camel ? 0.9 : 0.3;
+          const rad = inst.camel || inst.big ? 0.9 : 0.3;
           const q = story.site.push(x, z, gy, rad);
           const q2 = pushProps(q[0], q[1], rad);
           if (q2[0] !== x || q2[1] !== z) { x = q2[0]; z = q2[1]; gy = story.groundAt(x, z); }
@@ -465,6 +489,18 @@ export async function buildCast(story, group) {
         else if (spec.yaw !== undefined) turnTo(inst, inst.yaw, dt);
         inst.wrapper.rotation.y = inst.curYaw;
 
+        if (inst.horse) {
+          const H = inst.horse, sp = p.moving ? (p.speed || 0) : 0;
+          const want = sp > 4 ? 'Gallop' : sp > 0.3 ? 'Walk' : (inst.idx % 3 === 0 ? 'Eating' : 'Idle');
+          const next = H.act[want] || H.act.Idle;
+          if (H.cur !== next) { next.reset().play(); if (H.cur) H.cur.crossFadeTo(next, 0.4, false); H.cur = next; }
+          next.timeScale = want === 'Gallop' ? Math.max(0.7, Math.min(1.4, sp / 9)) : want === 'Walk' ? Math.max(0.6, Math.min(1.6, sp / 1.6)) : 1;
+          const d2h = camPos.distanceToSquared(inst.wrapper.position);
+          H.skip = (H.skip || 0) + dt;
+          if (H.skip >= (d2h > 120 * 120 ? 0.15 : d2h > 60 * 60 ? 0.05 : 0)) { H.mixer.update(H.skip); H.skip = 0; }
+          // всадник качается вместе со спиной коня
+          if (H.riderObj && H.back) { const bp = _hv.setFromMatrixPosition(H.back.matrixWorld); const local = bp.y - inst.wrapper.position.y; H.riderObj.position.y = H.seat - 0.42 + (local - H.rest) * 0.9; }
+        }
         if (inst.camel) {
           const mv = p.moving ? Math.min(1, (p.speed || 1) / 1.5) : 0;
           inst.phase += dt * Math.min(p.speed || 0, 7) * (p.speed > 4 ? 1.6 : 2.8);
@@ -514,10 +550,10 @@ export async function buildCast(story, group) {
             if (inst.rider) {
               const R = inst.rider, gal = Math.min(1, (p.speed || 0) / 4);
               // из позы «сидя на стуле» — в посадку верхом: бёдра вниз и в стороны, голени отвесно
-              if (R.thighL) { R.thighL.rotateX(0.95); R.thighL.rotateZ(-0.38); }
-              if (R.thighR) { R.thighR.rotateX(0.95); R.thighR.rotateZ(0.38); }
-              if (R.calfL) R.calfL.rotateX(-0.55);
-              if (R.calfR) R.calfR.rotateX(-0.55);
+              if (R.thighL) { R.thighL.rotateX(0.45); R.thighL.rotateZ(-0.5); }
+              if (R.thighR) { R.thighR.rotateX(0.45); R.thighR.rotateZ(0.5); }
+              if (R.calfL) R.calfL.rotateX(-0.9);
+              if (R.calfR) R.calfR.rotateX(-0.9);
               if (R.spine) R.spine.rotateX(0.18 * gal + Math.sin(inst.phase * 2) * 0.05 * gal); // на скаку — наклон вперёд
             }
             // взгляд: голова поворачивается то в одну, то в другую сторону (только у близких к камере)
@@ -542,6 +578,7 @@ export async function buildCast(story, group) {
       }
     }
     separate();
+    if (castQuality.lite) castQuality.radius = Math.max(18, Math.min(70, castQuality.radius * (shownPeople > castQuality.maxPeople ? 0.93 : 1.02)));
   }
   // люди не проходят друг сквозь друга: близкие пары расталкиваются (сетка 2 м), потом снова проверяются стены и реквизит
   function separate() {

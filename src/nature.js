@@ -173,8 +173,10 @@ export function createNature(scene, groundAt, opts = {}) {
       }
       mesh.count = c; mesh.instanceMatrix.needsUpdate = true; if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     };
-    lay(nearTuft, 0.85, 7000, 11, gpal, 0.55, 1.1);
-    lay(nearPlume, 1.5, 2600, 23, [0xffffff], 0.6, 1.0);
+    // в шлеме — треть травы и ковыля
+    const k = opts.quality?.lite ? 0.33 : 1;
+    lay(nearTuft, 0.85 / Math.sqrt(k), Math.floor(7000 * k), 11, gpal, 0.55, 1.1);
+    lay(nearPlume, 1.5 / Math.sqrt(k), Math.floor(2600 * k), 23, [0xffffff], 0.6, 1.0);
     nearAt = [cx, cz];
   }
   const yAx = new THREE.Vector3(0, 1, 0);
@@ -260,6 +262,7 @@ export function createNature(scene, groundAt, opts = {}) {
       p.needsUpdate = true;
     }
   }
+  function refresh() { nearAt = null; }
   function dispose() { scene.remove(group); group.traverse((o) => { o.geometry?.dispose?.(); }); }
-  return { update, dispose, group };
+  return { update, dispose, group, refresh };
 }

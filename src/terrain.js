@@ -116,14 +116,15 @@ export function createSite(meta) {
 // ---------- поверхность степи ----------
 // Полярная сетка вокруг холма: мелкая там, где степь встречается с откосом, крупная у горизонта.
 // Внутри холма земля опущена — там её закрывают плато, ров и откос из модели города.
-export function buildTerrain(site, material) {
+export function buildTerrain(site, material, lite = false) {
   const C = [0, -190];
   const radii = [];
   for (let r = 0; r < 150; r += 15) radii.push(r);
-  for (let r = 150; r < 470; r += 2) radii.push(r);
-  for (let r = 470, s = 3; r < 2600; r += s, s = Math.min(40, s * 1.045)) radii.push(r);
+  // облегчённая сетка для шлема: в ~9 раз меньше треугольников
+  for (let r = 150; r < 470; r += lite ? 5 : 2) radii.push(r);
+  for (let r = 470, s = lite ? 9 : 3; r < 2600; r += s, s = Math.min(lite ? 80 : 40, s * 1.045)) radii.push(r);
   radii.push(2600);
-  const A = 720;
+  const A = lite ? 260 : 720;
   const pos = new Float32Array(radii.length * A * 3);
   let k = 0;
   for (const r of radii) for (let a = 0; a < A; a++) {
@@ -146,7 +147,7 @@ export function buildTerrain(site, material) {
   g.setIndex(idx);
   g.computeVertexNormals();
   const mesh = new THREE.Mesh(g, steppeMaterial(material));
-  mesh.receiveShadow = true; mesh.name = 'steppe';
+  mesh.receiveShadow = true; mesh.name = lite ? 'steppe-lite' : 'steppe';
   return mesh;
 }
 
