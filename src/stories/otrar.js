@@ -413,7 +413,7 @@ export const otrar = {
   groundAt,
   subtitles: otrarSubs,
   // озвучка текста v3 по языкам: otrar-v4 — Harry (ElevenLabs), otrar-v3 — Gemini
-  voiceDir: { ru: 'otrar-v4', kk: 'otrar-v4', en: 'otrar-v3' },
+  voiceDir: { ru: 'otrar-v4', kk: 'otrar-v4', en: 'otrar-v4' },
   chatterDir: 'otrar-v3',
   chatter: otrarChatter,
   quiz: otrarQuiz,

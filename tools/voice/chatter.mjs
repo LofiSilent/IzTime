@@ -8,7 +8,7 @@ import { otrarChatter } from '../../src/stories/otrar.chatter.js';
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../..');
 const env = Object.fromEntries(fs.readFileSync(path.join(ROOT, '.env'), 'utf8').split('\n').filter((l) => l.includes('=')).map((l) => [l.slice(0, l.indexOf('=')).trim(), l.slice(l.indexOf('=') + 1).trim()]));
-const MODEL = 'gemini-3.1-flash-tts-preview';
+const MODEL = process.env.TTS_MODEL || 'gemini-3.1-flash-tts-preview';
 const COL = { ru: 0, kk: 1, en: 2 };
 // голос по типу говорящего
 const VOICE = { talk: 'Orus', sell: 'Puck', buy: 'Kore', elders: 'Iapetus', guard: 'Fenrir', caravan: 'Achird', troops: 'Alnilam', supply: 'Umbriel', night: 'Enceladus', hashar: 'Umbriel' };
@@ -80,7 +80,10 @@ for (const lang of langs) {
       const part = todo.slice(s, s + 6);
       const text = `${LEAD[lang](MOOD[lang][tone])}\n\n${part.map((x) => x.ln[COL[lang]]).join('\n\n')}`;
       let pieces = null;
-      for (let attempt = 0; attempt < 2 && !pieces; attempt++) pieces = part.length === 1 ? [await tts(text, voice)] : split(await tts(text, voice), part.length);
+      for (let attempt = 0; attempt < 2 && !pieces; attempt++) {
+        try { pieces = part.length === 1 ? [await tts(text, voice)] : split(await tts(text, voice), part.length); }
+        catch (e) { if (/лимит/.test(e.message)) throw e; console.log(`${lang} ${key}: ${e.message}`); break; }
+      }
       if (!pieces) { console.log(`${lang} ${key}: не разрезалось — пропуск`); continue; }
       pieces.forEach((buf, k) => {
         const x = part[k], tmp = path.join(TMP, `${x.id}.wav`), out = path.join(dir, `${x.id}.m4a`);

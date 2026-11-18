@@ -1177,43 +1177,47 @@
   "rate": 1
  },
  "107": {
-  "file": "108.m4a",
-  "dur": 9.07,
+  "file": "107.m4a",
+  "dur": 9.84,
   "window": 9.2,
+  "voice": "Harry (ElevenLabs)",
+  "model": "eleven_v3",
+  "trimmed": true,
   "start": 1071,
-  "end": 1080.42,
-  "rate": 1,
-  "voice": "Gemini Algenib (временно)",
-  "trimmed": true
+  "end": 1081.19,
+  "rate": 1
  },
  "108": {
-  "file": "109.m4a",
-  "dur": 14.68,
+  "file": "108.m4a",
+  "dur": 10.2,
   "window": 9.2,
-  "start": 1080.7,
-  "end": 1095.73,
-  "rate": 1,
-  "voice": "Gemini Algenib (временно)",
-  "trimmed": true
+  "voice": "Harry (ElevenLabs)",
+  "model": "eleven_v3",
+  "trimmed": true,
+  "start": 1081.29,
+  "end": 1091.84,
+  "rate": 1
  },
  "109": {
-  "file": "110.m4a",
-  "dur": 11.59,
+  "file": "109.m4a",
+  "dur": 8.39,
   "window": 9.6,
-  "start": 1095.83,
-  "end": 1107.77,
-  "rate": 1,
-  "voice": "Gemini Algenib (временно)",
-  "trimmed": true
+  "voice": "Harry (ElevenLabs)",
+  "model": "eleven_v3",
+  "trimmed": true,
+  "start": 1091.94,
+  "end": 1100.68,
+  "rate": 1
  },
  "110": {
-  "file": "111.m4a",
-  "dur": 7.13,
+  "file": "110.m4a",
+  "dur": 8.06,
   "window": 8.9,
-  "start": 1107.87,
-  "end": 1115.35,
-  "rate": 1,
-  "voice": "Gemini Algenib (временно)",
-  "trimmed": true
+  "voice": "Harry (ElevenLabs)",
+  "model": "eleven_v3",
+  "trimmed": true,
+  "start": 1100.78,
+  "end": 1109.19,
+  "rate": 1
  }
 }
