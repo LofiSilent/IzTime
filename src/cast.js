@@ -438,6 +438,13 @@ export async function buildCast(story, group) {
   const movers = [];
   const camPos = new THREE.Vector3();
   // выталкивание из видимого реквизита
+  // мост через ров: строй, который шире моста, на мосту сжимается — никто не шагает в ров
+  function onBridge(x, z) {
+    for (const b of story.bridges || []) {
+      if (z > b.z0 && z < b.z1 && x > b.x0 - b.near && x < b.x1 + b.near) return Math.max(b.x0, Math.min(b.x1, x));
+    }
+    return x;
+  }
   function pushProps(x, z, rad) {
     for (const q of propObs) {
       if (q.moving || !q.o.visible) continue;
@@ -493,6 +500,7 @@ export async function buildCast(story, group) {
         setAlpha(inst, a);
         if (a <= 0.002) continue;
         let x = p.x + inst.off[0], z = p.z + inst.off[1];
+        x = onBridge(x, z);
         let gy = story.groundAt ? story.groundAt(x, z) : 0;
         // люди на земле обходят дома, стены, колодец, прилавки (положение — функция времени, поэтому перемотка не ломается)
         if (story.site && !spec.y && spec.collide !== false) {
@@ -628,7 +636,7 @@ export async function buildCast(story, group) {
     for (let i = 0; i < ground.length; i += 2) {
       const P = ground[i].wrapper.position, rad = ground[i + 1];
       const q = story.site.push(P.x, P.z, P.y, rad), q2 = pushProps(q[0], q[1], rad);
-      P.x = q2[0]; P.z = q2[1]; P.y = story.groundAt(P.x, P.z);
+      P.x = onBridge(q2[0], q2[1]); P.z = q2[1]; P.y = story.groundAt(P.x, P.z);
     }
   }
 

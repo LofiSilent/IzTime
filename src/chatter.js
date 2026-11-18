@@ -6,7 +6,9 @@ import * as THREE from 'three';
 
 const LANG_COL = { ru: 0, kk: 1, en: 2 };
 const MAX_ON = 2;          // одновременно не больше двух облачков
-const NEAR = 32;           // м: дальше реплики не показываются
+const NEAR = 18;           // м: дальше реплики не показываются (облачко тает к этому краю)
+const HEAR = 14;           // м: дальше голос не слышен; ближе — громче, как в играх
+const fall = (d, far) => Math.max(0, Math.min(1, (far - d) / (far * 0.65)));
 
 // облачко для шлема: табличка на холсте, всегда повёрнута к зрителю
 function bubbleSprite(who, text, tone) {
@@ -38,7 +40,7 @@ export function createChatter(story, cast, box, camera, viewport, scene) {
     if (indexLang === lang) return; indexLang = lang; index = null;
     fetch(`/audio/${story.chatterDir || story.id}/chatter/${lang}/index.json`).then((r) => (r.ok ? r.json() : null)).then((j) => { if (indexLang === lang) index = j; }).catch(() => {});
   };
-  let audio = null;
+  let audio = null, audioG = null;
   function say(g, lang, canSpeak, vol, vr) {
     const ln = g.lines[g.line % g.lines.length];
     const text = ln[LANG_COL[lang]] || ln[0];
@@ -54,11 +56,11 @@ export function createChatter(story, cast, box, camera, viewport, scene) {
     box.appendChild(el);
     g.el = el; g.until = 2.2 + text.length * 0.055;
     const id = `${g.id}_${g.line % g.lines.length}`;
-    if (canSpeak && index?.[id] && !audio) {
+    if (canSpeak && index?.[id] && !audio && g.pos[2] < HEAR) {
       audio = new Audio(`/audio/${story.chatterDir || story.id}/chatter/${lang}/${index[id]}`);
-      audio.volume = 0.55 * vol;
+      audio.volume = 0.55 * vol * fall(g.pos[2], HEAR); audioG = g;
       audio.play().catch(() => {});
-      audio.onended = () => { audio = null; };
+      audio.onended = () => { audio = null; audioG = null; };
       g.until = Math.max(g.until, (index[`${id}.dur`] || 0) + 0.4);
     }
     g.line++;
@@ -68,7 +70,7 @@ export function createChatter(story, cast, box, camera, viewport, scene) {
     if (!g.el) return;
     const el = g.el; g.el = null; el.classList.add('out'); setTimeout(() => el.remove(), 300);
   }
-  function update(t, dt, { lang, playing, canSpeak, vol, vr = false }) {
+  function update(t, dt, { lang, playing, canSpeak, vol, vr = false, duck = false }) {
     loadIndex(lang);
     const w = viewport.clientWidth, h = viewport.clientHeight;
     const camPos = camera.getWorldPosition(cp);
@@ -107,7 +109,8 @@ export function createChatter(story, cast, box, camera, viewport, scene) {
         // облачко держится над говорящим, чуть уменьшаясь с расстоянием
         const s = Math.max(0.72, Math.min(1, 9 / g.pos[2]));
         g.el.style.transform = `translate(${g.pos[0]}px, ${g.pos[1]}px) translate(-50%, -100%) scale(${s.toFixed(3)})`;
-        if (g.sprite) { g.sprite.position.copy(g.headPos); g.el.style.display = vr ? 'none' : ''; }
+        g.el.style.opacity = fall(g.pos[2], NEAR).toFixed(2);
+        if (g.sprite) { g.sprite.position.copy(g.headPos); g.sprite.material.transparent = true; g.sprite.material.opacity = fall(g.pos[2], NEAR); g.el.style.display = vr ? 'none' : ''; }
         if (playing) g.until -= dt;
         if (g.until <= 0) { hide(g); g.next = 1.6 + Math.random() * 3.2; }
       } else if (playing) {
@@ -115,9 +118,11 @@ export function createChatter(story, cast, box, camera, viewport, scene) {
         if (g.next <= 0) { say(g, lang, canSpeak, vol, vr); if (vr) g.el.style.display = 'none'; g.el.style.transform = `translate(${g.pos[0]}px, ${g.pos[1]}px) translate(-50%, -100%)`; }
       }
     }
+    // громкость голоса: по расстоянию до говорящего; пока говорит рассказчик — почти шёпотом
+    if (audio && audioG) { const d = audioG.el ? audioG.pos[2] : HEAR; audio.volume = Math.min(1, 0.55 * vol * fall(d, HEAR) * (duck ? 0.18 : 1)); }
     if (audio && !playing) audio.pause();
     else if (audio && playing && audio.paused) audio.play().catch(() => {});
   }
-  function reset() { for (const g of groups) hide(g); if (audio) { audio.pause(); audio = null; } }
+  function reset() { for (const g of groups) hide(g); if (audio) { audio.pause(); audio = null; audioG = null; } }
   return { update, reset, speaking: () => !!audio };
 }

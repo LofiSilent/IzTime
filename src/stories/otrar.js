@@ -410,6 +410,8 @@ export const otrar = {
   draftNote: 'Ход событий — по Джувайни (пер. Абусеитовой). Облик города, лица и численность на экране — реконструкция.',
   env: '/models/otrar_city.glb',
   meta: '/models/otrar_meta.json',
+  // мост у главных ворот (настил 6,4 м) над рвом: по нему люди идут не шире 2,7 м от оси
+  bridges: [{ x0: -2.6, x1: 2.6, z0: 15.4, z1: 27.8, near: 14 }],
   groundAt,
   subtitles: otrarSubs,
   // озвучка текста v3 по языкам: otrar-v4 — Harry (ElevenLabs), otrar-v3 — Gemini

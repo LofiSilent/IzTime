@@ -489,9 +489,10 @@ button { font: inherit; }
 .quiz { position: absolute; inset: 0; z-index: 30; display: grid; place-items: center; padding: 16px; background: radial-gradient(ellipse at center, rgba(12, 9, 6, .55), rgba(12, 9, 6, .82)); backdrop-filter: blur(6px); animation: qzFade .3s ease both; }
 .quiz.hidden { display: none; }
 /* вопрос «в кадре»: сцена видна, карточка прижата к краю */
-.quiz.scene { background: linear-gradient(90deg, rgba(12, 9, 6, .05) 30%, rgba(12, 9, 6, .6)); backdrop-filter: none; justify-items: end; }
+.quiz.scene { background: linear-gradient(90deg, rgba(12, 9, 6, .05) 30%, rgba(12, 9, 6, .6)); backdrop-filter: none; justify-items: end; align-items: start; padding-top: 72px; padding-bottom: 96px; }
+.quiz.scene .qz-card { max-height: 100%; animation: none; }
 .quiz.scene .qz-card { width: min(520px, 100%); background: color-mix(in srgb, var(--card-bg) 92%, transparent); backdrop-filter: blur(10px); }
-@media (max-width: 760px) { .quiz.scene { align-items: end; justify-items: center; background: linear-gradient(180deg, transparent 25%, rgba(12, 9, 6, .6)); } .quiz.scene .qz-card { max-height: 62%; } }
+@media (max-width: 760px) { .quiz.scene { align-items: start; padding-top: 42%; justify-items: center; background: linear-gradient(180deg, transparent 25%, rgba(12, 9, 6, .6)); } .quiz.scene .qz-card { max-height: 100%; } }
 .qz-frame { color: var(--accent); font-weight: 700; }
 .qz-pts b { color: var(--text); font-size: 15px; }
 .qz-timer { height: 3px; border-radius: 9px; background: var(--raised); margin: 8px 0 2px; overflow: hidden; }

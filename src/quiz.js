@@ -113,7 +113,9 @@ export function createQuizDOM(root, game, { lang, onClose, onWatch, onFinish, be
     body.querySelector('.qz-q').textContent = Q.q[L] || Q.q.ru;
     if (Q.type !== 'tf') body.querySelectorAll('.qz-opt span').forEach((el, k) => { el.textContent = game.optText(Q.opts[k], L); });
     if (s.answered) body.querySelector('.qz-why span').textContent = Q.why[L] || Q.why.ru;
-    body.querySelector('.qz-opt:not(.gone)')?.focus({ preventScroll: true });
+    // карточка не прыгает: после ответа прокручиваем к пояснению и кнопке «Дальше», вопрос остаётся на месте
+    if (s.answered) { const c = body.closest('.qz-card'); c.scrollTo({ top: c.scrollHeight, behavior: 'smooth' }); }
+    else { body.closest('.qz-card').scrollTop = 0; body.querySelector('.qz-opt:not(.gone)')?.focus({ preventScroll: true }); }
   }
   body.addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return;

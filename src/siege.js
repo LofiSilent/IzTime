@@ -58,7 +58,55 @@ const puff = (() => {
   return new THREE.CanvasTexture(c);
 })();
 
+// ---------- звук (синтез WebAudio, без файлов): удар бревна, треск досок, обрушение, свист стрел ----------
+function createSiegeSound() {
+  let ac = null, out = null, noiseBuf = null;
+  const ctx = () => {
+    if (!ac) { const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null; ac = new AC(); out = ac.createGain(); out.connect(ac.destination);
+      noiseBuf = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
+    if (ac.state === 'suspended') ac.resume();
+    return ac;
+  };
+  const noise = (at, len, type, freq, vol, q = 0.8, sweepTo) => {
+    const src = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
+    src.buffer = noiseBuf; f.type = type; f.frequency.setValueAtTime(freq, at); f.Q.value = q; if (sweepTo) f.frequency.exponentialRampToValueAtTime(sweepTo, at + len);
+    g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(vol, at + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, at + len);
+    src.connect(f).connect(g).connect(out); src.start(at, Math.random()); src.stop(at + len + 0.05);
+  };
+  const thump = (at, f0, f1, len, vol) => {
+    const o = ac.createOscillator(), g = ac.createGain(); o.frequency.setValueAtTime(f0, at); o.frequency.exponentialRampToValueAtTime(f1, at + len);
+    g.gain.setValueAtTime(vol, at); g.gain.exponentialRampToValueAtTime(0.0001, at + len); o.connect(g).connect(out); o.start(at); o.stop(at + len + 0.02);
+  };
+  let vol = 1;
+  return {
+    setVolume(v) { vol = v; if (out) out.gain.value = v; },
+    // скрип канатов, когда бревно отводят назад
+    creak() { if (!ctx() || vol <= 0) return; const t = ac.currentTime; for (let k = 0; k < 3; k++) noise(t + k * 0.11, 0.16, 'bandpass', 700 + k * 120, 0.05, 9); },
+    // удар: глухой «бум» бревна о дерево + треск досок; чем сильнее повреждены ворота, тем больше треска
+    hit(k = 0) {
+      if (!ctx() || vol <= 0) return; const t = ac.currentTime;
+      thump(t, 95, 38, 0.6, 0.9); thump(t, 180, 60, 0.18, 0.5);
+      noise(t, 0.35, 'lowpass', 900, 0.6, 0.7, 200);
+      for (let n = 0; n < 2 + Math.round(k * 6); n++) noise(t + 0.02 + Math.random() * 0.25, 0.05 + Math.random() * 0.08, 'bandpass', 1800 + Math.random() * 2500, 0.18 + k * 0.15, 4);
+      noise(t + 0.05, 0.9, 'bandpass', 420, 0.08, 3, 260);   // дрожь створок
+    },
+    // ворота рушатся: долгий треск, грохот, осыпь
+    crash() {
+      if (!ctx() || vol <= 0) return; const t = ac.currentTime;
+      thump(t, 70, 28, 1.6, 1.0); noise(t, 1.8, 'lowpass', 1400, 0.7, 0.6, 120);
+      for (let n = 0; n < 26; n++) noise(t + Math.random() * 1.4, 0.04 + Math.random() * 0.1, 'bandpass', 1200 + Math.random() * 3500, 0.25, 5);
+      thump(t + 0.9, 60, 30, 0.9, 0.8); noise(t + 0.9, 1.2, 'lowpass', 700, 0.5, 0.6, 150);   // створка падает на камень
+    },
+    // залп: свист стрел и стук наконечников о навес
+    arrows() {
+      if (!ctx() || vol <= 0) return; const t = ac.currentTime;
+      for (let n = 0; n < 7; n++) { const d = Math.random() * 0.5; noise(t + d, 0.5, 'bandpass', 3200, 0.07, 6, 900); noise(t + d + 0.75, 0.05, 'bandpass', 1500, 0.22, 3); }
+    },
+  };
+}
+
 export function createSiege(scene) {
+  const snd = createSiegeSound();
   // город в модели поднят: настил моста и порог ворот — на высоте ~4 м
   const BASE = 3.98;
   const root = new THREE.Group(); root.position.y = BASE; root.visible = false; scene.add(root);
@@ -137,17 +185,17 @@ export function createSiege(scene) {
     st.hits = Math.min(HITS, st.hits + 1);
     const k = st.hits / HITS;
     pt.draw(st.hits);
-    if (!quiet) { burst(10 + st.hits * 2, tmp.set(0, 1.5, GATE_Z + 0.15), 1.2, 1); st.shake = 0.12 + k * 0.18; }
+    if (!quiet) { burst(10 + st.hits * 2, tmp.set(0, 1.5, GATE_Z + 0.15), 1.2, 1); st.shake = 0.12 + k * 0.18; snd.hit(k); }
     for (const l of leaves) { l.base = k * 0.09; if (!quiet) l.vel += 0.9 + k; else l.ang = l.base; }   // створки прогибаются внутрь и пружинят
     bar.rotation.z = (Math.random() - 0.5) * k * 0.2; bar.position.y = 1.7 - k * 0.25;
     if (st.hits >= HITS) breakGate(quiet);
   }
   function breakGate(quiet) {
     st.broken = true; st.breakT = 0; bar.visible = false;
-    if (!quiet) { burst(36, tmp.set(0, 1.8, GATE_Z + 0.2), 3, 1.6); st.shake = 0.45; }
+    if (!quiet) { burst(36, tmp.set(0, 1.8, GATE_Z + 0.2), 3, 1.6); st.shake = 0.45; snd.crash(); }
   }
   // верный ответ: размах и удар
-  function hit(instant) { if (instant) { if (!st.broken) impact(true); return; } if (st.broken) { burst(6, tmp.set(0, 1.4, GATE_Z), 2, 0.6); return; } st.anim = 0.0001; st.animKind = 'hit'; }
+  function hit(instant) { if (instant) { if (!st.broken) impact(true); return; } if (st.broken) { burst(6, tmp.set(0, 1.4, GATE_Z), 2, 0.6); return; } if (st.anim > 0 && st.animKind === 'hit' && !st.hitDone) impact(); st.anim = 0.0001; st.animKind = 'hit'; st.hitDone = false; snd.creak(); }
   // ошибка: залп стрел со стены по навесу
   function miss() {
     for (let k = 0; k < 7; k++) {
@@ -155,7 +203,7 @@ export function createSiege(scene) {
       a.a.set((Math.random() - 0.5) * 12, 10 + Math.random(), 13.5); a.b.set((Math.random() - 0.5) * 2.2, 2.7 + Math.random() * 0.5, R0 + (Math.random() - 0.5) * 4);
       a.u = 0; a.dur = 0.7 + Math.random() * 0.3; a.delay = Math.random() * 0.5; a.on = true; a.stuck = false;
     }
-    st.anim = 0.0001; st.animKind = 'recoil';
+    st.anim = 0.0001; st.animKind = 'recoil'; snd.arrows();
   }
   function update(dt) {
     if (!root.visible) return null;
@@ -223,5 +271,5 @@ export function createSiege(scene) {
   function setActive(on) { root.visible = on; if (on) reset(); }
   // кадр для игры: ворота слева, справа место под карточку вопроса
   const cam = { pos: new THREE.Vector3(-9.5, BASE + 2.6, 35), look: new THREE.Vector3(4.2, BASE + 2.4, 17.5), fov: 42 };
-  return { setActive, hit, miss, reset, update, cam, state: st, get active() { return root.visible; } };
+  return { setActive, hit, miss, reset, update, cam, state: st, setVolume: snd.setVolume, get active() { return root.visible; } };
 }

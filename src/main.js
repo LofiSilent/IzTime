@@ -570,6 +570,7 @@ const SIEGE_T = 322;   // ясный день, войско уже у город
 const siege = createSiege(scene);
 let camBeforeQuiz = null;
 function startSiegeScene() {
+  siege.setVolume(voice.on ? voice.vol : 0);
   siege.setActive(true);
   seek(SIEGE_T); setPlaying(false);
   if (camBeforeQuiz == null) camBeforeQuiz = camMode;
@@ -962,7 +963,7 @@ function frame() {
       if (sh > 0 && camMode === 'manual' && !inVR()) { camera.position.x += Math.sin(clockTime * 47) * sh * 0.5; camera.position.y += Math.sin(clockTime * 61) * sh * 0.4; }
     }
     if (!inVR()) updateMarkers(dt); // в шлеме меток нет, а проверка «не загорожена ли метка» — луч по всему городу
-    if (inPlayer()) current.chatter?.update(t, dt * speed, { vr: inVR(), lang: getLang(), playing, vol: voice.vol, canSpeak: voice.on && (!voice.audio || voice.audio.paused || voice.audio.ended) });
+    if (inPlayer()) current.chatter?.update(t, dt * speed, { vr: inVR(), lang: getLang(), playing, vol: voice.vol, canSpeak: voice.on && (!voice.audio || voice.audio.paused || voice.audio.ended), duck: !!(voice.audio && !voice.audio.paused && !voice.audio.ended) });
     world.updateClouds(dt);
     // атмосфера: тише на паузе и при выключенной озвучке, гул — в сценах с дрожью камеры
     let tension = 0; for (const [a, b] of current.story.shake || []) if (t > a && t < b) tension = Math.min(1, (t - a) / 3, (b - t) / 3);
@@ -1160,7 +1161,13 @@ const offline = {
   begin(w, h) { renderer.setAnimationLoop(null); renderer.setPixelRatio(1); renderer.setSize(w, h, false); composer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix(); setPlaying(false); voiceStop(); camMode = 'director'; },
   seek(sec) { seek(sec); voiceStop(); },
   // один кадр: история сдвигается на dt секунд
-  frame(dt) { t = Math.min(current.story.duration, t + dt); clockTime += dt; tick(dt); applyCamera(clockTime); world.updateClouds(dt); composer.render(); return renderer.domElement; },
+  frame(dt, real = dt) {
+    t = Math.min(current.story.duration, t + dt); clockTime += real; tick(dt); applyCamera(clockTime);
+    if (siege.active) { const sh = siege.update(real); if (sh > 0 && camMode === 'manual') { camera.position.x += Math.sin(clockTime * 47) * sh * 0.5; camera.position.y += Math.sin(clockTime * 61) * sh * 0.4; } }
+    world.updateClouds(real); composer.render(); return renderer.domElement;
+  },
+  muteSiege() { siege.setVolume(0); },
+  manual(p, l, fov = 40) { manual.pos.set(...p); manual.look.set(...l); manual.fov = fov; camMode = 'manual'; },
   // свободная камера: облёт вокруг точки (для показа в ролике)
   orbit({ target, theta, phi, radius }) { camMode = 'orbit'; orbit.target.set(...target); orbit.theta = theta; orbit.phi = phi; orbit.radius = radius; },
   director() { camMode = 'director'; },

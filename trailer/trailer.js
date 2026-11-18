@@ -192,24 +192,24 @@ seg(10, { e: 2, scene: 100, tr: 'whipR', impact: 0.9,
     bub(640, 470, 'Покупательница', 'Почём этот кувшин?', t - 1.6);
     words(c, 'Город говорит', 140, 850, t - 0.3, { size: 100 }); words(c, 'на трёх языках', 140, 955, t - 0.7, { size: 100, color: AMBER });
   } });
-// викторина в конце истории
-seg(10, { e: 2, tr: 'up', impact: 1.0, draw(c, t) {
-  c.fillStyle = DARK; c.fillRect(0, 0, W, H); glow(c, 1300, 500, 900, 'rgba(224,164,88,0.2)');
-  text(c, 'ПРОВЕРЬ СЕБЯ', 120, 250, { size: 28, font: SANS, weight: 700, color: AMBER, ls: 8, alpha: ease(t / 0.3), shadow: false });
-  words(c, 'Викторина', 120, 370, t - 0.1, { size: 100 }); words(c, 'после истории', 120, 480, t - 0.4, { size: 100, color: AMBER });
-  const x0 = 1000, a = ease((t - 0.3) / 0.4);
-  c.save(); c.globalAlpha = a; c.fillStyle = 'rgba(30,26,23,0.96)'; rr(c, x0, 190, 780, 700, 30); c.fill(); c.strokeStyle = 'rgba(224,164,88,0.5)'; c.lineWidth = 2; c.stroke(); c.restore();
-  text(c, 'Через какие ворота ушёл Карача?', x0 + 50, 290, { size: 38, font: SANS, weight: 700, alpha: a, shadow: false });
-  ['Суфи-хане', 'Бухарские', 'Речные', 'Царские'].forEach((o, k) => {
-    const y = 350 + k * 120, ok = k === 0 && t > 2.4, kk = ease((t - 0.6 - k * 0.15) / 0.3);
-    c.save(); c.globalAlpha = kk; c.fillStyle = ok ? 'rgba(76,175,125,0.35)' : 'rgba(255,255,255,0.07)'; rr(c, x0 + 50, y, 680, 96, 18); c.fill();
-    if (ok) { c.strokeStyle = '#4caf7d'; c.lineWidth = 3; c.stroke(); } c.restore();
-    text(c, 'ABCD'[k], x0 + 92, y + 62, { size: 34, font: SANS, weight: 800, color: AMBER, alpha: kk, shadow: false });
-    text(c, o, x0 + 160, y + 62, { size: 36, font: SANS, weight: 500, alpha: kk, shadow: false });
-  });
-  if (t > 2.4) { const k = ease((t - 2.4) / 0.3); text(c, '★ ★ ★', x0 + 390, 860, { size: 54, align: 'center', color: '#f3c14b', alpha: k, shadow: false }); }
-  text(c, 'На экране и в VR', 120, 600, { size: 40, font: SANS, weight: 500, color: SOFT, alpha: ease((t - 1.2) / 0.5), shadow: false });
-} });
+// викторина-осада: верный ответ — удар тарана; на седьмом ударе ворота рушатся
+const SIEGE_HITS = [0.4, 2.1, 3.8];   // 4 удара уже нанесены к началу кадра, эти три — 5-й, 6-й и 7-й
+seg(14, { e: 2, scene: 322, speed: 0.4, tr: 'up', impact: 1.0,
+  cam: [[-10.5, 6.6, 35], [-2.0, 6.0, 17.5], 42],
+  enter() { const sg = window.iztime.siege; sg.setActive(true); for (let k = 0; k < 4; k++) sg.hit(true); this.fired = 0; },
+  leave() { window.iztime.siege.setActive(false); },
+  tick(lt) { const sg = window.iztime.siege; while (this.fired < SIEGE_HITS.length && lt >= SIEGE_HITS[this.fired]) { sg.hit(); this.fired++; } },
+  draw(c, t) {
+    gradLeft(c, 0.8, 900);
+    text(c, 'ПРОВЕРЬ СЕБЯ', 140, 330, { size: 28, font: SANS, weight: 700, color: AMBER, ls: 8, alpha: ease(t / 0.3), shadow: false });
+    words(c, 'Верный ответ —', 140, 450, t - 0.1, { size: 84 }); words(c, 'удар тарана', 140, 550, t - 0.35, { size: 84, color: AMBER });
+    text(c, 'Семь ударов — и ворота Отрара падут', 140, 640, { size: 36, font: SANS, weight: 500, color: SOFT, alpha: ease((t - 0.8) / 0.5), shadow: false });
+    // шкала ударов
+    const hits = 4 + SIEGE_HITS.filter((h) => t >= h + 0.6).length, a = ease((t - 0.3) / 0.4);
+    text(c, 'ВОРОТА', 140, 735, { size: 24, font: SANS, weight: 800, color: SOFT, ls: 4, alpha: a, shadow: false });
+    for (let k = 0; k < 7; k++) { c.save(); c.globalAlpha = a; c.fillStyle = k < hits ? AMBER : 'rgba(255,255,255,0.14)'; rr(c, 290 + k * 62, 712, 52, 24, 6); c.fill(); c.restore(); }
+    if (hits >= 7) { const k = ease((t - SIEGE_HITS[2] - 0.6) / 0.3); text(c, 'Ворота пали!', 140, 820, { size: 52, font: SANS, weight: 800, color: '#e07a4a', alpha: k, shadow: false }); }
+  } });
 seg(8, { e: 2, scene: 944, tr: 'glitch', impact: 0.9, draw(c, t) {
   gradLeft(c, 0.75, 1100); label(c, 'META QUEST', 140, 430, t);
   words(c, 'Гуляй в VR', 140, 560, t - 0.2, { size: 130 });
@@ -260,6 +260,19 @@ async function renderAudio() {
   const impact = (at, vol) => { const o = ac.createOscillator(), g = ac.createGain(); o.frequency.setValueAtTime(110, at); o.frequency.exponentialRampToValueAtTime(30, at + 0.7); g.gain.setValueAtTime(0.9 * vol, at); g.gain.exponentialRampToValueAtTime(0.0001, at + 1.6); o.connect(g).connect(music); o.start(at); o.stop(at + 1.7); nz(at, 0.5, 'lowpass', 2200, 0.5 * vol, music); nz(at, 1.4, 'highpass', 6000, 0.12 * vol, music); };
   const riser = (a, b) => { const n = ac.createBufferSource(); n.buffer = noise; n.loop = true; const g = ac.createGain(), f = ac.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 1.4; f.frequency.setValueAtTime(250, a); f.frequency.exponentialRampToValueAtTime(7000, b); g.gain.setValueAtTime(0.0001, a); g.gain.exponentialRampToValueAtTime(0.34, b); g.gain.setValueAtTime(0.0001, b + 0.01); n.connect(f).connect(g).connect(music); n.start(a); n.stop(b + 0.03); };
   IMPACTS.forEach(([at, v]) => impact(at, v));
+  // осада: скрип при замахе, удар бревна с треском досок, на седьмом — обрушение ворот
+  const sg = SEGS.find((x) => x.enter && x.cam);
+  if (sg) SIEGE_HITS.forEach((h, n) => {
+    const at = sg.a + h, hit = at + 0.6;
+    for (let k = 0; k < 3; k++) nz(at + k * 0.11, 0.16, 'bandpass', 700 + k * 120, 0.05, music, 9);
+    impact(hit, 0.9); nz(hit, 0.35, 'lowpass', 900, 0.5, music, 0.7);
+    for (let k = 0; k < 4 + n * 3; k++) nz(hit + 0.02 + Math.random() * 0.25, 0.05 + Math.random() * 0.08, 'bandpass', 1800 + Math.random() * 2500, 0.22, music, 4);
+    if (n === SIEGE_HITS.length - 1) {
+      impact(hit + 0.05, 1.3); nz(hit, 1.8, 'lowpass', 1400, 0.6, music, 0.6);
+      for (let k = 0; k < 26; k++) nz(hit + Math.random() * 1.4, 0.04 + Math.random() * 0.1, 'bandpass', 1200 + Math.random() * 3500, 0.22, music, 5);
+      impact(hit + 0.9, 0.9);
+    }
+  });
   // нарастания перед сменой энергии
   SEGS.forEach((s, i) => { const p = SEGS[i - 1]; if (p && s.e > p.e && s.e >= 2) riser(Math.max(p.a, s.a - 4 * B), s.a); });
   riser(0.3, SEGS[1].a);
@@ -295,10 +308,11 @@ function drawFrame(t, dt) {
   const s = segAt(t), lt = t - s.a, o = window.iztime.offline;
   if (curSeg && curSeg !== s) pctx.drawImage(scn, 0, 0);               // последний кадр прошлой сцены — для перехода
   if (s.scene !== undefined) {
-    if (curSeg !== s) { o.seek(s.scene); if (!s.orbit) o.director(); }
+    if (curSeg !== s) { curSeg?.leave?.(); o.seek(s.scene); if (s.cam) o.manual(...s.cam); else if (!s.orbit) o.director(); s.enter?.(); }
     if (s.orbit) o.orbit(s.orbit(lt));
+    s.tick?.(lt);
     const sp = typeof s.speed === 'function' ? s.speed(lt) : (s.speed ?? 1);
-    sctx.drawImage(o.frame(dt * sp), 0, 0, W, H);
+    sctx.drawImage(o.frame(dt * sp, dt), 0, 0, W, H);
   }
   curSeg = s; s.draw(sctx, lt);
   // сборка кадра: переход от прошлой сцены (картинка внутри сцены не дёргается)
@@ -336,7 +350,7 @@ async function prepare() {
   const i = st.subtitles.findIndex((c) => c[2].startsWith('Так продолжалось целый месяц'));
   const idx = await Promise.all(LANGS.map(([, l]) => fetch(`/audio/${vdir(l)}/${l}/index.json`).then((r) => r.json())));
   snip = i >= 0 && idx.every((d) => d[i]) ? { cue: st.subtitles[i], file: idx.map((d) => d[i].file), dur: idx.map((d) => d[i].dur) } : null;
-  window.iztime.offline.begin(W, H); curSeg = null; pctx.fillStyle = '#000'; pctx.fillRect(0, 0, W, H);
+  window.iztime.offline.begin(W, H); window.iztime.offline.muteSiege(); curSeg = null; pctx.fillStyle = '#000'; pctx.fillRect(0, 0, W, H);
 }
 const save = (name, blob) => fetch(`/api/dev-save?name=${name}`, { method: 'POST', body: blob }).then((r) => r.status);
 
@@ -344,7 +358,7 @@ export async function preview(times) {
   await prepare(); const res = [];
   for (const t of times) {
     const s = segAt(t), o = window.iztime.offline; curSeg = null;
-    if (s.scene !== undefined) { o.seek(s.scene); if (s.orbit) o.orbit(s.orbit(0)); else o.director(); const sp = typeof s.speed === 'function' ? 1 : (s.speed ?? 1); for (let k = 0; k < Math.min(45, (t - s.a) * FPS); k++) o.frame(sp / FPS); curSeg = s; }
+    if (s.scene !== undefined) { window.iztime.siege.setActive(false); o.seek(s.scene); if (s.orbit) o.orbit(s.orbit(0)); else if (s.cam) o.manual(...s.cam); else o.director(); s.enter?.(); const sp = typeof s.speed === 'function' ? 1 : (s.speed ?? 1); const n = Math.round((t - s.a) * FPS); for (let k = 0; k < n; k++) { s.tick?.(k / FPS); o.frame(sp / FPS, 1 / FPS); } curSeg = s; }
     drawFrame(t, 1 / FPS);
     const b = await new Promise((r) => cv.toBlob(r, 'image/png')); res.push(await save(`p_${String(Math.round(t * 10)).padStart(4, '0')}.png`, b));
   }
