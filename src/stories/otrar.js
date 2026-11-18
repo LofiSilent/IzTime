@@ -259,7 +259,7 @@ const actors = [
     path: [[0, 20.0, 75.2]], clip: 'PickUp_Table', idle: 'PickUp_Table', vis: [40, 214] },
   { id: 'mudMixer', kind: 'character', model: 'porter', pal: 'porter', count: 1, seed: 142, faceTo: [11.2, 73.6],
     path: [[0, 10.4, 72.8]], clip: 'Fixing_Kneeling', idle: 'Fixing_Kneeling', vis: [40, 214] },
-  { id: 'brickCarrier', kind: 'character', model: 'porter', pal: 'porter', count: 2, cols: 1, spacing: 0, jitter: 0.2, seed: 143, stagger: 4,
+  { id: 'brickCarrier', kind: 'character', model: 'citizen_m', pal: 'citizen', carry: 'hod', count: 2, cols: 1, spacing: 0, jitter: 0.2, seed: 143, stagger: 4,
     path: pingpong(22.6, 19.9, 76.8, 40, 8, 214, 'Walk_Loop'), clip: 'Walk_Loop', idle: 'PickUp_Table', vis: [40, 214] },
 
   // ===== караван =====

@@ -4,16 +4,16 @@ import * as THREE from 'three';
 
 // материал из модели → набор текстур, оттенок, сколько метров покрывает фото, сила рельефа
 const MAP = {
-  adobe_a: { set: 'clay_block_wall', tint: 0xffffff, bright: 1.3, tile: 3, size: 2.2, n: 1.0 },
-  adobe_b: { set: 'clay_block_wall', tint: 0xf0dcc4, bright: 1.15, tile: 3, size: 2.2, n: 1.0 },
-  adobe_d: { set: 'clay_plaster', tint: 0xcdb497, tile: 3, size: 2.0, n: 0.8 },
-  plaster: { set: 'damaged_plaster', tint: 0xf3eadb, tile: 3.5, size: 2.0, n: 0.7 },
-  plaster_w: { set: 'clay_plaster', tint: 0xf0dcc0, tile: 3.5, size: 2.0, n: 0.7 },
-  brick: { set: 'clay_block_wall', tint: 0xf6dcb4, bright: 1.35, tile: 2, size: 1.3, n: 1.1 },
+  adobe_a: { set: 'clay_block_wall', tint: 0xffffff, bright: 1.3, tile: 3, size: 2.2, n: 1.0, wear: 1.0 },
+  adobe_b: { set: 'clay_block_wall', tint: 0xf0dcc4, bright: 1.15, tile: 3, size: 2.2, n: 1.0, wear: 1.0 },
+  adobe_d: { set: 'clay_plaster', tint: 0xcdb497, tile: 3, size: 2.0, n: 0.8, wear: 0.9 },
+  plaster: { set: 'damaged_plaster', tint: 0xf3eadb, tile: 3.5, size: 2.0, n: 0.7, wear: 1.0 },
+  plaster_w: { set: 'clay_plaster', tint: 0xf0dcc0, tile: 3.5, size: 2.0, n: 0.7, wear: 1.0 },
+  brick: { set: 'clay_block_wall', tint: 0xf6dcb4, bright: 1.35, tile: 2, size: 1.3, n: 1.1, wear: 0.8 },
   packed: { set: 'raked_dirt', tint: 0xe8d6b8, tile: 4, size: 3.0, n: 0.8 },
-  cobble: { set: 'cobblestone_floor_01', tint: 0xf0e2c8, tile: 3, size: 2.5, n: 1.0 },
-  wood: { set: 'medieval_wood', tint: 0xffffff, tile: 2, size: 1.5, n: 0.8 },
-  wood_d: { set: 'dark_wooden_planks', tint: 0xffffff, tile: 2, size: 1.5, n: 0.8 },
+  cobble: { set: 'cobblestone_floor_01', tint: 0xf0e2c8, tile: 3, size: 2.5, n: 1.0, wear: 0.5 },
+  wood: { set: 'medieval_wood', tint: 0xffffff, tile: 2, size: 1.5, n: 0.8, wear: 0.6 },
+  wood_d: { set: 'dark_wooden_planks', tint: 0xffffff, tile: 2, size: 1.5, n: 0.8, wear: 0.5 },
   ground: { set: 'dry_ground_01', tint: 0xffffff, tile: 9, size: 3.5, n: 0.9 },
 };
 
@@ -44,6 +44,39 @@ function leaves() {
   }
   leafTex = new THREE.CanvasTexture(c); leafTex.wrapS = leafTex.wrapT = THREE.RepeatWrapping; leafTex.colorSpace = THREE.SRGBColorSpace; leafTex.repeat.set(2, 2);
   return leafTex;
+}
+
+// Износ: пятна выгорания и сырости, подтёки, потемнение у основания стен, мелкая грязь.
+// Считается по мировым координатам — соседние дома отличаются, повтор плитки не читается.
+function weather(m, k) {
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWW;')
+      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+      varying vec3 vWW;
+      float wh(vec3 p){ return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+      float wn(vec3 p){ vec3 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
+        return mix(mix(mix(wh(i), wh(i+vec3(1,0,0)), f.x), mix(wh(i+vec3(0,1,0)), wh(i+vec3(1,1,0)), f.x), f.y),
+                   mix(mix(wh(i+vec3(0,0,1)), wh(i+vec3(1,0,1)), f.x), mix(wh(i+vec3(0,1,1)), wh(i+vec3(1,1,1)), f.x), f.y), f.z); }
+      float wf(vec3 p){ return wn(p) * 0.55 + wn(p * 2.1) * 0.3 + wn(p * 4.3) * 0.15; }`)
+      .replace('#include <map_fragment>', `#include <map_fragment>
+      {
+        float big = wf(vWW * 0.08);                         // крупный разнотон: стены разного «возраста»
+        float blot = smoothstep(0.55, 0.8, wf(vWW * 0.45 + 3.1));   // пятна сырости
+        float streak = smoothstep(0.62, 0.9, wn(vec3(vWW.x * 2.2 + vWW.z * 2.2, vWW.y * 0.18, 0.0)));  // подтёки сверху вниз
+        float dy = min(min(abs(vWW.y), abs(vWW.y - 4.0)), abs(vWW.y - 11.0)); // уровни земли: степь, плато, цитадель
+        float base = 1.0 - smoothstep(0.0, 0.9, dy) ;                     // у основания стен — грязь и сырость
+        float grime = wn(vWW * 3.7);
+        vec3 w = vec3(1.0);
+        w *= mix(0.86, 1.1, big);
+        w *= mix(1.0, 0.78, blot * ${k.toFixed(2)});
+        w *= mix(1.0, 0.82, streak * ${k.toFixed(2)});
+        w *= mix(1.0, 0.7, base * ${k.toFixed(2)});
+        w *= 0.93 + 0.12 * grime;
+        diffuseColor.rgb *= w;
+      }`);
+  };
+  m.customProgramCacheKey = () => 'wear-' + k;
 }
 
 export function applyPBR(root, renderer) {
@@ -77,6 +110,7 @@ export function applyPBR(root, renderer) {
     m.roughness = 1; m.metalness = 0;
     m.bumpMap = null;
     m.color.set(cfg.tint).multiplyScalar(cfg.bright || 1);
+    if (cfg.wear) weather(m, cfg.wear);
     m.needsUpdate = true;
   });
 }

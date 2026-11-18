@@ -317,6 +317,16 @@ export async function buildCast(story, group) {
   const actors = [];
   const rand = rng(1234);
 
+  // Люди и кони не возникают «из воздуха»: путь продлевается назад (и вперёд для исчезающих) на десятки метров,
+  // поэтому появление и исчезновение происходят далеко, за пределами того, что видно в кадре.
+  for (const spec of story.actors || []) {
+    if (spec._ext || !spec.path || spec.path.length < 2) continue;
+    spec._ext = true;
+    const L = spec.kind === 'rider' ? 90 : 45;
+    const ext = (a, b, sign) => { const dx = b[1] - a[1], dz = b[2] - a[2], d = Math.hypot(dx, dz), dt = b[0] - a[0]; if (d < 0.5 || dt <= 0) return null; const v = d / dt; return [a[0] - sign * (L / v), a[1] - sign * dx / d * L, a[2] - sign * dz / d * L, a[3]]; };
+    if (spec.appear) { const e = ext(spec.path[0], spec.path[1], 1); if (e) { spec.path.unshift(e); if (spec.vis) spec.vis = [Math.min(spec.vis[0], e[0]), spec.vis[1]]; } }
+    if (spec.vanish) { const n = spec.path.length, a = spec.path[n - 2], b = spec.path[n - 1]; const e = ext(b, a, 1); if (e) { e[0] = b[0] + (b[0] - e[0]); e[3] = undefined; spec.path.push(e); if (spec.vis) spec.vis = [spec.vis[0], Math.max(spec.vis[1], e[0])]; } }
+  }
   for (const spec of story.actors || []) {
     const count = spec.count || 1;
     const cols = spec.cols || count;
@@ -339,6 +349,15 @@ export async function buildCast(story, group) {
         shadows(obj);
         obj.traverse((o) => { if (o.isMesh) o.frustumCulled = true; });
         const w = new THREE.Group(); w.add(obj);
+        // ноша: заплечные носилки с кирпичами (стройка)
+        if (spec.carry === 'hod') {
+          const hod = new THREE.Group();
+          const board = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.04, 0.5), new THREE.MeshStandardMaterial({ color: 0x5a3f28, roughness: 0.9 }));
+          hod.add(board);
+          const bm = new THREE.MeshStandardMaterial({ color: 0xa98257, roughness: 1 });
+          for (let k = 0; k < 6; k++) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.09, 0.15), bm); b.position.set(0, 0.07 + Math.floor(k / 3) * 0.095, -0.17 + (k % 3) * 0.17); b.castShadow = true; hod.add(b); }
+          hod.position.set(0.16, 1.5, -0.02); hod.rotation.set(0, 0, -0.35); w.add(hod);
+        }
         const s = 0.94 + r() * 0.11; w.scale.setScalar(s * (spec.scale || 1));
         group.add(w);
         inst.wrapper = w; inst.mixer = new THREE.AnimationMixer(obj); inst.actions = {}; inst.active = null; inst.speedAnim = 1;

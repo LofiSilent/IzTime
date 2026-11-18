@@ -126,24 +126,38 @@ export function createWorld(viewport) {
     moon.position.copy(camW).addScaledVector(moonDir, 1250); moon.lookAt(camW);
   };
 
-  // облака: мягкие спрайты
-  const cloudTex = (() => {
-    const c = document.createElement('canvas'); c.width = c.height = 128;
-    const g = c.getContext('2d'); const gr = g.createRadialGradient(64, 64, 4, 64, 64, 62);
-    gr.addColorStop(0, 'rgba(255,255,255,0.95)'); gr.addColorStop(0.5, 'rgba(255,255,255,0.45)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
-    g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
-    return new THREE.CanvasTexture(c);
-  })();
+  // Облака: процедурный слой кучевых облаков на «бесконечно далёком» куполе (едет с камерой, как небо).
+  // Шум fbm проецируется на плоскость облаков, низ облаков темнее, край со стороны солнца светится.
+  const cloudMat = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, fog: false, side: THREE.BackSide,
+    uniforms: { uTime: { value: 0 }, uLit: { value: new THREE.Color(1, 1, 1) }, uShade: { value: new THREE.Color(0.62, 0.66, 0.74) },
+      uSun: { value: new THREE.Vector3(0, 1, 0) }, uOpacity: { value: 1 }, uCover: { value: 0.5 } },
+    vertexShader: `varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: `varying vec3 vDir; uniform float uTime, uOpacity, uCover; uniform vec3 uLit, uShade, uSun;
+      float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
+      float fbm(vec2 p){ float a = 0.5, r = 0.0; mat2 m = mat2(1.6, 1.2, -1.2, 1.6); for (int k = 0; k < 6; k++){ r += a * n(p); p = m * p; a *= 0.5; } return r; }
+      void main(){
+        vec3 d = normalize(vDir);
+        if (d.y < 0.0) discard;
+        vec2 uv = d.xz / (d.y + 0.12) * 1.4 + vec2(uTime * 0.006, uTime * 0.002);
+        float base = fbm(uv) * 0.75 + fbm(uv * 3.1 + 7.0) * 0.25;
+        float dens = smoothstep(uCover, uCover + 0.28, base);
+        if (dens < 0.003) discard;
+        // освещение: сравниваем плотность со сдвигом к солнцу — что дальше от солнца, то в тени
+        vec2 toSun = normalize(uSun.xz + 1e-4) * 0.09;
+        float occ = smoothstep(uCover, uCover + 0.35, fbm(uv + toSun) * 0.75 + fbm((uv + toSun) * 3.1 + 7.0) * 0.25);
+        float lit = clamp(1.0 - occ * 0.8 + (1.0 - dens) * 0.4, 0.0, 1.0);
+        vec3 col = mix(uShade, uLit, lit);
+        float horizon = smoothstep(0.0, 0.16, d.y);
+        gl_FragColor = vec4(col, dens * horizon * uOpacity * 0.92);
+      }`,
+  });
+  const cloudDome = new THREE.Mesh(new THREE.SphereGeometry(1100, 48, 24), cloudMat);
+  cloudDome.renderOrder = -7; cloudDome.frustumCulled = false; scene.add(cloudDome);
+  cloudDome.onBeforeRender = () => { camera.getWorldPosition(camW); cloudDome.position.copy(camW); };
   const clouds = [];
-  for (let i = 0; i < 26; i++) {
-    const m = new THREE.SpriteMaterial({ map: cloudTex, transparent: true, depthWrite: false, fog: false, opacity: 0.55 });
-    const s = new THREE.Sprite(m);
-    const a = Math.random() * Math.PI * 2, d = 120 + Math.random() * 240;
-    s.position.set(Math.cos(a) * d, 55 + Math.random() * 70, Math.sin(a) * d);
-    const sc = 50 + Math.random() * 80; s.scale.set(sc * 1.8, sc * 0.55, 1);
-    s.userData.speed = 0.4 + Math.random() * 0.8;
-    clouds.push(s); scene.add(s);
-  }
 
   // ---------- освещение от фотопанорамы неба (HDRI Poly Haven, CC0) ----------
   // Даёт мягкий отражённый свет и блики «как на улице»; яркость зависит от времени суток.
@@ -167,7 +181,7 @@ export function createWorld(viewport) {
   const gtaoRender = gtao.render.bind(gtao);
   gtao.render = (...a) => {
     const hidden = [];
-    scene.traverseVisible((o) => { if (o.isSprite || o.isPoints || o === sky) hidden.push(o); });
+    scene.traverseVisible((o) => { if (o.isSprite || o.isPoints || o === sky || o === cloudDome) hidden.push(o); });
     hidden.forEach((o) => { o.visible = false; });
     gtaoRender(...a);
     hidden.forEach((o) => { o.visible = true; });
@@ -256,21 +270,18 @@ export function createWorld(viewport) {
     // зерно ночью почти убираем: на тёмном небе оно рябит и «пачкает» звёзды
     grade.uniforms.grain.value = 0.03 * (1 - state.night * 0.8);
     const cc = C(0xffffff).lerp(skyMat.uniforms.bottom.value, 0.55 + 0.3 * state.night).multiplyScalar(1 - state.night * 0.7);
-    for (const c of clouds) c.material.color.copy(cc);
+    cloudMat.uniforms.uLit.value.copy(C(0xfff4e6).lerp(skyMat.uniforms.bottom.value, 0.25 + 0.5 * state.night).multiplyScalar(1 - state.night * 0.82));
+    cloudMat.uniforms.uShade.value.copy(cc).multiplyScalar(0.78);
+    cloudMat.uniforms.uSun.value.copy(dir);
   }
 
   function updateClouds(dt) {
     // облака видны снизу; если камера поднялась к ним или выше — они тают (сверху «пятна» на городе выглядят плохо)
     camera.getWorldPosition(camW);
-    const up = 1 - Math.min(1, Math.max(0, (camW.y - 30) / 25));
-    for (const c of clouds) c.material.opacity = 0.55 * up;
+    cloudMat.uniforms.uTime.value += dt;
     grade.uniforms.uTime.value = (grade.uniforms.uTime.value + dt) % 100;
     starMat.uniforms.uTime.value += dt;
     starMat.uniforms.uPx.value = renderer.getPixelRatio() * (renderer.xr.isPresenting ? 1.4 : 1);
-    for (const c of clouds) {
-      c.position.x += c.userData.speed * dt;
-      if (c.position.x > 380) c.position.x = -380;
-    }
   }
 
   // лёгкий режим для шлема: без теней от солнца

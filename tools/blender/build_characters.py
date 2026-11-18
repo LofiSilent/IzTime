@@ -283,7 +283,7 @@ def build(key, cfg):
     wx = max([abs(v.co.x) for i, v in enumerate(body.data.vertices) if dom[i] in TORSO and 0.97 < v.co.z < 1.05] or [0.15]) + 0.045
     wy = max([abs(v.co.y) for i, v in enumerate(body.data.vertices) if dom[i] in TORSO and 0.97 < v.co.z < 1.05] or [0.12]) + 0.045
     z_top, z_hem = 1.03, HEM[hem]
-    spread = {"knee": 1.5, "calf": 1.75, "ankle": 2.0}[hem] + flare
+    spread = {"knee": 1.6, "calf": 1.9, "ankle": 2.15}[hem] + flare
     bm = bmesh.new()
     RINGS, SEG = 7, 28
     rings = []
@@ -314,7 +314,7 @@ def build(key, cfg):
     gp, gl, gr = (skirt.vertex_groups.new(name=n) for n in ("pelvis", "thigh_l", "thigh_r"))
     for v in me.vertices:
         k = (z_top - v.co.z) / (z_top - z_hem)
-        w_leg = 0.6 * k
+        w_leg = 0.85 * min(1.0, k * 1.2)   # подол сильнее идёт за ногой — колени не протыкают ткань
         sl = min(1.0, max(0.0, 0.5 + v.co.x / 0.24))
         gp.add([v.index], 1 - w_leg, "REPLACE")
         if w_leg * sl > 0.001: gl.add([v.index], w_leg * sl, "REPLACE")
@@ -494,10 +494,10 @@ def build(key, cfg):
         elif ex == "quiver":
             # колчан на правом боку
             pp, _ = bone_world(arm, "pelvis")
-            q = add_prim("cube", (pp.x - 0.21, pp.y + 0.1, pp.z - 0.02), (0.07, 0.1, 0.42), rot=(math.radians(-14), 0, math.radians(8)))
+            q = add_prim("cube", (pp.x - 0.25, pp.y + 0.2, pp.z - 0.02), (0.07, 0.1, 0.42), rot=(math.radians(-14), 0, math.radians(8)))
             rigid_piece(arm, q, "pelvis", flat_mat("quiver", rgb(0x5a3a22), 0.7))
             for k in range(4):
-                ar = add_prim("cyl", (pp.x - 0.21 + (k - 1.5) * 0.02, pp.y + 0.08, pp.z + 0.24), (0.006, 0.006, 0.12), radius=1, depth=1)
+                ar = add_prim("cyl", (pp.x - 0.25 + (k - 1.5) * 0.02, pp.y + 0.18, pp.z + 0.24), (0.006, 0.006, 0.12), radius=1, depth=1)
                 rigid_piece(arm, ar, "pelvis", flat_mat("fletch", rgb(0xe9dfc6), 0.9))
         elif ex == "scabbard":
             pp, _ = bone_world(arm, "pelvis")

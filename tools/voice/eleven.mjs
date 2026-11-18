@@ -78,7 +78,7 @@ for (const i of ids) {
   // --text= заменяет текст для голоса (только для одной фразы): например, упростить кавычки и дефисы,
   // если модель на них сбивается. Субтитры при этом не меняются.
   let text = (ids.length === 1 && opt('text', '')) || otrarSubs[i][COL];
-  if (lang === 'ru') text = text.replace(/Отрар/g, 'О́трар'); // без ударения звучит как «Атрар»
+  if (lang === 'ru') text = text.replace(/Отрар/g, 'О́трар').replace(/отрар/g, 'о́трар'); // без ударения звучит как «Атрар»
   const name = String(i).padStart(3, '0');
   const mp3 = path.join(TMP, `${name}.mp3`), wavF = path.join(TMP, `${name}.wav`), out = path.join(OUT, `${name}.m4a`);
   const audio = await tts(text);

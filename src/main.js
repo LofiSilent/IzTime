@@ -551,17 +551,20 @@ function ensureQuiz() {
   if (quizFor !== current.story.id) {
     quizFor = current.story.id;
     quizGame = createQuizGame(current.story.quiz);
-    const done = (score, n) => { store(`iztime.quiz.${quizFor}`, `${score}/${n}`); };
-    quizDOM = createQuizDOM($('quiz'), quizGame, { lang: getLang, onClose: closeQuiz, onWatch: () => { closeQuiz(); seek(0); setPlaying(true); }, onFinish: done });
-    quizVR ||= null;
-    quizVR = createQuizVR(scene, renderer, quizGame, { lang: getLang, onFinish: done });
+    // рекорд очков сохраняется, когда игра закончена (окно показывает его до перезаписи)
+    const bestOf = () => Number(store(`iztime.quizBest.${quizFor}`)) || 0;
+    const done = (score, n, pts = 0) => { store(`iztime.quiz.${quizFor}`, `${score}/${n}`); if (pts > bestOf()) setTimeout(() => store(`iztime.quizBest.${quizFor}`, String(pts)), 0); };
+    // у вопроса свой кадр истории: сцена встаёт на него и стоит на паузе, пока игрок думает
+    const onScene = (t) => { seek(t); setPlaying(false); };
+    quizDOM = createQuizDOM($('quiz'), quizGame, { lang: getLang, onClose: closeQuiz, onWatch: () => { closeQuiz(); seek(0); setPlaying(true); }, onFinish: done, onScene, bestOf });
+    quizVR = createQuizVR(scene, renderer, quizGame, { lang: getLang, onFinish: done, onScene });
   }
   return true;
 }
 function openQuiz() {
   if (!ensureQuiz()) return;
   setPlaying(false); closePanels(); closeCard();
-  if (quizGame.s.done || !quizGame.s.qs.length) quizGame.start();
+  if (quizGame.s.done || !quizGame.s.qs.length) { quizGame.start(); quizDOM.reset(); }
   if (inVR()) { quizVR.open(camera); return; }
   $('quiz').classList.remove('hidden'); stage.classList.add('panel-open');
   quizDOM.render();
