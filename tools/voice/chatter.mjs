@@ -26,6 +26,18 @@ const LEAD = {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const wav = (pcm, rate) => { const h = Buffer.alloc(44); h.write('RIFF', 0); h.writeUInt32LE(36 + pcm.length, 4); h.write('WAVE', 8); h.write('fmt ', 12); h.writeUInt32LE(16, 16); h.writeUInt16LE(1, 20); h.writeUInt16LE(1, 22); h.writeUInt32LE(rate, 24); h.writeUInt32LE(rate * 2, 28); h.writeUInt16LE(2, 32); h.writeUInt16LE(16, 34); h.write('data', 36); h.writeUInt32LE(pcm.length, 40); return Buffer.concat([h, pcm]); };
 
+// ElevenLabs (ENGINE=eleven): по реплике на запрос, голоса — стандартные голоса библиотеки ElevenLabs
+const EL_VOICE = { Kore: 'XrExE9yKIg1WjnnlVkGX', Leda: 'pFZP5JQG7iQjIQuC4Bku', Puck: 'N2lVS1w4EtoT3dr4eOWO', Orus: 'iP95p4xoKVk53GoZ742B', Iapetus: 'pqHfZKP75CvOlQylNhV4',
+  Fenrir: 'pNInz6obpgDQGcFmaJgB', Achird: 'cjVigY5qzO86Huf0OWal', Alnilam: 'IKne3meq5aSn9XLyUdCD', Umbriel: 'nPczCjzI2devNBz1zQrb', Enceladus: 'CwhRBWXzGAHq8TQ4Fs17', Sadaltager: 'JBFqnCBsd6RMkjVDRZzb' };
+const EL_KEYS = Object.keys(env).filter((k) => /^ELEVENLABS_API_KEY/.test(k)).sort().reverse().map((k) => env[k]);
+async function ttsEleven(line, voice) {
+  for (const key of EL_KEYS) {
+    const r = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${EL_VOICE[voice] || 'TxGEqnHWrfWFTfGW9XjX'}?output_format=pcm_24000`, { method: 'POST', headers: { 'xi-api-key': key, 'content-type': 'application/json' }, body: JSON.stringify({ text: line, model_id: 'eleven_v3' }) });
+    if (r.ok) return wav(Buffer.from(await r.arrayBuffer()), 24000);
+    const t = await r.text(); if (!/quota_exceeded/.test(t)) throw new Error(`ElevenLabs ${r.status} ${t.slice(0, 120)}`);
+  }
+  throw new Error('лимит ElevenLabs исчерпан на всех ключах');
+}
 async function tts(text, voice) {
   for (let a = 0; a < 6; a++) {
     const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`, {
@@ -80,7 +92,11 @@ for (const lang of langs) {
       const part = todo.slice(s, s + 6);
       const text = `${LEAD[lang](MOOD[lang][tone])}\n\n${part.map((x) => x.ln[COL[lang]]).join('\n\n')}`;
       let pieces = null;
-      for (let attempt = 0; attempt < 2 && !pieces; attempt++) {
+      if (process.env.ENGINE === 'eleven') {
+        try { pieces = []; for (const x of part) pieces.push(await ttsEleven(x.ln[COL[lang]], voice)); }
+        catch (e) { console.log(`${lang} ${key}: ${e.message}`); if (/лимит/.test(e.message)) break; pieces = null; }
+      }
+      for (let attempt = 0; attempt < 2 && !pieces && process.env.ENGINE !== 'eleven'; attempt++) {
         try { pieces = part.length === 1 ? [await tts(text, voice)] : split(await tts(text, voice), part.length); }
         catch (e) { if (/лимит/.test(e.message)) throw e; console.log(`${lang} ${key}: ${e.message}`); break; }
       }
