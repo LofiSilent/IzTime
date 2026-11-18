@@ -3,9 +3,9 @@ import * as THREE from 'three';
 
 const shuffle = (a) => { const r = a.slice(); for (let i = r.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [r[i], r[j]] = [r[j], r[i]]; } return r; };
 const T = {
-  ru: { next: 'Дальше', check: 'Проверить', again: 'Пройти ещё раз', watch: 'Смотреть историю', right: 'Верно!', wrong: 'Не совсем.', yes: 'Правда', no: 'Неправда', orderHint: 'Нажимайте по порядку — с первого', reset: 'Сбросить', of: (a, b) => `${a} из ${b}`, score: 'Ваш результат', ranks: ['Путник', 'Горожанин Отрара', 'Знаток хроник', 'Летописец Отрара'], streak: (n) => `Серия: ${n} подряд`, pts: 'очков', hint: 'Свиток летописца', hintNote: 'Свиток убрал два неверных ответа — очки за вопрос вдвое меньше', frame: 'Кадр из истории', label: 'Насколько этому можно верить?', best: (n) => `Рекорд: ${n}`, newBest: 'Новый рекорд!', badges: ['Факт', 'Версия источника', 'Реконструкция', 'Допущение'] },
-  kk: { next: 'Әрі қарай', check: 'Тексеру', again: 'Қайта өту', watch: 'Тарихты көру', right: 'Дұрыс!', wrong: 'Толық емес.', yes: 'Шын', no: 'Жалған', orderHint: 'Ретімен басыңыз — біріншісінен', reset: 'Тазалау', of: (a, b) => `${b}-тен ${a}`, score: 'Сіздің нәтижеңіз', ranks: ['Жолаушы', 'Отырар тұрғыны', 'Шежіре білгірі', 'Отырар шежірешісі'], streak: (n) => `Қатарынан: ${n}`, pts: 'ұпай', hint: 'Шежіреші шиыршығы', hintNote: 'Шиыршық екі қате жауапты алып тастады — ұпай екі есе аз', frame: 'Тарихтағы кадр', label: 'Бұған қаншалықты сенуге болады?', best: (n) => `Рекорд: ${n}`, newBest: 'Жаңа рекорд!', badges: ['Факт', 'Дереккөз нұсқасы', 'Реконструкция', 'Болжам'] },
-  en: { next: 'Next', check: 'Check', again: 'Try again', watch: 'Watch the story', right: 'Correct!', wrong: 'Not quite.', yes: 'True', no: 'False', orderHint: 'Tap in order — starting with the first', reset: 'Reset', of: (a, b) => `${a} of ${b}`, score: 'Your result', ranks: ['Traveller', 'Citizen of Otrar', 'Chronicle expert', 'Chronicler of Otrar'], streak: (n) => `Streak: ${n} in a row`, pts: 'points', hint: 'Chronicler’s scroll', hintNote: 'The scroll removed two wrong answers — half points for this question', frame: 'Moment from the story', label: 'How far can this be trusted?', best: (n) => `Best: ${n}`, newBest: 'New record!', badges: ['Fact', 'Source’s version', 'Reconstruction', 'Assumption'] },
+  ru: { next: 'Дальше', check: 'Проверить', again: 'Пройти ещё раз', watch: 'Смотреть историю', right: 'Верно!', wrong: 'Не совсем.', yes: 'Правда', no: 'Неправда', orderHint: 'Нажимайте по порядку — с первого', reset: 'Сбросить', of: (a, b) => `${a} из ${b}`, score: 'Ваш результат', ranks: ['Путник', 'Горожанин Отрара', 'Знаток хроник', 'Летописец Отрара'], streak: (n) => `Серия: ${n} подряд`, pts: 'очков', hint: 'Свиток летописца', hintNote: 'Свиток убрал два неверных ответа — очки за вопрос вдвое меньше', frame: 'Кадр из истории', label: 'Насколько этому можно верить?', best: (n) => `Рекорд: ${n}`, newBest: 'Новый рекорд!', badges: ['Факт', 'Версия источника', 'Реконструкция', 'Допущение'], gate: 'Ворота', siegeIntro: (n) => `Осада Отрара: каждый верный ответ — удар тарана. ${n} ударов — и ворота падут.`, broken: 'Ворота пали!', twist: 'А как было на самом деле? По Джувайни, ворота не выбивали: ночью Карача сам вывел войско через ворота Суфи-хане — и через них же вошли монголы.' },
+  kk: { next: 'Әрі қарай', check: 'Тексеру', again: 'Қайта өту', watch: 'Тарихты көру', right: 'Дұрыс!', wrong: 'Толық емес.', yes: 'Шын', no: 'Жалған', orderHint: 'Ретімен басыңыз — біріншісінен', reset: 'Тазалау', of: (a, b) => `${b}-тен ${a}`, score: 'Сіздің нәтижеңіз', ranks: ['Жолаушы', 'Отырар тұрғыны', 'Шежіре білгірі', 'Отырар шежірешісі'], streak: (n) => `Қатарынан: ${n}`, pts: 'ұпай', hint: 'Шежіреші шиыршығы', hintNote: 'Шиыршық екі қате жауапты алып тастады — ұпай екі есе аз', frame: 'Тарихтағы кадр', label: 'Бұған қаншалықты сенуге болады?', best: (n) => `Рекорд: ${n}`, newBest: 'Жаңа рекорд!', badges: ['Факт', 'Дереккөз нұсқасы', 'Реконструкция', 'Болжам'], gate: 'Қақпа', siegeIntro: (n) => `Отырар қоршауы: әр дұрыс жауап — таранның бір соққысы. ${n} соққы — қақпа құлайды.`, broken: 'Қақпа құлады!', twist: 'Ал шын мәнінде қалай болды? Джувайни бойынша қақпаны бұзбаған: түнде Қараша әскерін Суфи-хане қақпасынан өзі алып шықты — монғолдар да сол қақпадан кірді.' },
+  en: { next: 'Next', check: 'Check', again: 'Try again', watch: 'Watch the story', right: 'Correct!', wrong: 'Not quite.', yes: 'True', no: 'False', orderHint: 'Tap in order — starting with the first', reset: 'Reset', of: (a, b) => `${a} of ${b}`, score: 'Your result', ranks: ['Traveller', 'Citizen of Otrar', 'Chronicle expert', 'Chronicler of Otrar'], streak: (n) => `Streak: ${n} in a row`, pts: 'points', hint: 'Chronicler’s scroll', hintNote: 'The scroll removed two wrong answers — half points for this question', frame: 'Moment from the story', label: 'How far can this be trusted?', best: (n) => `Best: ${n}`, newBest: 'New record!', badges: ['Fact', 'Source’s version', 'Reconstruction', 'Assumption'], gate: 'Gate', siegeIntro: (n) => `The siege of Otrar: every correct answer is a blow of the ram. ${n} blows and the gate falls.`, broken: 'The gate has fallen!', twist: 'And what really happened? According to Juvaini, the gate was never broken: at night Karacha led his troops out through the Sufi-khane gate — and the Mongols came in the same way.' },
 };
 
 // ---------- ход игры ----------
@@ -13,6 +13,7 @@ const T = {
 // серия верных ответов умножает очки (до ×2). Раз за игру можно открыть «свиток» — он убирает два неверных ответа.
 const BADGE = ['fact', 'version', 'reconstruction', 'assumption'];
 export function createQuizGame(data) {
+  const on = {};   // on.answer(ok, s) — после каждого ответа (сцена осады)
   const s = { qs: [], i: 0, score: 0, points: 0, streak: 0, best: 0, picked: [], answered: null, done: false, hint: 1, hinted: null, t0: 0, gain: 0, mult: 1 };
   const now = () => performance.now() / 1000;
   function start() {
@@ -25,6 +26,7 @@ export function createQuizGame(data) {
         : q.type === 'label' ? BADGE.map((b, k) => ({ x: null, badge: b, ok: k === q.ok }))
         : q.type === 'order' ? shuffle(q.items.map((x, k) => ({ x, k }))) : null }));
     Object.assign(s, { i: 0, score: 0, points: 0, streak: 0, best: 0, picked: [], answered: null, done: false, hint: 1, hinted: null, t0: now(), gain: 0, mult: 1 });
+    on.start?.();
   }
   const q = () => s.qs[s.i];
   function pick(k) {
@@ -47,6 +49,7 @@ export function createQuizGame(data) {
       s.gain = Math.round((100 + speed) * s.mult * (s.hinted ? 0.5 : 1));
       s.points += s.gain;
     } else { s.streak = 0; s.mult = 1; }
+    on.answer?.(ok, s);
   }
   // свиток: убирает два неверных варианта (только для вопросов с выбором)
   function useHint() {
@@ -57,27 +60,25 @@ export function createQuizGame(data) {
   function next() { if (!s.answered) return; s.i++; s.picked = []; s.answered = null; s.hinted = null; s.t0 = now(); if (s.i >= s.qs.length) s.done = true; }
   function unpick() { if (!s.answered) s.picked = []; }
   const optText = (o, L) => (o.badge ? (T[L] || T.ru).badges[BADGE.indexOf(o.badge)] : o.x[L] || o.x.ru);
-  return { s, start, q, pick, next, unpick, useHint, optText };
+  return { s, start, q, pick, next, unpick, useHint, optText, on };
 }
 
 // ---------- окно на экране ----------
-// Карточка стоит поверх сцены: у вопроса есть свой кадр истории (onScene), и он виден за карточкой.
-const mmss = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
-export function createQuizDOM(root, game, { lang, onClose, onWatch, onFinish, onScene, bestOf }) {
+// Карточка стоит сбоку: за ней видна сцена осады (src/siege.js) — каждый верный ответ бьёт тараном в ворота.
+export function createQuizDOM(root, game, { lang, onClose, onWatch, onFinish, bestOf, gateHits, gateNeed }) {
   const body = root.querySelector('#qz-body'), bar = root.querySelector('#qz-bar');
   const s = game.s;
-  let shownFor = -1;
   function render() {
     const L = lang(), t = T[L] || T.ru;
     bar.style.width = `${(Math.min(s.i + (s.answered ? 1 : 0), s.qs.length) / s.qs.length) * 100}%`;
     if (s.done) {
-      root.classList.remove('scene');
       const k = s.score / s.qs.length, rank = t.ranks[k >= 0.9 ? 3 : k >= 0.7 ? 2 : k >= 0.4 ? 1 : 0];
       const stars = k >= 0.9 ? 3 : k >= 0.6 ? 2 : k >= 0.3 ? 1 : 0;
       const prev = bestOf?.() || 0;
       body.innerHTML = `<div class="qz-final"><div class="qz-stars">${[0, 1, 2].map((i) => `<i class="${i < stars ? 'on' : ''}" style="--d:${i * 0.15}s">★</i>`).join('')}</div>
         <p class="qz-sub">${t.score}</p><div class="qz-score" data-to="${s.points}">0<small> ${t.pts}</small></div><h3>${rank}</h3>
         <p class="qz-sub">${t.of(s.score, s.qs.length)} · ${t.streak(s.best)}</p>
+        <p class="qz-twist">${t.twist}</p>
         <p class="qz-sub qz-rec">${s.points > prev ? `🏆 ${t.newBest}` : t.best(prev)}</p>
         <div class="qz-actions"><button class="cta" data-act="again">${t.again}</button><button class="ghost" data-act="watch">${t.watch}</button></div></div>`;
       // счётчик очков «набегает»
@@ -89,8 +90,8 @@ export function createQuizDOM(root, game, { lang, onClose, onWatch, onFinish, on
       return;
     }
     const Q = game.q();
-    if (shownFor !== s.i) { shownFor = s.i; if (Q.at != null) onScene?.(Q.at); }
-    root.classList.toggle('scene', Q.at != null);
+    root.classList.add('scene');
+    const hits = gateHits?.() ?? 0, need = gateNeed || 7;
     const hid = (k) => (s.hinted?.includes(k) ? ' gone' : '');
     let opts = '';
     if (Q.type === 'choice') opts = Q.opts.map((o, k) => `<button class="qz-opt${hid(k)}${s.answered ? (o.ok ? ' ok' : k === s.answered.k ? ' bad' : ' dim') : ''}" data-k="${k}"><i>${'ABCD'[k]}</i><span></span></button>`).join('');
@@ -98,7 +99,9 @@ export function createQuizDOM(root, game, { lang, onClose, onWatch, onFinish, on
     else if (Q.type === 'tf') opts = [t.yes, t.no].map((x, k) => `<button class="qz-opt tf${s.answered ? ((k === 0) === Q.ok ? ' ok' : k === s.answered.k ? ' bad' : ' dim') : ''}" data-k="${k}"><i>${k ? '✕' : '✓'}</i><span>${x}</span></button>`).join('');
     else opts = Q.opts.map((o, k) => { const n = s.picked.indexOf(k); const st = s.answered ? (n === o.k ? ' ok' : ' bad') : n >= 0 ? ' sel' : ''; return `<button class="qz-opt ord${st}" data-k="${k}"><i>${n >= 0 ? n + 1 : '·'}</i><span></span>${s.answered && n !== o.k ? `<em>${o.k + 1}</em>` : ''}</button>`; }).join('');
     const canHint = !s.answered && s.hint && (Q.type === 'choice' || Q.type === 'label');
-    body.innerHTML = `<div class="qz-meta"><span>${t.of(s.i + 1, s.qs.length)}${Q.at != null ? ` · <b class="qz-frame">🎬 ${t.frame} ${mmss(Q.at)}</b>` : ''}</span>
+    body.innerHTML = `${s.i === 0 && !s.answered ? `<p class="qz-intro">${t.siegeIntro(need)}</p>` : ''}
+      <div class="qz-gate"><span>${t.gate}</span><div>${Array.from({ length: need }, (_, k) => `<i class="${k < hits ? 'on' : ''}"></i>`).join('')}</div>${hits >= need ? `<b>${t.broken}</b>` : ''}</div>
+      <div class="qz-meta"><span>${t.of(s.i + 1, s.qs.length)}</span>
         <span class="qz-pts">${s.streak > 1 ? `<span class="qz-streak">🔥 ×${Math.min(2, 1 + 0.25 * (s.streak - 1)).toFixed(2).replace(/\.?0+$/, '')}</span> ` : ''}<b>${s.points}</b> ${t.pts}</span></div>
       ${s.answered ? '' : '<div class="qz-timer"><i></i></div>'}
       ${Q.type === 'label' ? `<p class="qz-hint qz-lab">${t.label}</p>` : ''}
@@ -118,7 +121,7 @@ export function createQuizDOM(root, game, { lang, onClose, onWatch, onFinish, on
     else if (b.dataset.act === 'next') game.next();
     else if (b.dataset.act === 'reset') game.unpick();
     else if (b.dataset.act === 'hint') game.useHint();
-    else if (b.dataset.act === 'again') { game.start(); shownFor = -1; }
+    else if (b.dataset.act === 'again') game.start();
     else if (b.dataset.act === 'watch') { onWatch?.(); return; }
     render();
   });
@@ -128,13 +131,12 @@ export function createQuizDOM(root, game, { lang, onClose, onWatch, onFinish, on
     const n = '1234'.indexOf(e.key); if (n >= 0 && !s.answered && !s.done) { game.pick(n); render(); }
     else if (e.key === 'Enter' && s.answered) { game.next(); render(); }
   });
-  return { render, reset: () => { shownFor = -1; } };
+  return { render };
 }
 
 // ---------- панель в VR ----------
 // Холст 1024×768 на плоскости 1,6×1,2 м перед зрителем; варианты выбираются лучом контроллера и курком.
-export function createQuizVR(scene, renderer, game, { lang, onFinish, onScene }) {
-  let vrShown = -1;
+export function createQuizVR(scene, renderer, game, { lang, onFinish }) {
   const W = 1024, H = 768;
   const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
   const g = cv.getContext('2d');
@@ -164,7 +166,6 @@ export function createQuizVR(scene, renderer, game, { lang, onFinish, onScene })
       rects.push({ x: 48, y: 560, w: 440, h: 110, act: 'again', label: t.again });
     } else {
       const Q = game.q();
-      if (vrShown !== s.i) { vrShown = s.i; if (Q.at != null) onScene?.(Q.at); }
       g.textAlign = 'right'; g.fillStyle = '#e8be78'; g.font = '700 26px system-ui, sans-serif'; g.fillText(`${s.points} ${t.pts}${s.streak > 1 ? ` · 🔥${s.streak}` : ''}`, W - 48, 64); g.textAlign = 'left';
       g.fillStyle = '#fff'; g.font = '700 40px system-ui, sans-serif';
       let y = wrap(Q.q[L] || Q.q.ru, 48, 124, W - 96, 48) + 6;
@@ -227,7 +228,7 @@ export function createQuizVR(scene, renderer, game, { lang, onFinish, onScene })
     const c = ctrls.find((cc, i) => renderer.xr.getSession()?.inputSources?.[i] === inputSource) || ctrls[0];
     const x = hit(c) || ctrls.map(hit).find(Boolean);
     if (x?.r) {
-      if (x.r.act === 'next') game.next(); else if (x.r.act === 'again') { game.start(); vrShown = -1; } else game.pick(x.r.k);
+      if (x.r.act === 'next') game.next(); else if (x.r.act === 'again') game.start(); else game.pick(x.r.k);
       if (game.s.done) onFinish?.(game.s.score, game.s.qs.length, game.s.points);
       draw();
     }

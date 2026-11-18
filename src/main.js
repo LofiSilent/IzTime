@@ -13,6 +13,7 @@ import { createWorksites } from './worksite.js';
 import { applyPBR } from './pbr.js';
 import { createVRInput } from './vrinput.js';
 import { createQuizGame, createQuizDOM, createQuizVR } from './quiz.js';
+import { createSiege, HITS } from './siege.js';
 import { stories } from './stories.js';
 import { LANGS, tr, getLang, setLang, onLang, applyStatic, storyText, STORY_I18N, getTheme, setTheme } from './i18n.js';
 
@@ -181,6 +182,7 @@ function applyCamera(time) {
     rig.rotation.set(0, fp.yaw, 0);
     return;
   }
+  if (inVR() && siege.active) return;   // викторина-осада: зритель стоит на мосту у ворот
   if (inVR()) {
     // в шлеме головой управляет зритель; мы только ставим его в точку съёмки и разворачиваем к цели.
     // Позиция меняется на склейках, внутри кадра стоим на месте — так меньше укачивает.
@@ -554,23 +556,41 @@ function ensureQuiz() {
     // рекорд очков сохраняется, когда игра закончена (окно показывает его до перезаписи)
     const bestOf = () => Number(store(`iztime.quizBest.${quizFor}`)) || 0;
     const done = (score, n, pts = 0) => { store(`iztime.quiz.${quizFor}`, `${score}/${n}`); if (pts > bestOf()) setTimeout(() => store(`iztime.quizBest.${quizFor}`, String(pts)), 0); };
-    // у вопроса свой кадр истории: сцена встаёт на него и стоит на паузе, пока игрок думает
-    const onScene = (t) => { seek(t); setPlaying(false); };
-    quizDOM = createQuizDOM($('quiz'), quizGame, { lang: getLang, onClose: closeQuiz, onWatch: () => { closeQuiz(); seek(0); setPlaying(true); }, onFinish: done, onScene, bestOf });
-    quizVR = createQuizVR(scene, renderer, quizGame, { lang: getLang, onFinish: done, onScene });
+    quizDOM = createQuizDOM($('quiz'), quizGame, { lang: getLang, onClose: closeQuiz, onWatch: () => { closeQuiz(); seek(0); setPlaying(true); }, onFinish: done, bestOf,
+      gateHits: () => Math.min(HITS, quizGame.s.score), gateNeed: HITS });
+    quizVR = createQuizVR(scene, renderer, quizGame, { lang: getLang, onFinish: done });
+    // осада: верный ответ — удар тарана, ошибка — стрелы по навесу
+    quizGame.on.answer = (ok) => (ok ? siege.hit() : siege.miss());
+    quizGame.on.start = () => siege.reset();
   }
   return true;
+}
+// игра идёт у главных ворот днём, в разгар осады; камера стоит на мосту (в шлеме зритель — там же)
+const SIEGE_T = 322;   // ясный день, войско уже у города
+const siege = createSiege(scene);
+let camBeforeQuiz = null;
+function startSiegeScene() {
+  siege.setActive(true);
+  seek(SIEGE_T); setPlaying(false);
+  if (camBeforeQuiz == null) camBeforeQuiz = camMode;
+  manual.pos.copy(siege.cam.pos); manual.look.copy(siege.cam.look); manual.fov = siege.cam.fov; camMode = 'manual';
+  if (inVR()) { rig.position.set(-2.5, 4.0, 29); rig.rotation.set(0, Math.atan2(-2.5 - 0, 29 - 16), 0); }
+  // уже сыгранные удары (если окно закрыли и открыли снова) показываем сразу
+  for (let k = 0; k < Math.min(HITS, quizGame.s.score); k++) siege.hit(true);
 }
 function openQuiz() {
   if (!ensureQuiz()) return;
   setPlaying(false); closePanels(); closeCard();
-  if (quizGame.s.done || !quizGame.s.qs.length) { quizGame.start(); quizDOM.reset(); }
+  if (quizGame.s.done || !quizGame.s.qs.length) quizGame.start();
+  startSiegeScene();
   if (inVR()) { quizVR.open(camera); return; }
   $('quiz').classList.remove('hidden'); stage.classList.add('panel-open');
   quizDOM.render();
 }
 function closeQuiz() {
   $('quiz').classList.add('hidden'); stage.classList.remove('panel-open'); quizVR?.close();
+  siege.setActive(false);
+  if (camBeforeQuiz != null) { camMode = camBeforeQuiz === 'manual' ? 'director' : camBeforeQuiz; camBeforeQuiz = null; setCamUI(); }
 }
 $('quiz-btn').addEventListener('click', () => (quizOpen() ? closeQuiz() : openQuiz()));
 // выбор ответа курком в шлеме: если панель открыта — это ответ, а не пауза
@@ -937,6 +957,10 @@ function frame() {
     if (inPlayer()) tick(playing ? dt : 0);
     updateFree(dt);
     applyCamera(clockTime);
+    if (siege.active) {
+      const sh = siege.update(dt);
+      if (sh > 0 && camMode === 'manual' && !inVR()) { camera.position.x += Math.sin(clockTime * 47) * sh * 0.5; camera.position.y += Math.sin(clockTime * 61) * sh * 0.4; }
+    }
     if (!inVR()) updateMarkers(dt); // в шлеме меток нет, а проверка «не загорожена ли метка» — луч по всему городу
     if (inPlayer()) current.chatter?.update(t, dt * speed, { vr: inVR(), lang: getLang(), playing, vol: voice.vol, canSpeak: voice.on && (!voice.audio || voice.audio.paused || voice.audio.ended) });
     world.updateClouds(dt);
@@ -1142,7 +1166,7 @@ const offline = {
   director() { camMode = 'director'; },
   end() { camMode = 'director'; setCamUI(); renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2)); world.resize(); renderer.setAnimationLoop(frame); },
 };
-window.iztime = { renderer, vrIn, fp, keys, stepFree: (dt) => { updateFree(dt); applyCamera(clockTime); }, offline, rig, toast, vrHud, setVRLite, updateVR, get voice() { return voice; }, snapshot, checkCam, heightAt, scene, get cur() { return current; }, get t() { return t; }, look: (p, l, fov = 30) => { manual.pos.set(...p); manual.look.set(...l); manual.fov = fov; camMode = 'manual'; }, actor: (id, i = 0) => { const v = new THREE.Vector3(); return current.cast.anchor(id, v) ? v.toArray() : null; }, seek: (x) => seek(x), setCam: (m) => setCamMode(m), get story() { return current?.story; } };
+window.iztime = { siege, renderer, vrIn, fp, keys, stepFree: (dt) => { updateFree(dt); applyCamera(clockTime); }, offline, rig, toast, vrHud, setVRLite, updateVR, get voice() { return voice; }, snapshot, checkCam, heightAt, scene, get cur() { return current; }, get t() { return t; }, look: (p, l, fov = 30) => { manual.pos.set(...p); manual.look.set(...l); manual.fov = fov; camMode = 'manual'; }, actor: (id, i = 0) => { const v = new THREE.Vector3(); return current.cast.anchor(id, v) ? v.toArray() : null; }, seek: (x) => seek(x), setCam: (m) => setCamMode(m), get story() { return current?.story; } };
 
 applyStatic(); renderLang(); renderHome(); renderTabs(); updateContentNote(); setPlaying(false);
 // пока человек читает главную, тихо скачиваем модели главной истории — потом сцена откроется быстрее
