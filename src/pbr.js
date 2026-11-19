@@ -13,7 +13,7 @@ const MAP = {
   plaster: { set: 'patterned_clay_plaster', tint: 0xf2e6d4, tile: 3.5, size: 2.0, n: 0.8, wear: 1.0 },
   plaster_w: { set: 'patterned_clay_plaster', tint: 0xe8d4b8, tile: 3.5, size: 2.0, n: 0.8, wear: 1.0 },
   // ворота, башни ворот, опоры моста, зубцы цитадели — обожжённый кирпич, как у реконструкции ворот Отрара
-  brick: { set: 'yellow_brick', tint: 0xf6dcb6, bright: 1.15, flat: 0.28, tile: 2, size: 2.0, n: 1.0, wear: 0.7 },
+  brick: { set: 'yellow_brick', tint: 0xf6dcb6, bright: 1.15, flat: 0.28, tile: 2, size: 2.0, n: 0.55, wear: 0.7 },   // рельеф слабее: сильный давал искры-блики (рябь)
   packed: { set: 'raked_dirt', tint: 0xe8d6b8, tile: 4, size: 3.0, n: 0.8 },
   cobble: { set: 'cobblestone_floor_01', tint: 0xf0e2c8, tile: 3, size: 2.5, n: 1.0, wear: 0.5 },
   // дерево выгорело на солнце: серые доски (настил, створки, перила) и грубые балки

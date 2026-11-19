@@ -152,14 +152,17 @@ def merlon(x, y, z, ang=0.0, plain=False):
     if plain:
         box("merlon", (0.9, 0.9, 1.0), (x, y, z + 0.5), "brick", rot=(0, 0, ang)); return
     box("merlon", (0.9, 0.8, 0.75), (x, y, z + 0.375), "brick", rot=(0, 0, ang))
-    cyl("merlon_top", 0.45, 0.8, (x, y, z + 0.75), "brick", 14, rot=(math.pi / 2, 0, ang))
+    # чуть тоньше и уже бруска: совпадающие грани мерцали (z-fighting)
+    o = cyl("merlon_top", 0.447, 0.786, (x, y, z + 0.75), "brick", 14, rot=(math.pi / 2, 0, ang))
+    UVMODE[o.name] = "box"   # кирпич ложится так же, как на брусок: цилиндрическая развёртка искажала рельеф (рябь)
 
 
 def arch_win(name, px, py, z0, w, h, depth, ang, mat="dark"):
     """Проём с полукруглым верхом (окно, ниша): прямоугольник + полуцилиндр сверху. z0 — низ проёма."""
     hb = h - w / 2
     box(name, (w, depth, hb), (px, py, z0 + hb / 2), mat, rot=(0, 0, ang))
-    cyl(name + "_top", w / 2, depth, (px, py, z0 + hb), mat, 12, rot=(math.pi / 2, 0, ang))
+    o = cyl(name + "_top", w / 2 - 0.003, depth - 0.012, (px, py, z0 + hb), mat, 12, rot=(math.pi / 2, 0, ang))
+    UVMODE[o.name] = "box"
 
 
 def ribbon(name, pts, z0, z1, thick, mat, closed):
