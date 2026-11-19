@@ -172,7 +172,13 @@ export function createWorld(viewport) {
 
   // ---------- пост-обработка ----------
   const size = new THREE.Vector2(1, 1);
-  const rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
+  // Safari (Metal): сглаживание MSAA буфера с плавающей точкой может не включиться — там буфер обычный, 8-битный
+  // (для проверки можно задать вручную: ?rt=float или ?rt=byte)
+  const rtParam = new URLSearchParams(location.search).get('rt');
+  const isSafari = /^((?!chrome|android|crios|fxios).)*safari/i.test(navigator.userAgent);
+  const byteRT = rtParam ? rtParam === 'byte' : isSafari;
+  const rt = new THREE.WebGLRenderTarget(1, 1, { type: byteRT ? THREE.UnsignedByteType : THREE.HalfFloatType, samples: 4 });
+  if (byteRT) rt.texture.colorSpace = THREE.SRGBColorSpace;   // 8 бит в sRGB — без полос в тенях
   const composer = new EffectComposer(renderer, rt);
   composer.addPass(new RenderPass(scene, camera));
   // затенение в углах, щелях и под предметами (ambient occlusion) — сцена перестаёт быть «плоской»
@@ -304,5 +310,5 @@ export function createWorld(viewport) {
   const setLite = (on) => { sun.castShadow = !on; renderer.shadowMap.needsUpdate = true; };
   // ПК послабее и шлем: без затенения в углах
   const setAO = (on) => { gtao.enabled = on; };
-  return { look, gtao, grade, setAO, setLite, renderer, scene, camera, composer, sun, hemi, resize, setTimeOfDay, updateClouds, state, size };
+  return { look, gtao, grade, bloom, smaa, setAO, setLite, renderer, scene, camera, composer, sun, hemi, resize, setTimeOfDay, updateClouds, state, size, isSafari };
 }

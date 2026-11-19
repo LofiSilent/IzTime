@@ -12,6 +12,7 @@ import { createChatter } from './chatter.js';
 import { createWorksites } from './worksite.js';
 import { applyPBR } from './pbr.js';
 import { createNightLights } from './nightlights.js';
+import { mountDebugPanel } from './debugpanel.js';
 import { createVRInput } from './vrinput.js';
 import { createQuizGame, createQuizDOM, createQuizVR } from './quiz.js';
 import { createSiege, HITS } from './siege.js';
@@ -1214,3 +1215,4 @@ const prefetch = () => storyAssets(stories[0]).forEach((u) => loadGLB(u).catch((
 (window.requestIdleCallback || ((f) => setTimeout(f, 1500)))(prefetch, { timeout: 3000 });
 renderer.setAnimationLoop(frame);
 route();
+mountDebugPanel({ world, getGroup: () => current?.group, getNature: () => current?.nature });   // только с ?debug в адресе
