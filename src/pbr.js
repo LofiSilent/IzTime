@@ -5,8 +5,9 @@ import * as THREE from 'three';
 // материал из модели → набор текстур, оттенок, сколько метров покрывает фото, сила рельефа
 const MAP = {
   // стены города и дома — сырцовый кирпич на глиняном растворе (размер фото — как у реального образца)
-  adobe_a: { set: 'slumped_mortar_brick', tint: 0xf4e6d2, bright: 1.15, tile: 3, size: 1.77, n: 1.0, wear: 1.0 },
-  adobe_b: { set: 'slumped_mortar_brick', tint: 0xe9d6bc, bright: 1.15, tile: 3, size: 1.77, n: 1.0, wear: 1.0 },
+  // сырцовые дома и стены были обмазаны глиной: мелкая кладка кирпича вдали мельтешила и выглядела «наложенной»
+  adobe_a: { set: 'clay_plaster', tint: 0xfbebd4, bright: 1.38, tile: 3, size: 2.4, n: 0.7, wear: 0.9 },
+  adobe_b: { set: 'clay_plaster', tint: 0xf1d9b8, bright: 1.32, tile: 3, size: 2.0, n: 0.7, wear: 0.9 },
   // пояса, откосы рва, парапеты, ограды дворов — глиняная обмазка
   adobe_d: { set: 'clay_plaster', tint: 0xe6d2b6, bright: 1.15, tile: 3, size: 2.0, n: 0.8, wear: 0.9 },
   // оштукатуренные дома — глиняная штукатурка (без красного кирпича)
@@ -60,38 +61,46 @@ function leaves() {
 // Износ: пятна выгорания и сырости, подтёки, потемнение у основания стен, мелкая грязь.
 // Считается по мировым координатам — соседние дома отличаются, повтор плитки не читается.
 // flat: насколько приглушить пестроту фото (0 — как есть, 1 — ровный средний цвет). Средний цвет фото считается при загрузке.
+// Износ стен и спокойная выборка фактур.
+// Рябь при движении камеры давали две вещи сразу: мелкий шум «грязи» в шейдере (4 пятна на метр — вдали мельче пикселя)
+// и мелкий рисунок фото (швы кирпича). Теперь шум только крупный и гаснет там, где он мельче пикселя,
+// а фото, нормали и шероховатость выбираются с небольшим сдвигом уровня детализации в сторону размытия.
+const MIP_BIAS = 0.5;
 function weather(m, k, flat = 0, avg = null) {
+  const chunk = (name) => THREE.ShaderChunk[name];
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uAvg = avg || { value: new THREE.Color(0.5, 0.5, 0.5) };
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWW;')
       .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <normal_fragment_maps>', chunk('normal_fragment_maps').replace(/texture2D\( normalMap, vNormalMapUv \)/g, `texture2D( normalMap, vNormalMapUv, ${MIP_BIAS.toFixed(2)} )`))
+      .replace('#include <roughnessmap_fragment>', chunk('roughnessmap_fragment').replace('texture2D( roughnessMap, vRoughnessMapUv )', `texture2D( roughnessMap, vRoughnessMapUv, ${MIP_BIAS.toFixed(2)} )`))
+      .replace('#include <common>', `#include <common>
       varying vec3 vWW;
       uniform vec3 uAvg;
       float wh(vec3 p){ return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
       float wn(vec3 p){ vec3 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
         return mix(mix(mix(wh(i), wh(i+vec3(1,0,0)), f.x), mix(wh(i+vec3(0,1,0)), wh(i+vec3(1,1,0)), f.x), f.y),
                    mix(mix(wh(i+vec3(0,0,1)), wh(i+vec3(1,0,1)), f.x), mix(wh(i+vec3(0,1,1)), wh(i+vec3(1,1,1)), f.x), f.y), f.z); }
-      float wf(vec3 p){ return wn(p) * 0.55 + wn(p * 2.1) * 0.3 + wn(p * 4.3) * 0.15; }`)
-      .replace('#include <map_fragment>', `#include <map_fragment>
+      // шум с подавлением там, где один его период меньше пары пикселей (иначе он мельтешит при движении)
+      float wq(vec3 p){ float fw = length(fwidth(p)); return mix(wn(p), 0.5, smoothstep(0.25, 0.6, fw)); }`)
+      .replace('#include <map_fragment>', `${chunk('map_fragment').replace('texture2D( map, vMapUv )', `texture2D( map, vMapUv, ${MIP_BIAS.toFixed(2)} )`)}
       ${flat > 0 ? `diffuseColor.rgb = mix(diffuseColor.rgb, diffuse * uAvg, ${flat.toFixed(2)});` : ''}
       {
-        float big = wf(vWW * 0.08);                         // крупный разнотон: стены разного «возраста»
-        float blot = smoothstep(0.55, 0.8, wf(vWW * 0.45 + 3.1));   // пятна сырости
-        float streak = smoothstep(0.62, 0.9, wn(vec3(vWW.x * 2.2 + vWW.z * 2.2, vWW.y * 0.18, 0.0)));  // подтёки сверху вниз
+        float big = wq(vWW * 0.06) * 0.6 + wq(vWW * 0.13) * 0.4;   // крупный разнотон: стены разного «возраста»
+        float blot = smoothstep(0.55, 0.8, wq(vWW * 0.32 + 3.1));   // пятна сырости (около 3 м)
+        float streak = smoothstep(0.62, 0.9, wq(vec3(vWW.x * 0.9 + vWW.z * 0.9, vWW.y * 0.15, 0.0)));  // подтёки сверху вниз
         float dy = min(min(abs(vWW.y), abs(vWW.y - 4.0)), abs(vWW.y - 11.0)); // уровни земли: степь, плато, цитадель
-        float base = 1.0 - smoothstep(0.0, 0.9, dy) ;                     // у основания стен — грязь и сырость
-        float grime = wn(vWW * 3.7);
+        float base = 1.0 - smoothstep(0.0, 0.9, dy);                   // у основания стен — грязь и сырость
         vec3 w = vec3(1.0);
-        w *= mix(0.86, 1.1, big);
-        w *= mix(1.0, 0.78, blot * ${k.toFixed(2)});
-        w *= mix(1.0, 0.82, streak * ${k.toFixed(2)});
-        w *= mix(1.0, 0.7, base * ${k.toFixed(2)});
-        w *= 0.93 + 0.12 * grime;
+        w *= mix(0.88, 1.08, big);
+        w *= mix(1.0, 0.82, blot * ${k.toFixed(2)});
+        w *= mix(1.0, 0.86, streak * ${k.toFixed(2)});
+        w *= mix(1.0, 0.72, base * ${k.toFixed(2)});
         diffuseColor.rgb *= w;
       }`);
   };
-  m.customProgramCacheKey = () => `wear-${k}-${flat}`;
+  m.customProgramCacheKey = () => `wear2-${k}-${flat}`;
 }
 
 export function applyPBR(root, renderer) {
@@ -129,7 +138,7 @@ export function applyPBR(root, renderer) {
     m.color.set(cfg.tint).multiplyScalar(cfg.bright || 1);
     let avg = null;
     if (cfg.flat) { avg = { value: new THREE.Color(0.5, 0.5, 0.5) }; avgColor(tex(cfg.set, 'diff', renderer), avg); }
-    if (cfg.wear || cfg.flat) weather(m, cfg.wear || 0, cfg.flat || 0, avg);
+    weather(m, cfg.wear || 0, cfg.flat || 0, avg);
     m.needsUpdate = true;
   });
 }
