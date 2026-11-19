@@ -256,8 +256,21 @@ export function createWorld(viewport) {
 
   // общие поправки «облика» поверх ключей времени суток (подбираются по контрольным кадрам)
   // дымка ближе (воздушная перспектива: дальние стены светлеют), тени чуть светлее, экспозиция под AgX
-  const look = { fogNearK: 0.12, fogFarK: 0.85, hemiK: 1.2, envK: 1, sunK: 1, expK: 1.1 };   // дымка дальше: тугаи и горы на горизонте не растворяются
-  function setTimeOfDay(keys, t, center = [0, 0, 8]) {
+  const look = { fogNearK: 0.45, fogFarK: 1.0, hemiK: 0.8, envK: 0.65, sunK: 1.2, expK: 1.1 };   // дымка с ~200 м (город не «молочный», горы видны); солнце сильнее рассеянного света — тени глубже
+  // Тени солнца: квадрат карты теней растёт с удалением камеры — с высоты стены и дома тоже отбрасывают тень,
+  // а вблизи карта остаётся плотной (чёткие края). Размер меняется ступенями, чтобы тени не «плавали».
+  let shadowR = 0;
+  function setShadowReach(reach) {
+    const r = Math.min(300, Math.max(45, Math.ceil(reach / 15) * 15));
+    if (r === shadowR) return;
+    shadowR = r;
+    const c = sun.shadow.camera;
+    c.left = -r; c.right = r; c.top = r; c.bottom = -r; c.near = 1; c.far = 2 * r + 360;
+    c.updateProjectionMatrix();
+    sun.shadow.normalBias = 0.03 + r * 0.0006;
+  }
+  function setTimeOfDay(keys, t, center = [0, 0, 8], reach = 70) {
+    setShadowReach(reach);
     const s = sampleKeys(keys, t);
     if (!s) return;
     const [a, b, k] = s;
@@ -265,13 +278,17 @@ export function createWorld(viewport) {
     const mixc = (f, out) => out.copy(tmpA.set(a[f])).lerp(tmpB.set(b[f]), k);
     const az = THREE.MathUtils.degToRad(L('az')), el = THREE.MathUtils.degToRad(L('el'));
     const dir = new THREE.Vector3(Math.cos(el) * Math.sin(az), Math.sin(el), Math.cos(el) * Math.cos(az));
-    sun.position.set(center[0] + dir.x * 150, center[1] + dir.y * 150, center[2] + dir.z * 150);
+    const sd = shadowR + 180;
+    sun.position.set(center[0] + dir.x * sd, center[1] + dir.y * sd, center[2] + dir.z * sd);
     sun.target.position.set(center[0], center[1], center[2]);
     sun.color.copy(tmpA.set(a.sun)).lerp(tmpB.set(b.sun), k);
     sun.intensity = L('sunI') * look.sunK;
     hemi.color.copy(tmpA.set(a.hemiSky)).lerp(tmpB.set(b.hemiSky), k);
     hemi.groundColor.copy(tmpA.set(a.hemiGround)).lerp(tmpB.set(b.hemiGround), k);
     hemi.intensity = L('hemiI');
+    // отсвет от освещённой земли: чем выше солнце, тем сильнее песок подсвечивает теневые стены снизу тёплым
+    const bounce = Math.min(1, Math.max(0, Math.sin(el) * 1.6)) * (1 - L('night')) * 0.55;
+    hemi.groundColor.lerp(tmpA.set(0xc8a676), bounce);
     fog.color.copy(tmpA.set(a.fog)).lerp(tmpB.set(b.fog), k);
     // поправки облика — для дня; к ночи плавно сходят на нет (ночь остаётся тёмной и прозрачной)
     const nt = L('night'), day = (v) => lerp(v, 1, nt);

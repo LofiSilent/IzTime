@@ -962,7 +962,10 @@ $('mk-hint').addEventListener('click', () => { if (current) { setPlaying(false);
 function tick(dt, force = false) {
   const s = current.story;
   const lk = camMode === 'director' ? current.director.look : camMode === 'manual' ? manual.look : camMode === 'free' ? fp.pos : orbit.target;
-  world.setTimeOfDay(s.tod, t, [Math.round(lk.x / 8) * 8, 0, Math.round(lk.z / 8) * 8]);
+  camera.getWorldPosition(camWorld);
+  const reach = Math.hypot(camWorld.x - lk.x, camWorld.z - lk.z) * 0.8 + camWorld.y * 0.6;   // насколько далеко видно от точки взгляда
+  const snap = reach > 120 ? 24 : 8;
+  world.setTimeOfDay(s.tod, t, [Math.round(lk.x / snap) * snap, 0, Math.round(lk.z / snap) * snap], reach);
   current.cast.update(t, dt * speed, camera);
   camera.getWorldPosition(camWorld);
   fx.update(force ? 0 : dt * speed, t, camWorld, current.cast.movers, world.state);

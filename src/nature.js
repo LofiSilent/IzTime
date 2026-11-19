@@ -173,6 +173,7 @@ export function createNature(scene, groundAt, opts = {}) {
 
   // --- горизонт: хребет Каратау на северо-востоке (от Отрара его видно в ясную погоду) и тугаи вдоль реки на западе ---
   // Расстояние и высоты условные: настоящие горы в 60–80 км, здесь — силуэт на краю видимой степи.
+  const WHITE = new THREE.Color(1, 1, 1);
   const ridge = (() => {
     const R = 2450, A0 = THREE.MathUtils.degToRad(8), A1 = THREE.MathUtils.degToRad(84), N = 220;
     const pos = [], colr = [], idx = [];
@@ -191,6 +192,9 @@ export function createNature(scene, groundAt, opts = {}) {
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(colr, 3)); g.setIndex(idx);
     const m = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, side: THREE.DoubleSide, transparent: true, opacity: 0.92, depthWrite: false });
     const mesh = new THREE.Mesh(g, m); mesh.renderOrder = -1; mesh.frustumCulled = false; group.add(mesh);
+    // далёкие горы принимают цвет воздуха у горизонта: днём голубоватые, ночью — тёмный силуэт на фоне неба
+    const night = new THREE.Color();
+    mesh.onBeforeRender = (r, scn) => { if (scn.fog) { night.copy(scn.fog.color).multiplyScalar(0.55); m.color.copy(night).lerp(WHITE, m.userData.day ?? 1); } };
     return m;
   })();
   // тугаи: полоса деревьев и кустов по берегу реки (Сырдарья и Арысь текли западнее города)
@@ -307,7 +311,7 @@ export function createNature(scene, groundAt, opts = {}) {
     // птицы видны днём и в сумерках
     const day = 1 - Math.min(1, (tState?.night || 0) * 1.4);
     birds.visible = day > 0.05;
-    ridge.color.setScalar(0.25 + 0.75 * day); ridge.opacity = 0.35 + 0.57 * day;
+    ridge.userData.day = day; ridge.opacity = 0.92;
     birdMat.opacity = day;
     let i = 0;
     for (const f of flocks) {

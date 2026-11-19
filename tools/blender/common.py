@@ -398,40 +398,48 @@ def apply_uv(o):
 
 
 AO_BAKE = False
-AO_MATS = {"adobe_a", "adobe_b", "adobe_d", "plaster", "plaster_w", "brick", "packed", "cobble"}
+AO_MATS = {"adobe_a", "adobe_b", "adobe_d", "plaster", "plaster_w", "brick"}   # мостовая и утоптанная земля — большие плоские куски: свет по углам считается неверно
 
 
-def bake_ao(meshes, distance=2.2, samples=64, floor=0.38):
-    """Запечённая тень окружения (ambient occlusion) в цвета вершин: темнее в углах, у основания стен, в узких проулках.
-    В браузере цвет вершины умножается на текстуру — тень бесплатна по производительности."""
+def bake_ao(meshes, distance=2.2, samples=96, floor=0.12):
+    """Запечённый свет неба с отражениями (рассеянное освещение) в цвета вершин.
+    Небо — ровное белое, солнца нет: Cycles считает, сколько света неба и отражённого от песка и стен доходит до каждой точки.
+    В тени получается тёплый подсвет от земли, в углах и проулках — темнее. В браузере этим цветом гасится только
+    рассеянный свет (небо, отражения), прямое солнце — живое и меняется со временем суток."""
     import time
     t0 = time.time()
     scn = bpy.context.scene
     scn.render.engine = "CYCLES"; scn.cycles.samples = samples
+    scn.cycles.max_bounces = 4; scn.cycles.diffuse_bounces = 3
     try:
         prefs = bpy.context.preferences.addons["cycles"].preferences
         prefs.compute_device_type = "METAL"; prefs.get_devices()
         for dv in prefs.devices: dv.use = True
         scn.cycles.device = "GPU"
     except Exception as e:
-        print("AO: GPU unavailable", e)
-    if scn.world is None: scn.world = bpy.data.worlds.new("w")
-    scn.world.light_settings.distance = distance
+        print("GI: GPU unavailable", e)
+    w = scn.world or bpy.data.worlds.new("w"); scn.world = w
+    w.use_nodes = True
+    bg = w.node_tree.nodes.get("Background")
+    bg.inputs[0].default_value = (1, 1, 1, 1); bg.inputs[1].default_value = 1.0
+    for l in [o for o in bpy.data.objects if o.type == "LIGHT"]: l.hide_render = True
     bpy.ops.object.select_all(action="DESELECT")
     for o in meshes:
         ca = o.data.color_attributes.get("AO") or o.data.color_attributes.new("AO", "BYTE_COLOR", "POINT")
         o.data.color_attributes.active_color = ca
         o.select_set(True)
     bpy.context.view_layer.objects.active = meshes[0]
-    bpy.ops.object.bake(type="AO", target="VERTEX_COLORS")
-    for o in meshes:   # тень не чёрная: снизу «подпираем», чтобы небо и отражённый свет оставались
+    bpy.ops.object.bake(type="DIFFUSE", pass_filter={"DIRECT", "INDIRECT"}, target="VERTEX_COLORS")
+    for o in meshes:   # не в ноль: свет в тени остаётся; 24 уровня на канал — файл сжимается
         ca = o.data.color_attributes["AO"]
         vals = [0.0] * (len(ca.data) * 4); ca.data.foreach_get("color", vals)
         for k in range(0, len(vals), 4):
-            a = floor + (1 - floor) * round(vals[k] * 15) / 15     # 16 уровней: тень та же, сжимается в разы лучше
-            vals[k] = vals[k + 1] = vals[k + 2] = a; vals[k + 3] = 1.0
+            for c in range(3):
+                v = min(1.0, vals[k + c] * 1.05)
+                vals[k + c] = floor + (1 - floor) * round(v * 23) / 23
+            vals[k + 3] = 1.0
         ca.data.foreach_set("color", vals)
-    print("AO baked", len(meshes), "objects in", round(time.time() - t0, 1), "s")
+    print("GI baked", len(meshes), "objects in", round(time.time() - t0, 1), "s")
 
 
 def finalize(out_path, join_all=True, draco=False):

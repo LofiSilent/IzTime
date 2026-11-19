@@ -73,6 +73,17 @@ function weather(m, k, flat = 0, avg = null) {
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWW;')
       .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     sh.fragmentShader = sh.fragmentShader
+      // запечённый в вершины свет неба и отражений гасит только рассеянный свет, а не прямое солнце:
+      // освещённая солнцем стена у основания больше не темнеет, затеняются только углы и проулки
+      .replace('#include <color_fragment>', '')
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+      #if defined( USE_COLOR ) || defined( USE_COLOR_ALPHA )
+        // открытая стена видит полнеба плюс отсвет земли — в запекании это ~0.75; приводим её к 1,
+        // чтобы темнели только углы, проулки и ниши, а не весь город
+        vec3 gi = min(vColor.rgb * 1.35, vec3(1.15));
+        reflectedLight.indirectDiffuse *= gi;
+        reflectedLight.indirectSpecular *= gi;
+      #endif`)
       .replace('#include <normal_fragment_maps>', chunk('normal_fragment_maps').replace(/texture2D\( normalMap, vNormalMapUv \)/g, `texture2D( normalMap, vNormalMapUv, ${MIP_BIAS.toFixed(2)} )`))
       .replace('#include <roughnessmap_fragment>', chunk('roughnessmap_fragment').replace('texture2D( roughnessMap, vRoughnessMapUv )', `texture2D( roughnessMap, vRoughnessMapUv, ${MIP_BIAS.toFixed(2)} )`))
       .replace('#include <common>', `#include <common>
@@ -100,7 +111,7 @@ function weather(m, k, flat = 0, avg = null) {
         diffuseColor.rgb *= w;
       }`);
   };
-  m.customProgramCacheKey = () => `wear2-${k}-${flat}`;
+  m.customProgramCacheKey = () => `wear4-${k}-${flat}`;
 }
 
 export function applyPBR(root, renderer) {
