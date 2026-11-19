@@ -379,7 +379,7 @@ const actors = [
     path: [[0, 6, -64]], clip: 'Sword_Idle', idle: 'Sword_Idle', vis: [815, 930] },
 
   // ===== крыша дворца: Гайр-хан, двое товарищей, служанки подают кирпичи =====
-  { id: 'gayirRoof', kind: 'character', model: 'gayir', pal: 'gayir', count: 1, y: ROOF, seed: 1, faceTo: [1, -80],
+  { id: 'gayirRoof', kind: 'character', model: 'gayir_roof', pal: 'gayir', count: 1, y: ROOF, seed: 1, faceTo: [1, -80],
     path: [[930, 1, -92.5, 'Sword_Idle'], [956, 1, -92.5, 'Spell_Simple_Shoot'], [976, 1, -92.5, 'Hit_Chest'], [980, 1, -92.5, 'Idle_Loop'], [1000, 1, -92.5]], clip: 'Sword_Idle', idle: 'Sword_Idle', vis: [930, 1000] },
   { id: 'friendA', kind: 'character', model: 'defender', pal: 'defender', count: 1, y: ROOF, seed: 117, faceTo: [-1, -80],
     path: [[930, -1.6, -91.5, 'Sword_Attack'], [946, -1.6, -91.5, 'Death01'], [1000, -1.6, -91.5]], clip: 'Sword_Attack', idle: 'Sword_Attack', vis: [930, 1000] },

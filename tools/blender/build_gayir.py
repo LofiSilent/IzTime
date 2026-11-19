@@ -13,8 +13,9 @@ args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else ["gayir_out"
 EYEBROWS = "eyebrow010"; HAIR = "short02"
 # варианты сравниваются из командной строки: beard=…, hair=…
 kv = dict(a.split("=", 1) for a in args if "=" in a)
-HAIR = kv.get("hair", HAIR)
+HAIR = kv.get("hair", "ponytail01" if "roof" in args else HAIR)
 WAR = "war" in args            # боевой облик: шлем с личиной, бармица, пластинчатый панцирь
+ROOF = "roof" in args          # финал на крыше: без шапки, косы, кафтан в пыли и копоти
 EXTRA = [x for x in kv.get("extra", "rehmanpolanski_moustache_viking,rehmanpolanski_beard_viking,mindfront_kimono").split(",") if x]
 OUT = args[0]; PREVIEW = "preview" in args
 os.makedirs(OUT, exist_ok=True)
@@ -83,7 +84,7 @@ for o in bpy.data.objects:
         for m in o.data.materials:
             for n in (m.node_tree.nodes if m and m.use_nodes else []):
                 if n.type == "TEX_IMAGE" and n.image and n.image.colorspace_settings.name == "sRGB":
-                    tint_image(n.image, (0.42, 0.36, 0.32)); print("HAIR TINT")
+                    tint_image(n.image, (0.22, 0.19, 0.17) if ROOF else (0.42, 0.36, 0.32)); print("HAIR TINT")
 # карие глаза
 for o in bpy.data.objects:
     if o.type == "MESH" and "high-poly" in o.name:
@@ -195,7 +196,7 @@ if kim:
     for m in kim.data.materials:
         for n in (m.node_tree.nodes if m and m.use_nodes else []):
             if n.type == "TEX_IMAGE" and n.image and n.image.colorspace_settings.name == "sRGB":
-                n.image = bpy.data.images.load(os.path.join(TEX, "kaftan_col.png")); print("KAFTAN texture")
+                n.image = bpy.data.images.load(os.path.join(TEX, "kaftan_dusty_col.png" if ROOF else "kaftan_col.png")); print("KAFTAN texture")
         b = m.node_tree.nodes.get("Principled BSDF") if m and m.use_nodes else None
         if b:
             b.inputs["Roughness"].default_value = 0.58                   # шёлк: мягкий блеск
@@ -377,7 +378,7 @@ if WAR:
             def pauldron(p, ua=ua, ub=ub):
                 q, t = nearest_on_seg(p, ua, ub); return t < 0.42 and (p - q).length < 0.13
             cloth_patch(kim, f"pauldron_{s_}", pauldron, 0.02, LAM)
-else:
+elif not ROOF:
     # тулья: купол (верх сферы), слегка неровный — войлок валяный, не точёный
     bpy.ops.mesh.primitive_uv_sphere_add(segments=48, ring_count=24, radius=1.0, location=(cx, cy, band_z))
     cap = bpy.context.active_object; cap.name = "hat_crown"
@@ -400,7 +401,7 @@ else:
     for o in (cap, brim): rigged(o, {"head": 1.0})
 # волосы, которые выше отворота, уходят под шапку
 hair = next((o for o in bpy.data.objects if o.type == "MESH" and HAIR in o.name), None)
-if hair:
+if hair and not ROOF:
     for v in hair.data.vertices:
         p = hair.matrix_world @ v.co
         if p.z > band_z:
@@ -445,7 +446,7 @@ if "export" in args:
             if vg.name == "head": vg.name = "Head"
             if vg.name == "Root": vg.name = "root"
     rig.name = "Armature"
-    out_glb = os.path.join(OUT, "gayir_war.glb" if WAR else "gayir.glb")
+    out_glb = os.path.join(OUT, "gayir_war.glb" if WAR else "gayir_roof.glb" if ROOF else "gayir.glb")
     bpy.ops.export_scene.gltf(filepath=out_glb, export_format="GLB", export_apply=True, export_skins=True,
                               export_animations=False, export_morph=False, export_image_format="WEBP", export_image_quality=85,
                               export_draco_mesh_compression_enable=True, export_draco_mesh_compression_level=6)

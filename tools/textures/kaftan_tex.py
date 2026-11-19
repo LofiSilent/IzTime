@@ -102,3 +102,27 @@ rmask = np.clip((tileable_noise(S2, 4, 14) - 2.0) * 0.6, 0, 0.7)[..., None]
 steel = steel * (1 - rmask) + np.array((0.35, 0.2, 0.12), np.float32) * rmask
 Image.fromarray((np.clip(steel, 0, 1) * 255).astype(np.uint8)).save(os.path.join(d, 'steel_col.png'))
 print('saved lamellar, mail, steel')
+
+# ---- финал на крыше: тот же кафтан после дней осады — пыль, сажа, выгоревшие пятна ----
+k = np.asarray(Image.open(out).convert('RGB')).astype(np.float32) / 255
+KH, KW, _ = k.shape
+rd = np.random.default_rng(21)
+def nz(sig, seed):
+    r = np.random.default_rng(seed).random((KH, KW)).astype(np.float32)
+    g = ndimage.gaussian_filter(r, sig); return (g - g.mean()) / (g.std() + 1e-6)
+blot = np.clip(0.12 + 0.07 * nz(30, 31) + 0.05 * nz(6, 32), 0, 0.35)           # пыльные разводы
+speck = (np.random.default_rng(33).random((KH, KW)) > 0.985).astype(np.float32) * 0.15
+lab_y = np.zeros((KH, KW), np.float32)                                              # к низу каждой детали пыли больше
+for kk in range(1, n + 1):
+    m = lab == kk
+    ys, _ = np.nonzero(m)
+    if len(ys) < 50: continue
+    lab_y[m] = (yy[m] - ys.min()) / max(1, ys.max() - ys.min())
+dust_amt = np.clip(blot + 0.45 * lab_y ** 3 + speck, 0, 0.6)[..., None]
+dust = np.array((0.52, 0.45, 0.36), np.float32)
+soot = np.clip(0.12 * nz(25, 34) - 0.08, 0, 0.18)[..., None]                         # пятна копоти
+d = k * (1 - dust_amt) + dust * dust_amt
+d = d * (1 - soot)
+gray = d.mean(-1, keepdims=True); d = gray + (d - gray) * 0.85                      # выгоревшая ткань
+Image.fromarray((np.clip(d, 0, 1) * 255).astype(np.uint8)).save(os.path.join(d_ := os.path.dirname(out), 'kaftan_dusty_col.png'))
+print('saved dusty kaftan')

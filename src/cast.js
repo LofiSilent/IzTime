@@ -366,7 +366,7 @@ function dropDoubleBrows(obj) {
 }
 
 // модели, собранные на скелете MPFB (имена костей те же, исходная поза другая)
-const RETARGET = new Set(['gayir', 'gayir_war']);
+const RETARGET = new Set(['gayir', 'gayir_war', 'gayir_roof']);
 
 export async function buildCast(story, group) {
   const animGltf = await loadGLB('/models/anim/UAL1_Standard.glb');
