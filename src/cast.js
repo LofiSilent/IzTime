@@ -318,6 +318,36 @@ export const CAMEL = { url: '/models/animals/camel.glb', scale: 1.18, yaw: 0, wa
 
 // повернуть кость так, чтобы направление на её дочернюю кость совпало с заданным мировым направлением
 const _rq = new THREE.Quaternion(), _rv = new THREE.Vector3(), _pq = new THREE.Quaternion(), _ld = new THREE.Vector3(), _wd = new THREE.Vector3();
+// Плечи реалистичных моделей (MPFB): анимации библиотеки рассчитаны на фигуру с широкими плечами,
+// на реальном теле в широком кафтане те же углы выглядят как руки, разведённые в стороны.
+// После анимации приводим плечо к телу — только в боковой плоскости, жесты вперёд не трогаем.
+const _ad = { a: new THREE.Vector3(), b: new THREE.Vector3(), c: new THREE.Vector3(), o: new THREE.Vector3(), k: new THREE.Vector3(),
+  q: new THREE.Quaternion(), pq: new THREE.Quaternion(), down: new THREE.Vector3(0, -1, 0) };
+function adductArms(inst) {
+  if (!inst.arms) {
+    const B = (n) => inst.rtMesh.skeleton.bones.find((b) => b.name === n);
+    inst.arms = [['upperarm_l', 'lowerarm_l'], ['upperarm_r', 'lowerarm_r']].map(([u, l]) => [B(u), B(l)]).filter(([u, l]) => u && l);
+    inst.armSpine = B('spine_03') || B('spine_02');
+  }
+  if (!inst.armSpine) return;
+  inst.armSpine.updateWorldMatrix(true, false);
+  const c = _ad.c.setFromMatrixPosition(inst.armSpine.matrixWorld);
+  for (const [ua, la] of inst.arms) {
+    ua.updateWorldMatrix(true, false); la.updateWorldMatrix(false, false);
+    const a = _ad.a.setFromMatrixPosition(ua.matrixWorld), b = _ad.b.setFromMatrixPosition(la.matrixWorld);
+    const d = b.sub(a).normalize();
+    const out = _ad.o.copy(a).sub(c); out.y = 0; if (out.lengthSq() < 1e-8) continue; out.normalize();
+    const phi = Math.atan2(d.dot(out), -d.y);              // насколько плечо отведено в сторону от вертикали
+    if (phi <= 0) continue;
+    const delta = Math.min(0.33, phi * 0.45);
+    _ad.k.crossVectors(out, _ad.down).normalize();
+    _ad.q.setFromAxisAngle(_ad.k, delta);                   // поворот в мире: наружу → вниз
+    ua.parent.getWorldQuaternion(_ad.pq);
+    // локально: q' = P⁻¹ · R · P · q
+    ua.quaternion.premultiply(_ad.pq).premultiply(_ad.q).premultiply(_ad.pq.invert());
+  }
+}
+
 function aimBone(bone, child, worldDir) {
   if (!bone || !child) return;
   bone.parent.updateWorldMatrix(true, false);
@@ -336,7 +366,7 @@ function dropDoubleBrows(obj) {
 }
 
 // модели, собранные на скелете MPFB (имена костей те же, исходная поза другая)
-const RETARGET = new Set(['gayir']);
+const RETARGET = new Set(['gayir', 'gayir_war']);
 
 export async function buildCast(story, group) {
   const animGltf = await loadGLB('/models/anim/UAL1_Standard.glb');
@@ -656,6 +686,7 @@ export async function buildCast(story, group) {
           const every = d2 > 150 * 150 ? 0.3 : d2 > 90 * 90 ? 0.12 : d2 > 50 * 50 ? 0.05 : 0;
           if (inst.skip >= every) {
             inst.mixer.update(inst.skip); inst.skip = 0;
+            if (inst.rtMesh) adductArms(inst);
             if (inst.rider) {
               const R = inst.rider, gal = Math.min(1, (p.speed || 0) / 4);
               // из позы «сидя на стуле» — в посадку верхом: бёдра вниз и в стороны, голени отвесно

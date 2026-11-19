@@ -14,6 +14,7 @@ EYEBROWS = "eyebrow010"; HAIR = "short02"
 # варианты сравниваются из командной строки: beard=…, hair=…
 kv = dict(a.split("=", 1) for a in args if "=" in a)
 HAIR = kv.get("hair", HAIR)
+WAR = "war" in args            # боевой облик: шлем с личиной, бармица, пластинчатый панцирь
 EXTRA = [x for x in kv.get("extra", "rehmanpolanski_moustache_viking,rehmanpolanski_beard_viking,mindfront_kimono").split(",") if x]
 OUT = args[0]; PREVIEW = "preview" in args
 os.makedirs(OUT, exist_ok=True)
@@ -275,26 +276,128 @@ ring_pts = [p for p in hv if abs(p.z - band_z) < 0.01]
 cx = sum(p.x for p in ring_pts) / len(ring_pts); cy = sum(p.y for p in ring_pts) / len(ring_pts)
 rx = max(abs(p.x - cx) for p in ring_pts) + 0.014; ry = max(abs(p.y - cy) for p in ring_pts) + 0.014
 crown_h = top - band_z + 0.085
-# тулья: купол (верх сферы), слегка неровный — войлок валяный, не точёный
-bpy.ops.mesh.primitive_uv_sphere_add(segments=48, ring_count=24, radius=1.0, location=(cx, cy, band_z))
-cap = bpy.context.active_object; cap.name = "hat_crown"
-bm_ = bmesh.new(); bm_.from_mesh(cap.data)
-bmesh.ops.delete(bm_, geom=[v for v in bm_.verts if v.co.z < -0.02], context="VERTS"); bm_.to_mesh(cap.data); bm_.free()
-rngh = np.random.default_rng(11)
-for v in cap.data.vertices:
-    jit = 1 + 0.025 * math.sin(v.co.x * 9 + 1) * math.cos(v.co.y * 7) + 0.01 * rngh.standard_normal()
-    v.co = Vector((v.co.x * rx * 0.99 * jit, v.co.y * ry * 0.99 * jit, v.co.z * crown_h * (1.05 if v.co.z > 0.9 else 1.0)))
-bpy.ops.object.mode_set(mode="EDIT"); bpy.ops.uv.sphere_project(); bpy.ops.object.mode_set(mode="OBJECT")
-cap.data.materials.append(FELT); bpy.ops.object.shade_smooth()
-bpy.ops.mesh.primitive_torus_add(major_radius=1.0, minor_radius=0.019, major_segments=96, minor_segments=16, location=(cx, cy, band_z + 0.006))
-brim = bpy.context.active_object; brim.name = "hat_fur"
-for v in brim.data.vertices:                       # эллипс по голове, толщина меха постоянная
-    d = Vector((v.co.x, v.co.y, 0)); r = d.length; u = d.normalized() if r > 0 else d
-    core = Vector((u.x * rx, u.y * ry, 0)); off = (d - u) * (1.0 + 0.35 * rngh.random())     # мех неровный, ворс торчит
-    v.co = core + off + Vector((0, 0, v.co.z * (1 + 0.3 * rngh.random())))
-bpy.ops.object.mode_set(mode="EDIT"); bpy.ops.uv.cylinder_project(); bpy.ops.object.mode_set(mode="OBJECT")
-brim.data.materials.append(FUR); bpy.ops.object.shade_smooth()
-for o in (cap, brim): rigged(o, {"head": 1.0})
+if WAR:
+    # ---- шлем кипчакского типа: высокая чаша со шпилем (по шлему XIII в. из коллекции, фото Silar, CC BY-SA — только ориентир) ----
+    STEEL = tex_mat("steel", "steel_col.png", 0.32); STEEL.node_tree.nodes["Principled BSDF"].inputs["Metallic"].default_value = 0.85
+    MAIL = tex_mat("mail", "mail_col.png", 0.55); MAIL.node_tree.nodes["Principled BSDF"].inputs["Metallic"].default_value = 0.45
+    LAM = tex_mat("lamellar", "lamellar_col.png", 0.5); LAM.node_tree.nodes["Principled BSDF"].inputs["Metallic"].default_value = 0.55
+    prof = [(1.06, -0.01), (1.06, 0.03), (1.02, 0.07), (0.93, 0.11), (0.76, 0.15), (0.52, 0.185), (0.28, 0.215), (0.13, 0.245),
+            (0.07, 0.30), (0.045, 0.37), (0.02, 0.42), (0.0, 0.44)]
+    bm_ = bmesh.new(); uvl_ = bm_.loops.layers.uv.new("UV"); N = 56; rings = []
+    for k, (f, z) in enumerate(prof):
+        rings.append([bm_.verts.new((cx + math.cos(2 * math.pi * i / N) * rx * f, cy + math.sin(2 * math.pi * i / N) * ry * f, band_z + z)) for i in range(N)])
+    for k in range(len(rings) - 1):
+        for i in range(N):
+            j = (i + 1) % N; fc = bm_.faces.new((rings[k][i], rings[k][j], rings[k + 1][j], rings[k + 1][i]))
+            for lp, (u, v) in zip(fc.loops, ((i / N, k / 11), ((i + 1) / N, k / 11), ((i + 1) / N, (k + 1) / 11), (i / N, (k + 1) / 11))): lp[uvl_].uv = (u * 3, v)
+    hm = bpy.data.meshes.new("helmet"); bm_.to_mesh(hm); bm_.free()
+    helm = bpy.data.objects.new("helmet", hm); bpy.context.collection.objects.link(helm); hm.materials.append(STEEL)
+    for p_ in hm.polygons: p_.use_smooth = True
+    # золотой обод по краю чаши
+    bpy.ops.mesh.primitive_torus_add(major_radius=1.0, minor_radius=0.008, major_segments=96, minor_segments=8, location=(cx, cy, band_z + 0.005))
+    rim = bpy.context.active_object; rim.name = "helmet_rim"
+    for v in rim.data.vertices:
+        d = Vector((v.co.x, v.co.y, 0)); u = d.normalized(); v.co = Vector((u.x * rx * 1.07, u.y * ry * 1.07, 0)) + (d - u) + Vector((0, 0, v.co.z))
+    rim.data.materials.append(GOLD); bpy.ops.object.shade_smooth()
+    # личина: стальная маска по форме самого лица, поднята на петле вверх на чашу шлема
+    # личина: литая стальная маска (брови, нос, щели глаз), поднята на петле и лежит на лбу чаши
+    from mathutils import Matrix
+    fz = [p for p in hv if abs(p.x - cx) < 0.07 and MOUTH.z - 0.05 < p.z < band_z]
+    front_y = min(p.y for p in fz)                       # кончик носа
+    zb, zt = MOUTH.z - 0.055, band_z - 0.004
+    bm_ = bmesh.new(); uvl_ = bm_.loops.layers.uv.new("UV"); NU, NV = 64, 60; G = []
+    def mask_pt(u, v):
+        z = zb + (zt - zb) * v
+        half = 0.068 * (0.78 + 0.22 * min(1.0, v * 1.6))           # к подбородку уже
+        x = cx + u * half
+        y = front_y + 0.03 + u * u * 0.05                            # скруглена к щекам
+        nose = math.exp(-(u / 0.17) ** 2) * max(0.0, min(1.0, (v - 0.22) / 0.12)) * max(0.0, min(1.0, (0.78 - v) / 0.1))
+        brow = math.exp(-((v - 0.8) / 0.05) ** 2) * (1 - 0.6 * math.exp(-(u / 0.12) ** 2))
+        lips = math.exp(-((v - 0.12) / 0.05) ** 2) * math.exp(-(u / 0.4) ** 2)
+        return Vector((x, y - 0.022 * nose - 0.006 * brow - 0.005 * lips, z))
+    for j in range(NV + 1):
+        G.append([bm_.verts.new(mask_pt(-1 + 2 * i / NU, j / NV)) for i in range(NU + 1)])
+    for j in range(NV):
+        for i in range(NU):
+            uc, vc = -1 + 2 * (i + 0.5) / NU, (j + 0.5) / NV
+            brow_band = vc > 0.84 - 0.1 * uc * uc and abs(uc) < 0.85                      # надбровные дуги под ободом
+            nasal = abs(uc) < 0.08 and 0.4 < vc                                           # наносник от обода
+            if not (brow_band or nasal): continue
+            fc = bm_.faces.new((G[j][i], G[j][i + 1], G[j + 1][i + 1], G[j + 1][i]))
+            for lp, (uu, vv) in zip(fc.loops, ((i / NU, j / NV), ((i + 1) / NU, j / NV), ((i + 1) / NU, (j + 1) / NV), (i / NU, (j + 1) / NV))): lp[uvl_].uv = (uu, vv)
+    bmesh.ops.recalc_face_normals(bm_, faces=bm_.faces)
+    mm = bpy.data.meshes.new("helmet_mask"); bm_.to_mesh(mm); bm_.free()
+    mask = bpy.data.objects.new("helmet_mask", mm); bpy.context.collection.objects.link(mask); mm.materials.append(STEEL)
+    # прижать к лицу: каждую точку ставим на 6 мм перед кожей в этом месте
+    import numpy as _np
+    HV = _np.array([(p.x, p.y, p.z) for p in hv])
+    for v in mask.data.vertices:
+        near = HV[(_np.abs(HV[:, 0] - v.co.x) < 0.007) & (_np.abs(HV[:, 2] - v.co.z) < 0.007)]
+        if len(near): v.co.y = float(near[:, 1].min()) - 0.006 - (0.004 if v.co.y > front_y + 0.03 + 0.0005 else 0.0)
+    bm_ = bmesh.new(); bm_.from_mesh(mask.data)                       # выгладить неровности прижатия
+    for _ in range(8): bmesh.ops.smooth_vert(bm_, verts=bm_.verts, factor=0.6, use_axis_x=False, use_axis_y=True, use_axis_z=False)
+    bnd = [v for v in bm_.verts if v.is_boundary]
+    for _ in range(4): bmesh.ops.smooth_vert(bm_, verts=bnd, factor=0.5, use_axis_x=True, use_axis_y=False, use_axis_z=True)
+    bm_.to_mesh(mask.data); bm_.free()
+    mask.data.materials.clear(); mask.data.materials.append(GOLD)    # золочёные надбровья, как на находках XIII в.
+    sol = mask.modifiers.new("sol", "SOLIDIFY"); sol.thickness = 0.003; sol.offset = 0
+    bpy.context.view_layer.objects.active = mask; bpy.ops.object.modifier_apply(modifier="sol")
+    for p_ in mask.data.polygons: p_.use_smooth = True
+    # бармица: кольчужная завеса от края шлема до плеч, спереди открыта для лица
+    bm_ = bmesh.new(); uvl_ = bm_.loops.layers.uv.new("UV"); M = 40; rows = 6; grid = []
+    for r_ in range(rows + 1):
+        t = r_ / rows; row_ = []
+        for i in range(M + 1):
+            a_ = math.radians(-130 + 260 * i / M) - math.pi / 2       # дуга сзади и по бокам (лицо смотрит в −Y)
+            row_.append(bm_.verts.new((cx + math.cos(a_) * rx * (1.04 + 0.5 * t), cy + math.sin(a_) * ry * (1.04 + 0.45 * t) * -1, band_z - 0.005 - 0.17 * t)))
+        grid.append(row_)
+    for r_ in range(rows):
+        for i in range(M):
+            fc = bm_.faces.new((grid[r_][i], grid[r_][i + 1], grid[r_ + 1][i + 1], grid[r_ + 1][i]))
+            for lp, (u, v) in zip(fc.loops, ((i / M, r_ / rows), ((i + 1) / M, r_ / rows), ((i + 1) / M, (r_ + 1) / rows), (i / M, (r_ + 1) / rows))): lp[uvl_].uv = (u * 4, v)
+    am = bpy.data.meshes.new("aventail"); bm_.to_mesh(am); bm_.free()
+    aven = bpy.data.objects.new("aventail", am); bpy.context.collection.objects.link(aven); am.materials.append(MAIL)
+    for p_ in am.polygons: p_.use_smooth = True
+    for o in (helm, rim, mask): rigged(o, {"head": 1.0})
+    rigged(aven, {"head": 0.7, "neck_01": 0.3})
+    # пластинчатый панцирь поверх кафтана и наплечники
+    if kim:
+        gi_ = {g.index: g.name for g in kim.vertex_groups}
+        sh_z = (rig.matrix_world @ rig.data.bones["clavicle_l"].head_local).z
+        def torso(p, kv_=None):
+            return pel.z - 0.16 < p.z < sh_z + 0.03 and abs(p.x) < 0.2
+        cl = cloth_patch(kim, "cuirass", torso, 0.014, LAM)
+        # из панциря убираем точки рукавов (их веса — у костей рук)
+        ri = {g.index: g.name for g in cl.vertex_groups}
+        bm_ = bmesh.new(); bm_.from_mesh(cl.data); dl = bm_.verts.layers.deform.active
+        drop = [v for v in bm_.verts if dl and sum(w for gi2, w in v[dl].items() if ri.get(gi2, "").startswith(("upperarm", "lowerarm", "hand"))) > 0.35]
+        bmesh.ops.delete(bm_, geom=drop, context="VERTS"); bm_.to_mesh(cl.data); bm_.free()
+        for s_ in "lr":
+            ua, ub = bone_seg(f"upperarm_{s_}")
+            def pauldron(p, ua=ua, ub=ub):
+                q, t = nearest_on_seg(p, ua, ub); return t < 0.42 and (p - q).length < 0.13
+            cloth_patch(kim, f"pauldron_{s_}", pauldron, 0.02, LAM)
+else:
+    # тулья: купол (верх сферы), слегка неровный — войлок валяный, не точёный
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=48, ring_count=24, radius=1.0, location=(cx, cy, band_z))
+    cap = bpy.context.active_object; cap.name = "hat_crown"
+    bm_ = bmesh.new(); bm_.from_mesh(cap.data)
+    bmesh.ops.delete(bm_, geom=[v for v in bm_.verts if v.co.z < -0.02], context="VERTS"); bm_.to_mesh(cap.data); bm_.free()
+    rngh = np.random.default_rng(11)
+    for v in cap.data.vertices:
+        jit = 1 + 0.025 * math.sin(v.co.x * 9 + 1) * math.cos(v.co.y * 7) + 0.01 * rngh.standard_normal()
+        v.co = Vector((v.co.x * rx * 0.99 * jit, v.co.y * ry * 0.99 * jit, v.co.z * crown_h * (1.05 if v.co.z > 0.9 else 1.0)))
+    bpy.ops.object.mode_set(mode="EDIT"); bpy.ops.uv.sphere_project(); bpy.ops.object.mode_set(mode="OBJECT")
+    cap.data.materials.append(FELT); bpy.ops.object.shade_smooth()
+    bpy.ops.mesh.primitive_torus_add(major_radius=1.0, minor_radius=0.019, major_segments=96, minor_segments=16, location=(cx, cy, band_z + 0.006))
+    brim = bpy.context.active_object; brim.name = "hat_fur"
+    for v in brim.data.vertices:                       # эллипс по голове, толщина меха постоянная
+        d = Vector((v.co.x, v.co.y, 0)); r = d.length; u = d.normalized() if r > 0 else d
+        core = Vector((u.x * rx, u.y * ry, 0)); off = (d - u) * (1.0 + 0.35 * rngh.random())     # мех неровный, ворс торчит
+        v.co = core + off + Vector((0, 0, v.co.z * (1 + 0.3 * rngh.random())))
+    bpy.ops.object.mode_set(mode="EDIT"); bpy.ops.uv.cylinder_project(); bpy.ops.object.mode_set(mode="OBJECT")
+    brim.data.materials.append(FUR); bpy.ops.object.shade_smooth()
+    for o in (cap, brim): rigged(o, {"head": 1.0})
 # волосы, которые выше отворота, уходят под шапку
 hair = next((o for o in bpy.data.objects if o.type == "MESH" and HAIR in o.name), None)
 if hair:
@@ -342,7 +445,7 @@ if "export" in args:
             if vg.name == "head": vg.name = "Head"
             if vg.name == "Root": vg.name = "root"
     rig.name = "Armature"
-    out_glb = os.path.join(OUT, "gayir.glb")
+    out_glb = os.path.join(OUT, "gayir_war.glb" if WAR else "gayir.glb")
     bpy.ops.export_scene.gltf(filepath=out_glb, export_format="GLB", export_apply=True, export_skins=True,
                               export_animations=False, export_morph=False, export_image_format="WEBP", export_image_quality=85,
                               export_draco_mesh_compression_enable=True, export_draco_mesh_compression_level=6)

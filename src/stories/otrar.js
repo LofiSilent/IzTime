@@ -209,11 +209,11 @@ const mongolLine = (id, t0, x, seed, fallers = false) => ({
 // ---------- персонажи ----------
 const actors = [
   // ===== пролог: Гайр-хан на башне (Джувайни: «поднялся сам он в башню, глядел на врага») =====
-  { id: 'gayirTower', kind: 'character', model: 'gayir', pal: 'gayir', count: 1, y: 13.5, seed: 1, faceTo: [0, 400],
+  { id: 'gayirTower', kind: 'character', model: 'gayir_war', pal: 'gayir', count: 1, y: 13.5, seed: 1, faceTo: [0, 400],
     path: [[0, GAYIR_TOWER[0], GAYIR_TOWER[1]]], clip: 'Idle_Loop', idle: 'Idle_Loop', vis: [0, 42] },
-  { id: 'gayirTower2', kind: 'character', model: 'gayir', pal: 'gayir', count: 1, y: 13.5, seed: 1, faceTo: [0, 400],
+  { id: 'gayirTower2', kind: 'character', model: 'gayir_war', pal: 'gayir', count: 1, y: 13.5, seed: 1, faceTo: [0, 400],
     path: [[0, GAYIR_TOWER[0], GAYIR_TOWER[1]]], clip: 'Idle_Loop', idle: 'Idle_Loop', vis: [278, 300] },
-  { id: 'gayirTower3', kind: 'character', model: 'gayir', pal: 'gayir', count: 1, y: 13.5, seed: 1, faceTo: [0, 400],
+  { id: 'gayirTower3', kind: 'character', model: 'gayir_war', pal: 'gayir', count: 1, y: 13.5, seed: 1, faceTo: [0, 400],
     path: [[0, GAYIR_TOWER[0], GAYIR_TOWER[1]]], clip: 'Idle_Loop', idle: 'Idle_Loop', vis: [534, 560] },
   { id: 'nightWall', kind: 'character', model: 'defender', pal: 'defender', count: 6, cols: 6, spacing: 3, jitter: 0.1, y: 9, yaw: 0, seed: 2,
     path: [[0, -20, 13.3]], clip: 'Idle_Torch_Loop', idle: 'Idle_Torch_Loop', vis: [0, 42] },

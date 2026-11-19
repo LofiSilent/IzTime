@@ -74,3 +74,31 @@ k = np.clip(0.5 + 0.35 * streak, 0, 1)[..., None]
 fur = base[None, None, :] * (1 - k) + tip[None, None, :] * k
 Image.fromarray((np.clip(fur, 0, 1) * 255).astype(np.uint8)).save(os.path.join(d, 'fur_col.png'))
 print('saved felt and fur')
+
+# ---- боевой облик: пластинчатый доспех (ламеллы на ремешках), кольчуга, сталь шлема ----
+S2 = 1024
+yy2, xx2 = np.mgrid[0:S2, 0:S2].astype(np.float32)
+pw, ph = 32.0, 64.0                                   # пластина: ширина и высота в пикселях
+row = np.floor(yy2 / ph); colx = (xx2 + (row % 2) * pw / 2) % pw   # ряды со сдвигом в полпластины
+py = yy2 % ph
+plate_edge = np.minimum(np.minimum(colx, pw - colx), np.minimum(py, ph - py))
+shade = np.clip(plate_edge / 5.0, 0, 1)            # края пластин темнее (зазоры)
+holes = (((colx - pw / 2) ** 2 + (py - 10) ** 2) < 5) | (((colx - pw / 2) ** 2 + (py - ph + 10) ** 2) < 5)
+lace = (np.abs(py - ph + 6) < 3) & ((xx2 % 8) < 4)  # кожаная шнуровка между рядами
+rust = tileable_noise(S2, 6, 9)
+iron = np.array((0.36, 0.35, 0.33), np.float32)[None, None, :] * (0.55 + 0.45 * shade)[..., None] * (1 + 0.12 * rust)[..., None]
+iron[holes] = (0.05, 0.04, 0.03)
+iron[lace] = (0.24, 0.13, 0.07)
+Image.fromarray((np.clip(iron, 0, 1) * 255).astype(np.uint8)).save(os.path.join(d, 'lamellar_col.png'))
+# кольчуга: мелкие кольца
+rr = np.sqrt(((xx2 % 8) - 4) ** 2 + ((yy2 + (np.floor(xx2 / 8) % 2) * 4) % 8 - 4) ** 2)
+ringm = np.clip(1 - np.abs(rr - 2.6) / 1.2, 0, 1)
+mail = np.array((0.46, 0.45, 0.43), np.float32)[None, None, :] * (0.42 + 0.58 * ringm)[..., None] * (1 + 0.1 * rust)[..., None]
+Image.fromarray((np.clip(mail, 0, 1) * 255).astype(np.uint8)).save(os.path.join(d, 'mail_col.png'))
+# сталь шлема: полировка с потёртостями и лёгкой ржавчиной
+st = tileable_noise(S2, 2, 12); st2 = tileable_noise(S2, 20, 13)
+steel = np.array((0.55, 0.55, 0.56), np.float32)[None, None, :] * (1 + 0.05 * st + 0.08 * st2)[..., None]
+rmask = np.clip((tileable_noise(S2, 4, 14) - 2.0) * 0.6, 0, 0.7)[..., None]
+steel = steel * (1 - rmask) + np.array((0.35, 0.2, 0.12), np.float32) * rmask
+Image.fromarray((np.clip(steel, 0, 1) * 255).astype(np.uint8)).save(os.path.join(d, 'steel_col.png'))
+print('saved lamellar, mail, steel')
