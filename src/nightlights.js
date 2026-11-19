@@ -4,7 +4,7 @@
 // Остальные огни видны как пламя и мягкий ореол — издалека город мерцает огоньками.
 import * as THREE from 'three';
 
-const POOL = 8;
+const POOL = 4;   // каждый источник считается в каждом пикселе — больше не нужно
 
 export function createNightLights(parent, envRoot, lights = []) {
   const winMats = [], flames = [];

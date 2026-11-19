@@ -14,6 +14,7 @@ from mathutils import Vector
 args = sys.argv[sys.argv.index("--") + 1:]
 OUT, KIND = args[0], args[1]
 PREVIEW, EXPORT = "preview" in args, "export" in args
+LOD = "lod" in args            # лёгкий вариант для дальних фигур: без глаз, бровей, бород и мелочи, ~3,5 тыс. треугольников
 os.makedirs(OUT, exist_ok=True)
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 TEX = os.path.join(ROOT, "assets-src", "folk"); GTEX = os.path.join(ROOT, "assets-src", "gayir")
@@ -60,13 +61,13 @@ body = HumanService.create_human(macro_detail_dict=macro, feet_on_ground=True, s
 rig = HumanService.add_builtin_rig(body, "game_engine", import_weights=True)
 HumanService.set_character_skin(P("skins", C["skin"], C["skin"] + ".mhmat"), body, skin_type="GAMEENGINE")
 brow = C.get("brow", "eyebrow010")
-assets = [("Eyes", P("eyes", "low-poly", "low-poly.mhclo")), ("Eyebrows", P("eyebrows", brow, brow + ".mhclo")),
+assets = [] if LOD else [("Eyes", P("eyes", "low-poly", "low-poly.mhclo")), ("Eyebrows", P("eyebrows", brow, brow + ".mhclo")),
           ("Eyelashes", P("eyelashes", "eyelashes01", "eyelashes01.mhclo"))]
 if C.get("hair"): assets.append(("Hair", P("hair", C["hair"], C["hair"] + ".mhclo")))
 for typ, path in assets:
     try: HumanService.add_mhclo_asset(path, body, asset_type=typ, subdiv_levels=0, material_type="MAKESKIN")
     except Exception as e: print("asset fail", typ, e)
-for name in C["beard"] + ["mindfront_kimono"]:
+for name in ([] if LOD else C["beard"]) + ["mindfront_kimono"]:
     try: HumanService.add_mhclo_asset(P("clothes", name, name + ".mhclo"), body, asset_type="Clothes", subdiv_levels=0, material_type="MAKESKIN")
     except Exception as e: print("asset fail", name, e)
 
@@ -396,11 +397,17 @@ if EXPORT:
                 for kb in list(o.data.shape_keys.key_blocks): o.shape_key_remove(kb)
     # бюджет как у прежних моделей толпы (~26 тыс. треугольников): тело и халат упрощаем
     def tris(o): return sum(len(p.vertices) - 2 for p in o.data.polygons)
+    if LOD:   # мелочь вдали не видна
+        for o in [o for o in bpy.data.objects if o.type == "MESH" and any(k in o.name for k in ("fletch", "plaque", "tiraz", "Cylinder", "Sphere") if k)]:
+            if any(m and m.name in ("fletch", "plaque", "tiraz", "boss", "tassel") for m in o.data.materials): bpy.data.objects.remove(o, do_unlink=True)
+        # маски MPFB применяем до объединения (иначе они срезали бы одежду)
+        bpy.context.view_layer.objects.active = body
+        for m in [m for m in body.modifiers if m.type == "MASK"]: bpy.ops.object.modifier_apply(modifier=m.name)
     meshes = [o for o in bpy.data.objects if o.type == "MESH"]
-    total = sum(tris(o) for o in meshes); budget = 24000
+    total = sum(tris(o) for o in meshes); budget = 3500 if LOD else 24000
     if total > budget:
-        big = [o for o in meshes if tris(o) > 3000]; rest = total - sum(tris(o) for o in big)
-        ratio = max(0.2, (budget - rest) / max(1, sum(tris(o) for o in big)))
+        big = [o for o in meshes if tris(o) > (200 if LOD else 3000)]; rest = total - sum(tris(o) for o in big)
+        ratio = max(0.04 if LOD else 0.2, (budget - rest) / max(1, sum(tris(o) for o in big)))
         for o in big:
             d = o.modifiers.new("dec", "DECIMATE"); d.ratio = ratio
             while o.modifiers[0].name != "dec": bpy.ops.object.modifier_move_up({"object": o}, modifier="dec") if False else o.modifiers.move(o.modifiers.find("dec"), 0)
@@ -414,7 +421,15 @@ if EXPORT:
             if vg.name == "head": vg.name = "Head"
             if vg.name == "Root": vg.name = "root"
     rig.name = "Armature"
-    out = os.path.join(OUT, KIND + ".glb")
+    if LOD:   # одним куском: меньше вызовов отрисовки; фактуры маленькие — вдали деталей не разглядеть
+        bpy.ops.object.select_all(action="DESELECT")
+        for o in bpy.data.objects:
+            if o.type == "MESH": o.select_set(True)
+        bpy.context.view_layer.objects.active = body; bpy.ops.object.join()
+        for img in bpy.data.images:
+            if img.size[0] > 256: img.scale(256, 256)
+        print("LOD tris", tris(body), "materials", len(body.data.materials))
+    out = os.path.join(OUT, KIND + ("_lod.glb" if LOD else ".glb"))
     bpy.ops.export_scene.gltf(filepath=out, export_format="GLB", export_apply=True, export_skins=True, export_animations=False, export_morph=False,
                               export_image_format="WEBP", export_image_quality=82,
                               export_draco_mesh_compression_enable=True, export_draco_mesh_compression_level=6)

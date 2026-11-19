@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { clone as cloneSkinned, retargetClip } from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 const loader = new GLTFLoader();
 // модель города сжата Draco (в ~5 раз меньше); декодер лежит в public/draco
@@ -28,6 +29,7 @@ export function storyAssets(story) {
   urls.add('/models/anim/UAL1_Standard.glb');
   if (story.props?.length) urls.add('/models/props.glb');
   for (const a of story.actors || []) if (a.kind === 'character' || a.kind === 'rider') urls.add(`/models/characters/${a.model}.glb`);
+  for (const a of story.actors || []) if (a.kind === 'character' && FAR_LOD.has(a.model)) urls.add(`/models/characters/${a.model}_lod.glb`);
   return [...urls];
 }
 
@@ -282,6 +284,54 @@ function turnTo(inst, target, dt) {
 }
 
 // индивидуальные материалы — чтобы персонаж мог плавно проявляться и исчезать
+// Копия фигуры даёт каждой её части (тело, халат, пояс, сапоги, борода…) свой экземпляр скелета:
+// у каждого — своя текстура костей, которая пересчитывается и отправляется в видеокарту каждый кадр.
+// Части с одинаковыми костями и одинаковой привязкой переводим на один общий скелет.
+function shareSkeletons(root) {
+  const shared = [];
+  const same = (a, b) => {
+    if (a.bones.length !== b.bones.length) return false;
+    for (let i = 0; i < a.bones.length; i++) {
+      if (a.bones[i].name !== b.bones[i].name) return false;
+      const x = a.boneInverses[i].elements, y = b.boneInverses[i].elements;
+      for (let k = 0; k < 16; k++) if (Math.abs(x[k] - y[k]) > 1e-4) return false;
+    }
+    return true;
+  };
+  root.traverse((o) => {
+    if (!o.isSkinnedMesh) return;
+    let s = shared.find((x) => same(x, o.skeleton));
+    if (!s) { shared.push(o.skeleton); return; }
+    // кости общего скелета — те же объекты сцены; привязка меша (bindMatrix) не меняется
+    if (s !== o.skeleton) { o.skeleton.dispose?.(); o.skeleton = s; }
+  });
+  return shared.length;
+}
+
+// Дальний вариант сетки без внешних библиотек: близкие вершины склеиваются по решётке, вырожденные треугольники
+// выбрасываются. Меняется только список треугольников — кости, веса и развёртка остаются как были.
+function clusterLOD(geo, cells = 40) {
+  if (!geo.index) return null;
+  geo.computeBoundingBox();
+  const bb = geo.boundingBox, size = bb.getSize(new THREE.Vector3()), h = Math.max(size.x, size.y, size.z) / cells;
+  const pos = geo.attributes.position, map = new Int32Array(pos.count), rep = new Map();
+  for (let i = 0; i < pos.count; i++) {
+    const k = `${Math.floor((pos.getX(i) - bb.min.x) / h)},${Math.floor((pos.getY(i) - bb.min.y) / h)},${Math.floor((pos.getZ(i) - bb.min.z) / h)}`;
+    let r = rep.get(k); if (r === undefined) { r = i; rep.set(k, i); } map[i] = r;
+  }
+  const src = geo.index.array, out = [], seen = new Set();
+  for (let t = 0; t < src.length; t += 3) {
+    const a = map[src[t]], b = map[src[t + 1]], c = map[src[t + 2]];
+    if (a === b || b === c || a === c) continue;
+    const key = a < b ? (a < c ? `${a},${b < c ? b + ',' + c : c + ',' + b}` : `${c},${a},${b}`) : (b < c ? `${b},${a < c ? a + ',' + c : c + ',' + a}` : `${c},${b},${a}`);
+    if (seen.has(key)) continue; seen.add(key); out.push(a, b, c);
+  }
+  const lod = new THREE.BufferGeometry();
+  for (const [n, a] of Object.entries(geo.attributes)) lod.setAttribute(n, a);
+  lod.setIndex(out); lod.boundingSphere = geo.boundingSphere; lod.boundingBox = geo.boundingBox;
+  return lod;
+}
+
 function ownMaterials(obj) {
   const mats = [];
   obj.traverse((o) => {
@@ -313,7 +363,8 @@ export const HORSE = { url: '/models/animals/horse_real.glb', scale: 0.088, back
   // посадка всадника: смещение по высоте и вдоль спины, повороты бёдер (вниз, в стороны) и голеней
   rider: { y: -0.42, z: -0.25, out: 0.42, fwd: 0.6, back: 0.32 },
   clips: { Gallop: 'Skeleton|Gallop', Walk: 'Skeleton|Walk', Idle: 'Skeleton|1 Ilde', Idle_2: 'Skeleton|3 Ilde', Eating: 'Skeleton|6 Eat' } };
-export const CAMEL = { url: '/models/animals/camel.glb', scale: 1.18, yaw: 0, walkSpeed: 1.25,
+export const CAMEL = { url: '/models/animals/camel.glb', scale: 1.18, yaw: Math.PI,   // модель смотрит назад — разворот
+  walkSpeed: 1.25,
   clips: { Walk: 'Armature|WalkCycle', Idle: 'Armature|Idle_01', Idle_2: 'Armature|Idle_02' } };
 
 // повернуть кость так, чтобы направление на её дочернюю кость совпало с заданным мировым направлением
@@ -346,6 +397,106 @@ function adductArms(inst) {
     // локально: q' = P⁻¹ · R · P · q
     ua.quaternion.premultiply(_ad.pq).premultiply(_ad.q).premultiply(_ad.pq.invert());
   }
+}
+
+// Детали по расстоянию: глаза, брови, ресницы, бороды, бляхи, стрелы и прочая мелочь вдали не видна,
+// а каждая — отдельный вызов отрисовки (и ещё один для тени). Далёкие фигуры рисуем без них и без теней.
+const DETAIL = /eye|brow|lash|beard|moustache|fletch|plaque|tassel|boss|tiraz|boot_foot|helmet_rim|low-poly/i;
+const LOD_NEAR2 = 24 * 24, FAR2 = 32 * 32, SHADOW2 = 40 * 40;
+// модели, у которых есть лёгкий вариант *_lod.glb (tools/blender/build_folk.py … lod)
+const FAR_LOD = new Set(['citizen_m', 'citizen_f', 'citizen_f2', 'porter', 'merchant', 'noble', 'elder', 'defender', 'attacker', 'attacker_h']);
+// Лёгкий вариант двигается тем же скелетом, что и основной: его кости подменяем костями основной модели по именам.
+// Материалы берём основные (по имени) — цвет из палитры и прозрачность при появлении совпадают.
+// Средний цвет фактуры (вдали фигура рисуется ровными цветами частей: кожа, халат, шапка…)
+const avgCache = new WeakMap();
+function avgTexColor(tex) {
+  const img = tex?.image;
+  if (!img) return new THREE.Color(1, 1, 1);
+  if (avgCache.has(img)) return avgCache.get(img);
+  let c = new THREE.Color(1, 1, 1);
+  try {
+    const cv = document.createElement('canvas'); cv.width = cv.height = 8;
+    const g = cv.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0, 8, 8);
+    const d = g.getImageData(0, 0, 8, 8).data; let r = 0, gg = 0, bb = 0;
+    for (let i = 0; i < d.length; i += 4) { r += d[i]; gg += d[i + 1]; bb += d[i + 2]; }
+    c = new THREE.Color().setRGB(r / 64 / 255, gg / 64 / 255, bb / 64 / 255, THREE.SRGBColorSpace);
+  } catch (e) { /* фактура ещё не загружена — белый */ }
+  avgCache.set(img, c); return c;
+}
+// Дальний вариант: все части склеены в одну сетку, номер части — в атрибуте slot; цвет части — из массива uSlot.
+// Одна фигура вдали — один вызов отрисовки (раньше 6–12). Геометрия общая для всех фигур одной модели.
+const farGeoCache = new WeakMap();
+function farGeometry(lodSrc) {
+  if (farGeoCache.has(lodSrc)) return farGeoCache.get(lodSrc);
+  const parts = [];
+  lodSrc.scene.traverse((o) => { if (o.isSkinnedMesh) parts.push(o); });
+  const names = [], geos = [];
+  for (const p of parts) {
+    const g = p.geometry.clone();
+    for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'skinIndex', 'skinWeight'].includes(k)) g.deleteAttribute(k);
+    const slot = names.length; names.push(p.material.name);
+    g.setAttribute('slot', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count).fill(slot), 1));
+    geos.push(g);
+  }
+  const res = geos.length ? { geo: mergeGeometries(geos), names, tex: parts.map((p) => p.material.map), ref: parts[0] } : null;
+  farGeoCache.set(lodSrc, res); return res;
+}
+function farMaterial(colors) {
+  const m = new THREE.MeshStandardMaterial({ roughness: 0.9, metalness: 0 });
+  m.userData.slots = { value: colors };
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uSlot = m.userData.slots;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float slot;\nuniform vec3 uSlot[16];\nvarying vec3 vSlotCol;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSlotCol = uSlot[int(slot + 0.5)];');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vSlotCol;')
+      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= vSlotCol;');
+  };
+  m.customProgramCacheKey = () => 'far-slots-v1';
+  return m;
+}
+function attachFarLOD(inst, obj, lodSrc) {
+  const fg = farGeometry(lodSrc);
+  if (!fg) return;
+  const bones = new Map(inst.rtMesh.skeleton.bones.map((b) => [b.name, b]));
+  const sk = fg.ref.skeleton;
+  if (sk.bones.some((b) => !bones.has(b.name))) return;
+  // цвет части = цвет основного материала этой фигуры (палитра) × средний цвет фактуры
+  const mats = new Map();
+  obj.traverse((o) => { if (o.isMesh) for (const m of [].concat(o.material)) if (!mats.has(m.name)) mats.set(m.name, m); });
+  const colors = Array.from({ length: 16 }, () => new THREE.Color(1, 1, 1));
+  fg.names.forEach((n, i) => {
+    const m = mats.get(n);
+    const base = m?.color ? m.color.clone() : new THREE.Color(1, 1, 1);
+    colors[i] = base.multiply(avgTexColor(m?.map || fg.tex[i]));
+  });
+  const mat = farMaterial(colors);
+  mat.userData.baseTransparent = false; inst.mats.push(mat);      // появление и исчезновение — как у основной модели
+  const mesh = new THREE.SkinnedMesh(fg.geo, mat);
+  mesh.bind(new THREE.Skeleton(sk.bones.map((b) => bones.get(b.name)), sk.boneInverses), fg.ref.bindMatrix);
+  mesh.position.copy(inst.rtMesh.position); mesh.quaternion.copy(inst.rtMesh.quaternion); mesh.scale.copy(inst.rtMesh.scale);
+  mesh.visible = false; mesh.frustumCulled = false; mesh.castShadow = false; mesh.receiveShadow = true;
+  inst.rtMesh.parent.add(mesh);
+  inst.farMeshes = [mesh];
+}
+function detailLOD(inst, d2) {
+  if (!inst.lod) {
+    inst.lod = { detail: [], all: [], near: null, far: null, shadow: null };
+    const farSet = new Set(inst.farMeshes || []);
+    inst.wrapper.traverse((o) => {
+      if (!o.isMesh || farSet.has(o)) return;
+      inst.lod.all.push(o);
+      const mats = Array.isArray(o.material) ? o.material : [o.material];
+      if (DETAIL.test(o.name) || mats.some((m) => DETAIL.test(m.name))) inst.lod.detail.push(o);
+    });
+  }
+  const far = !!inst.farMeshes && d2 > FAR2, near = d2 < LOD_NEAR2, shadow = d2 < SHADOW2;
+  if (far !== inst.lod.far) {
+    for (const o of inst.lod.all) o.visible = !far;
+    for (const o of inst.farMeshes || []) o.visible = far;
+    inst.lod.far = far; inst.lod.near = null;
+  }
+  if (!far && near !== inst.lod.near) { for (const o of inst.lod.detail) o.visible = near; inst.lod.near = near; }
+  if (shadow !== inst.lod.shadow) { for (const o of inst.lod.all) o.castShadow = shadow; inst.lod.shadow = shadow; }
 }
 
 function aimBone(bone, child, worldDir) {
@@ -385,8 +536,14 @@ export async function buildCast(story, group) {
     rtSrcMesh.updateMatrixWorld(true);
   }
   const rtCache = new Map();
+  let rtDummy = null;   // копия реалистичной модели вне сцены — на ней пересчитываются клипы
   // реалистичный конь (Henry S, Sketchfab, CC BY 4.0) и верблюд (eb78, Sketchfab, CC BY 4.0) — со скелетом и анимациями
   const horseGltf = (story.actors || []).some((a) => a.kind === 'rider' || a.kind === 'horse') ? await loadGLB(HORSE.url) : null;
+  // дальний конь: та же сетка, в несколько раз меньше треугольников (кони — около миллиона треугольников в лагере)
+  if (horseGltf && !horseGltf.userData.lodDone) {
+    horseGltf.scene.traverse((o) => { if (o.isSkinnedMesh) { const l = clusterLOD(o.geometry, /hair/i.test(o.material.name) ? 18 : 30); if (l) o.geometry.userData.far = l; } });
+    horseGltf.userData.lodDone = true;
+  }
   const camelGltf = (story.actors || []).some((a) => a.kind === 'camel') ? await loadGLB(CAMEL.url) : null;
   // масти: оттенок поверх фотофактуры (гнедая, вороная, рыжая, буланая, серая)
   const HORSE_COATS = [0xffffff, 0x8a6a52, 0x5a4636, 0xc08a5a, 0xd8c09a, 0xb0aaa4, 0x6a5240, 0xe8dcc8];
@@ -413,6 +570,8 @@ export async function buildCast(story, group) {
     const instances = [];
     let src = null;
     if (spec.kind === 'character' || spec.kind === 'rider') src = await loadGLB(`/models/characters/${spec.model}.glb`);
+    // лёгкий вариант для дальних фигур (горожане и воины)
+    const lodSrc = spec.kind === 'character' && FAR_LOD.has(spec.model) ? await loadGLB(`/models/characters/${spec.model}_lod.glb`).catch(() => null) : null;
     for (let i = 0; i < count; i++) {
       const row = Math.floor(i / cols), c = i % cols;
       let ox, oz;
@@ -420,10 +579,11 @@ export async function buildCast(story, group) {
       else { ox = (c - (cols - 1) / 2) * sp + (r() - 0.5) * (spec.jitter ?? 0.5); oz = (row - (rows - 1) / 2) * sp + (r() - 0.5) * (spec.jitter ?? 0.5); }
       const inst = { idx: i, off: [ox, oz], tOff: i * (spec.stagger || 0) + r() * (spec.lag ?? 0.4), yaw: spec.yaw ?? 0, curYaw: spec.yaw ?? 0, skip: 0 };
       if (spec.kind === 'character') {
-        const obj = cloneSkinned(src.scene); dropDoubleBrows(obj);
-        if (RETARGET.has(spec.model)) { inst.rtModel = spec.model; obj.traverse((o) => { if (!inst.rtMesh && o.isSkinnedMesh) inst.rtMesh = o; }); }
+        const obj = cloneSkinned(src.scene); dropDoubleBrows(obj); shareSkeletons(obj);
+        if (RETARGET.has(spec.model)) { inst.rtModel = spec.model; inst.rtSrcScene = src.scene; obj.traverse((o) => { if (!inst.rtMesh && o.isSkinnedMesh) inst.rtMesh = o; }); }
         recolor(obj, PAL[spec.pal], r);
         inst.mats = ownMaterials(obj);
+        if (lodSrc && inst.rtMesh) attachFarLOD(inst, obj, lodSrc);
         shadows(obj);
         obj.traverse((o) => { if (o.isMesh) o.frustumCulled = true; });
         const w = new THREE.Group(); w.add(obj);
@@ -453,16 +613,17 @@ export async function buildCast(story, group) {
           if (/^(Horse|Hair)$/.test(o.material.name)) o.material.color.copy(coat); });
         const hm = new THREE.AnimationMixer(horse), hact = {};
         for (const [k, n] of Object.entries(HORSE.clips)) { const c = horseGltf.animations.find((a) => a.name === n); if (c) { hact[k] = hm.clipAction(c); hact[k].time = r() * c.duration; } }
-        inst.horse = { mixer: hm, act: hact, cur: null, back: horse.getObjectByName(HORSE.back), seat: 0, rest: 0 };
+        inst.horse = { mixer: hm, act: hact, cur: null, back: horse.getObjectByName(HORSE.back), seat: 0, rest: 0, meshes: [], far: null };
+        horse.traverse((o) => { if (o.isSkinnedMesh && o.geometry.userData.far) inst.horse.meshes.push([o, o.geometry, o.geometry.userData.far]); });
         hact.Idle?.play(); hm.update(0.01); wrap.updateMatrixWorld(true);
         const bp = new THREE.Vector3(); inst.horse.back?.getWorldPosition(bp); inst.horse.rest = bp.y; inst.horse.seat = bp.y + HORSE.seatUp;
         inst.wrapper = wrap; inst.big = true; wrap.scale.setScalar(spec.scale || 1);
         if (spec.kind === 'rider') {
-          const obj = cloneSkinned(src.scene); dropDoubleBrows(obj);
+          const obj = cloneSkinned(src.scene); dropDoubleBrows(obj); shareSkeletons(obj);
           recolor(obj, PAL[spec.pal], r); shadows(obj);
           obj.position.set(0, inst.horse.seat + HORSE.rider.y, HORSE.rider.z); obj.scale.setScalar(0.95);
           wrap.add(obj); inst.horse.riderObj = obj;
-          if (RETARGET.has(spec.model)) { inst.rtModel = spec.model; obj.traverse((o) => { if (!inst.rtMesh && o.isSkinnedMesh) inst.rtMesh = o; }); }
+          if (RETARGET.has(spec.model)) { inst.rtModel = spec.model; inst.rtSrcScene = src.scene; obj.traverse((o) => { if (!inst.rtMesh && o.isSkinnedMesh) inst.rtMesh = o; }); }
           inst.mixer = new THREE.AnimationMixer(inst.rtMesh || obj); inst.actions = {}; inst.active = null; inst.rate = 0.9 + r() * 0.2;
           inst.rider = { thighL: obj.getObjectByName('thigh_l'), thighR: obj.getObjectByName('thigh_r'), calfL: obj.getObjectByName('calf_l'), calfR: obj.getObjectByName('calf_r'), spine: obj.getObjectByName('spine_02') };
         }
@@ -519,14 +680,20 @@ export async function buildCast(story, group) {
       let clip = animGltf.animations.find((a) => a.name === name);
       if (!clip) return null;
       if (inst.rtModel) {
-        // пересчёт анимации на скелет реалистичной модели (один раз на модель и клип)
-        const key = inst.rtModel + '|' + name;
+        // пересчёт анимации на скелет реалистичной модели. Скелет у всех моделей MPFB один и тот же,
+        // поэтому клип считается один раз на всех (раньше — на каждую модель: заметные рывки при показе)
+        const key = name;
         if (!rtCache.has(key)) {
           try {
             // пересчёт сам двигает кости меша, на котором считает, — сохраняем позу и возвращаем её после
-            const saved = inst.rtMesh.skeleton.bones.map((b) => [b.position.clone(), b.quaternion.clone(), b.scale.clone()]);
-            const rc = retargetClip(inst.rtMesh, rtSrcMesh, clip, { hip: 'pelvis', useFirstFramePosition: true, preserveHipPosition: false, fps: 30 });
-            inst.rtMesh.skeleton.bones.forEach((b, k) => { b.position.copy(saved[k][0]); b.quaternion.copy(saved[k][1]); b.scale.copy(saved[k][2]); });
+            // считаем на отдельной копии модели в начале координат: поворот и масштаб фигуры в сцене
+            // иначе «впекались» в таз клипа, и у фигур, повёрнутых по-другому, тело выворачивалось
+            if (!rtDummy) {
+              const d = cloneSkinned(inst.rtSrcScene);
+              d.traverse((o) => { if (!rtDummy && o.isSkinnedMesh) rtDummy = o; });
+              d.updateMatrixWorld(true);
+            }
+            const rc = retargetClip(rtDummy, rtSrcMesh, clip, { hip: 'pelvis', useFirstFramePosition: true, preserveHipPosition: false, fps: 30 });
             // высоту таза берём от самой модели: у старого скелета другие единицы, с ней персонаж проваливался в землю
             rc.tracks = rc.tracks.filter((t) => !t.name.endsWith('.position'));
             rtCache.set(key, rc);
@@ -631,6 +798,8 @@ export async function buildCast(story, group) {
           const d2h = camPos.distanceToSquared(inst.wrapper.position);
           H.skip = (H.skip || 0) + dt;
           if (H.skip >= (d2h > 120 * 120 ? 0.15 : d2h > 60 * 60 ? 0.05 : 0)) { H.mixer.update(H.skip); H.skip = 0; }
+          const hfar = d2h > 35 * 35;
+          if (hfar !== H.far) { for (const [m, g0, g1] of H.meshes) { m.geometry = hfar ? g1 : g0; m.castShadow = !hfar; } H.far = hfar; }
           // всадник качается вместе со спиной коня
           if (H.riderObj && H.back) { const bp = _hv.setFromMatrixPosition(H.back.matrixWorld); const local = bp.y - inst.wrapper.position.y; H.riderObj.position.y = H.seat + HORSE.rider.y + (local - H.rest) * 0.9; H.riderObj.position.z = HORSE.rider.z; }
         }
@@ -686,6 +855,7 @@ export async function buildCast(story, group) {
             act.timeScale = nat && p.moving ? Math.min(1.7, Math.max(0.6, (p.speed || nat) / nat)) * (0.96 + (inst.rate - 1) * 0.4) : inst.rate;
           }
           const d2 = camPos.distanceToSquared(inst.wrapper.position);
+          detailLOD(inst, d2);
           inst.skip += dt;
           const every = d2 > 150 * 150 ? 0.3 : d2 > 90 * 90 ? 0.12 : d2 > 50 * 50 ? 0.05 : 0;
           if (inst.skip >= every) {
@@ -769,5 +939,22 @@ export async function buildCast(story, group) {
     return out.copy(i.wrapper.position);
   }
 
-  return { actors, update, movers, anchor };
+  // Все анимации, которые понадобятся реалистичным моделям, считаем заранее — на экране загрузки,
+  // а не в момент, когда персонаж впервые появляется (иначе картинка замирала на 0,3–1,7 с).
+  async function prewarm(onProgress) {
+    const rt = actors.flatMap((a) => a.instances).find((i) => i.rtModel && i.rtMesh);
+    if (!rt) return;
+    const names = new Set(['Idle_Loop', 'Walk_Loop']);
+    for (const spec of story.actors || []) {
+      if (!RETARGET.has(spec.model)) continue;
+      for (const n of [spec.clip, spec.idle, ...(spec.path || []).map((p) => p[3])]) if (typeof n === 'string') names.add(n);
+    }
+    for (const n of [...names]) for (const v of VARIANTS[n] || []) names.add(v);
+    let k = 0;
+    for (const n of names) {
+      if (!rtCache.has(n)) { getAction(rt, n); }
+      if (++k % 3 === 0) { onProgress?.(k / names.size); await new Promise((r) => setTimeout(r, 0)); }
+    }
+  }
+  return { actors, update, movers, anchor, prewarm };
 }

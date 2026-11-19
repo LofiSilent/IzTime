@@ -5,6 +5,7 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { SMAAPass } from 'three/examples/jsm/postprocessing/SMAAPass.js';
 import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
 import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 
@@ -13,7 +14,7 @@ const smooth = (k) => k * k * (3 - 2 * k);
 
 export function createWorld(viewport) {
   const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));   // выше 1.5 на Retina почти не видно, а пикселей вдвое больше
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   // AgX: мягкий «плёночный» переход в светах, без леденцовой насыщенности ACES
@@ -188,6 +189,9 @@ export function createWorld(viewport) {
     hidden.forEach((o) => { o.visible = true; });
   };
   composer.addPass(gtao);
+  // экранное затенение перерисовывает всю сцену второй раз (в сцене с войском — почти половина кадра);
+  // затенение архитектуры теперь запечено в модель города, поэтому по умолчанию проход выключен
+  gtao.enabled = false;
   const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.35, 0.7, 0.88);
   composer.addPass(bloom);
   const grade = new ShaderPass({
@@ -208,6 +212,10 @@ export function createWorld(viewport) {
   });
   composer.addPass(grade);
   composer.addPass(new OutputPass());
+  // Сглаживание краёв по готовому кадру. MSAA буфера с плавающей точкой в Safari может не включиться,
+  // и тогда при движении рябили края и мелкий рисунок кирпича. SMAA работает в любом браузере.
+  const smaa = new SMAAPass(1, 1);
+  composer.addPass(smaa);
 
   function resize() {
     if (renderer.xr.isPresenting) return; // в шлеме размер кадра задаёт устройство

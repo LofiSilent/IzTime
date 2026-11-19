@@ -289,8 +289,13 @@ async function loadStory(id) {
   closeCard();
   setPlaying(false);
 
+  // Если загрузка запускается снова до конца предыдущей (ссылка и кнопка почти одновременно), прежняя
+  // останавливается — но её город уже был в сцене и оставался там: две копии города одна в другой
+  // давали мерцание «наложенных текстур». Теперь недогруженная сцена убирается.
+  if (loadStory.pending) { scene.remove(loadStory.pending); loadStory.pending = null; }
   const group = new THREE.Group();
   scene.add(group);
+  loadStory.pending = group;
   const sub = (s) => { $('loading-sub').textContent = s; };
 
   if (story.env) {
@@ -317,6 +322,7 @@ async function loadStory(id) {
         const site = createSite(meta);
         story.site = site; story.groundAt = site.groundAt;
         terrainMesh = buildTerrain(site, groundMat); group.add(terrainMesh);
+        if (token !== loadStory.token) return;
         story.nightLights = createNightLights(group, e, meta.lights || []);   // свет в окнах, факелы, жаровни
       }
     }
@@ -329,6 +335,29 @@ async function loadStory(id) {
 
   const cast = await buildCast(story, group);
   if (token !== loadStory.token) return;
+  // анимации и шейдеры готовим заранее — иначе при появлении новых персонажей картинка замирала
+  sub(tr('loadingPrep') || '…');
+  await cast.prewarm?.();
+  if (token !== loadStory.token) return;
+  {
+    // всё, что появится по ходу истории, сейчас скрыто — на время компиляции шейдеров включаем всё,
+    // и заранее отправляем в видеокарту все текстуры (иначе первая загрузка каждой — рывок при показе)
+    const hidden = [], texs = new Set();
+    group.traverse((o) => {
+      if (!o.visible) { hidden.push(o); o.visible = true; }
+      if (o.isMesh) for (const m of [].concat(o.material)) for (const k of ['map', 'normalMap', 'roughnessMap', 'bumpMap', 'emissiveMap', 'aoMap', 'alphaMap']) if (m?.[k]) texs.add(m[k]);
+    });
+    // сцена рисуется не на экран, а в буфер постобработки — шейдеры для него другие, компилируем именно их
+    const prevRT = renderer.getRenderTarget();
+    renderer.setRenderTarget(world.composer.readBuffer);
+    try { await renderer.compileAsync(scene, camera); } catch (e) { /* не страшно: досчитается при показе */ }
+    renderer.setRenderTarget(prevRT);
+    group.traverse((o) => { if (o.isSkinnedMesh && !o.skeleton.boneTexture) o.skeleton.computeBoneTexture(); });
+    for (const o of hidden) o.visible = false;
+    let n = 0;
+    for (const tx of texs) { renderer.initTexture(tx); if (++n % 8 === 0) await new Promise((r) => setTimeout(r, 0)); }
+    if (token !== loadStory.token) return;
+  }
 
   fx.setEmitters(story.emitters);
   fx.setFlags(story.flags);
@@ -360,6 +389,7 @@ async function loadStory(id) {
   $('ticks').innerHTML = story.chapters.slice(1).map((c) => `<i style="left:${(c.t / story.duration) * 100}%"></i>`).join('');
 
   const nature = story.nature && story.groundAt ? createNature(group, story.groundAt, { ...story.nature, quality: castQuality }) : null;
+  loadStory.pending = null;   // загрузка завершена: эта сцена — текущая
   current = { story, group, cast, director: new Director(story.camera), markers, nature, volley: story.volleys ? createVolleys(group, story.volleys) : null,
     chatter: story.chatter ? createChatter(story, cast, $('bubbles'), camera, viewport, scene) : null,
     works: story.worksites ? createWorksites(group, story.worksites, story.groundAt) : null, terrain: group.getObjectByName('steppe') };
@@ -1174,7 +1204,7 @@ const offline = {
   // свободная камера: облёт вокруг точки (для показа в ролике)
   orbit({ target, theta, phi, radius }) { camMode = 'orbit'; orbit.target.set(...target); orbit.theta = theta; orbit.phi = phi; orbit.radius = radius; },
   director() { camMode = 'director'; },
-  end() { camMode = 'director'; setCamUI(); renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2)); world.resize(); renderer.setAnimationLoop(frame); },
+  end() { camMode = 'director'; setCamUI(); renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5)); world.resize(); renderer.setAnimationLoop(frame); },
 };
 window.iztime = { siege, renderer, composer, world, vrIn, fp, keys, stepFree: (dt) => { updateFree(dt); applyCamera(clockTime); }, offline, rig, toast, vrHud, setVRLite, updateVR, get voice() { return voice; }, snapshot, checkCam, heightAt, scene, get cur() { return current; }, get t() { return t; }, look: (p, l, fov = 30) => { manual.pos.set(...p); manual.look.set(...l); manual.fov = fov; camMode = 'manual'; }, actor: (id, i = 0) => { const v = new THREE.Vector3(); return current.cast.anchor(id, v) ? v.toArray() : null; }, seek: (x) => seek(x), setCam: (m) => setCamMode(m), get story() { return current?.story; } };
 
