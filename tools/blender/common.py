@@ -474,7 +474,7 @@ def finalize(out_path, join_all=True, draco=False):
         bake_ao([o for o in bpy.data.objects if o.type == "MESH" and o.data.materials and o.data.materials[0].name in AO_MATS])
     bpy.ops.object.select_all(action="SELECT")
     extra = dict(export_draco_mesh_compression_enable=True, export_draco_mesh_compression_level=7,
-                 export_draco_position_quantization=14, export_draco_normal_quantization=10,
+                 export_draco_position_quantization=20, export_draco_normal_quantization=10,   # 14 бит на километровую сцену давали шаг 3,5 см: мелкие зазоры исчезали, поверхности сливались и мерцали
                  export_draco_texcoord_quantization=12) if draco else {}
     if AO_BAKE:
         extra["export_vertex_color"] = "ACTIVE"
