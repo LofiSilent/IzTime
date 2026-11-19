@@ -366,13 +366,16 @@ function dropDoubleBrows(obj) {
 }
 
 // модели, собранные на скелете MPFB (имена костей те же, исходная поза другая)
-const RETARGET = new Set(['gayir', 'gayir_war', 'gayir_roof']);
+const RETARGET = new Set(['gayir', 'gayir_war', 'gayir_roof',
+  // горожане и воины (tools/blender/build_folk.py)
+  'citizen_m', 'citizen_f', 'citizen_f2', 'porter', 'merchant', 'noble', 'elder', 'defender', 'attacker', 'attacker_h']);
 
 export async function buildCast(story, group) {
   const animGltf = await loadGLB('/models/anim/UAL1_Standard.glb');
   // реалистичные персонажи (MPFB): свой скелет с другой исходной позой — анимации библиотеки пересчитываются на него
   const needRT = (story.actors || []).some((a) => RETARGET.has(a.model));
-  const rtSource = needRT ? (await loadGLB('/models/characters/citizen_m.glb')) : null;
+  // источник анимаций — прежняя модель горожанина на скелете библиотеки (её место в characters заняла реалистичная)
+  const rtSource = needRT ? (await loadGLB('/models/anim/ual_source.glb')) : null;
   let rtSrcMesh = null;
   if (rtSource) {
     // источник для пересчёта — вся сцена персонажа (в ней и кости, и меш), со ссылкой на его скелет:
@@ -419,7 +422,7 @@ export async function buildCast(story, group) {
       if (spec.kind === 'character') {
         const obj = cloneSkinned(src.scene); dropDoubleBrows(obj);
         if (RETARGET.has(spec.model)) { inst.rtModel = spec.model; obj.traverse((o) => { if (!inst.rtMesh && o.isSkinnedMesh) inst.rtMesh = o; }); }
-        else recolor(obj, PAL[spec.pal], r);
+        recolor(obj, PAL[spec.pal], r);
         inst.mats = ownMaterials(obj);
         shadows(obj);
         obj.traverse((o) => { if (o.isMesh) o.frustumCulled = true; });
@@ -459,7 +462,8 @@ export async function buildCast(story, group) {
           recolor(obj, PAL[spec.pal], r); shadows(obj);
           obj.position.set(0, inst.horse.seat + HORSE.rider.y, HORSE.rider.z); obj.scale.setScalar(0.95);
           wrap.add(obj); inst.horse.riderObj = obj;
-          inst.mixer = new THREE.AnimationMixer(obj); inst.actions = {}; inst.active = null; inst.rate = 0.9 + r() * 0.2;
+          if (RETARGET.has(spec.model)) { inst.rtModel = spec.model; obj.traverse((o) => { if (!inst.rtMesh && o.isSkinnedMesh) inst.rtMesh = o; }); }
+          inst.mixer = new THREE.AnimationMixer(inst.rtMesh || obj); inst.actions = {}; inst.active = null; inst.rate = 0.9 + r() * 0.2;
           inst.rider = { thighL: obj.getObjectByName('thigh_l'), thighR: obj.getObjectByName('thigh_r'), calfL: obj.getObjectByName('calf_l'), calfR: obj.getObjectByName('calf_r'), spine: obj.getObjectByName('spine_02') };
         }
         inst.phase = 0;

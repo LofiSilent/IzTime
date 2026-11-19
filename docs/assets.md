@@ -4,7 +4,7 @@
 
 | Ресурс | Автор | Источник | Лицензия | Где используется |
 |---|---|---|---|---|
-| Universal Base Characters [Standard] | Quaternius | https://quaternius.com/packs/universalbasecharacters.html (скачано с https://quaternius.itch.io/universal-base-characters) | CC0 1.0 (файл `License_Standard.txt` внутри архива) | Тела, глаза, причёски персонажей (`public/models/characters/*.glb`) |
+| Universal Base Characters [Standard] | Quaternius | https://quaternius.com/packs/universalbasecharacters.html (скачано с https://quaternius.itch.io/universal-base-characters) | CC0 1.0 (файл `License_Standard.txt` внутри архива) | Прежние модели персонажей; одна оставлена как источник анимаций (`public/models/anim/ual_source.glb`) |
 | Universal Animation Library [Standard] | Quaternius | https://quaternius.com/packs/universalanimationlibrary.html (скачано с https://quaternius.itch.io/universal-animation-library) | CC0 1.0 (файл `License.txt` внутри архива) | Анимации ходьбы, бега, ожидания (`public/models/anim/UAL1_Standard.glb`) |
 | Текстуры города | созданы в проекте (скрипт на numpy) | `tools/blender/build_otrar_city.py` | собственные | Материалы города |
 
@@ -22,3 +22,5 @@
 | Реалистичный верблюд в попоне (шаг, две стойки) | «Camel» — eb78, Sketchfab: https://sketchfab.com/3d-models/camel-99af7daa5baf450ea7b809937937e6d5 | `public/models/animals/camel.glb` | CC BY 4.0 (автор указан в панели «Что означают метки» плеера) | Караван (`src/cast.js`). Одногорбый — допущение: в караванах Хорезма и Мавераннахра ходили и одногорбые верблюды, и их гибриды с двугорбыми (нары); в степях чаще встречались двугорбые. Свободной анимированной модели двугорбого не нашлось (проверено 19.11.2026). Текстуры уменьшены до 2K |
 | Фототекстуры кирпича, сырца, штукатурки, дерева | Poly Haven: yellow_brick, slumped_mortar_brick, patterned_clay_plaster, wood_planks_grey, rough_wood | `public/textures/` | CC0 | Ворота, стены, дома, мост (`src/pbr.js`) |
 | Небо для освещения (HDRI) | Poly Haven: kloofendal_48d_partly_cloudy_puresky (1k) | `public/env/` | CC0 | Отражённый свет сцены (`src/world.js`) |
+| Тела людей, кожа, глаза, брови, причёски (система MakeHuman) | MakeHuman (makehuman_system), дополнение MPFB 2.0 для Blender | http://www.makehumancommunity.org (пакеты `makehuman_system_assets_cc0`, `skins01_cc0`) | CC0 | Гайр-хан, горожане и воины (`tools/blender/build_gayir.py`, `tools/blender/build_folk.py` → `public/models/characters/*.glb`) |
+| Халат «Kimono» (основа кафтанов и халатов), бороды и усы | Mindfront; RehmanPolanski; WDG — сообщество MakeHuman | http://www.makehumancommunity.org (пакеты `dress01`, `bodyparts05`) | CC0 (по описанию пакетов) | Крой и ткань переделаны в проекте: узкие рукава, длина, своя текстура (`tools/textures/kaftan_tex.py`, `tools/textures/folk_tex.py`) |
