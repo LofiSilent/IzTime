@@ -285,14 +285,33 @@ covered = H in ("headcloth", "turban", "hat_fur", "helmet", "mongol_helm")
 if H == "headcloth":         # тюбетейка-платок: невысокий купол по голове
     lathe("headcloth", [(1.0, -0.005), (1.0, 0.02), (0.95, crown_h * 0.45), (0.8, crown_h * 0.75), (0.5, crown_h * 0.95), (0.0, crown_h * 1.02)],
           cx, cy, rx, ry, band_z, tex_mat("headcloth", LINEN, 0.95))
-elif H == "turban":          # тюрбан: купол и несколько витков ткани
+elif H == "turban":          # тюрбан: одна полоса ткани, намотанная по спирали; витки наползают друг на друга
     T = tex_mat("turban", LINEN, 0.95)
-    lathe("turban", [(1.0, 0.0), (1.02, crown_h * 0.4), (0.92, crown_h * 0.8), (0.6, crown_h * 1.05), (0.0, crown_h * 1.12)], cx, cy, rx, ry, band_z, T)
-    for k, (z, s) in enumerate(((0.012, 1.1), (0.045, 1.13), (0.078, 1.08))):
-        o = prim("torus", (cx, cy, band_z + z), (rx * s, ry * s, 1.0), rot=(0, 0, 0.3 * k), major_radius=1.0, minor_radius=0.022)
-        for v in o.data.vertices: v.co.z = band_z + z + (v.co.z - band_z - z) * 1.0
-        o.rotation_euler = (math.radians(4 * (k - 1)), 0, 0); bpy.ops.object.transform_apply(rotation=True)
-        piece(o, "head", T)
+    bm_ = bmesh.new(); uvl = bm_.loops.layers.uv.new("UV"); ROWS, SEG = 28, 56; grid = []
+    for j in range(ROWS):
+        v = j / (ROWS - 1)
+        z = band_z - 0.02 + v * crown_h * 1.7
+        dome = math.cos(min(1.0, max(0.0, (v - 0.55) / 0.45)) * math.pi / 2) ** 0.55   # округлый верх, без плоской «крышки»
+        row = []
+        for i in range(SEG):
+            th = 2 * math.pi * i / SEG
+            # два слоя витков под углом друг к другу — так ложится намотанная полоса ткани
+            wrap = 0.075 * max(math.sin(2 * math.pi * v * 3.2 + th), math.sin(2 * math.pi * v * 3.2 - th * 0.8 + 1.7) * 0.85)
+            fold = 0.01 * math.sin(th * 9 + v * 13)
+            f_ = (1.06 + 0.2 * math.sin(math.pi * min(v, 0.85) / 0.85) + (wrap + fold) * min(1.0, (1 - v) * 2.2)) * dome
+            row.append(bm_.verts.new((cx + math.cos(th) * rx * f_, cy + math.sin(th) * ry * f_, z)))
+        grid.append(row)
+    for j in range(ROWS - 1):
+        for i in range(SEG):
+            k = (i + 1) % SEG
+            fc = bm_.faces.new((grid[j][i], grid[j][k], grid[j + 1][k], grid[j + 1][i]))
+            for lp, (uu, vv) in zip(fc.loops, ((i / SEG, j / ROWS), ((i + 1) / SEG, j / ROWS), ((i + 1) / SEG, (j + 1) / ROWS), (i / SEG, (j + 1) / ROWS))): lp[uvl].uv = (uu * 4, vv * 3)
+    top = bm_.verts.new((cx, cy, band_z - 0.02 + crown_h * 1.7 + 0.004))
+    for i in range(SEG): bm_.faces.new((grid[-1][i], grid[-1][(i + 1) % SEG], top))
+    me = bpy.data.meshes.new("turban"); bm_.to_mesh(me); bm_.free()
+    o = bpy.data.objects.new("turban", me); bpy.context.collection.objects.link(o); me.materials.append(T)
+    for p_ in me.polygons: p_.use_smooth = True
+    rigged(o, {"head": 1.0})
 elif H == "hat_fur":         # войлочная шапка с меховой опушкой (знать — выше; монголы — купол пониже)
     hgt = 1.25 if KIND == "noble" else 0.95
     lathe("hat", [(1.0, 0.0), (1.0, crown_h * 0.3), (0.95, crown_h * 0.75 * hgt), (0.7, crown_h * 1.05 * hgt), (0.35, crown_h * 1.22 * hgt), (0.0, crown_h * 1.26 * hgt)],

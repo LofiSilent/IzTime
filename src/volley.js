@@ -2,14 +2,23 @@
 // без накопленного состояния — поэтому перемотка и пауза работают сами собой.
 // volleys: [{ t0, t1, from: [x0, x1, y, z], to: [x0, x1, y, z], n, period, flight, arc, kind: 'arrow' | 'brick' }]
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 const hash = (a, b) => { const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return s - Math.floor(s); };
 
 export function createVolleys(group, volleys) {
   const total = (kind) => volleys.filter((v) => (v.kind || 'arrow') === kind).reduce((s, v) => s + v.n, 0);
-  const arrowGeo = new THREE.CylinderGeometry(0.012, 0.012, 0.85, 4); arrowGeo.rotateX(Math.PI / 2);
+  // стрела: древко, железный наконечник и светлое оперение (раньше — голая четырёхгранная палочка, в полёте «треугольники»)
+  const part = (g, rgb) => { g = g.index ? g.toNonIndexed() : g; const n = g.attributes.position.count, c = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) c.set(rgb, i * 3); g.setAttribute('color', new THREE.BufferAttribute(c, 3)); g.deleteAttribute('uv'); return g; };
+  const shaft = new THREE.CylinderGeometry(0.0065, 0.0065, 0.78, 6);
+  const head = new THREE.ConeGeometry(0.014, 0.07, 6); head.translate(0, 0.425, 0);
+  const fl = [];
+  for (let k = 0; k < 3; k++) { const f = new THREE.PlaneGeometry(0.035, 0.12); f.translate(0.02, -0.31, 0); f.rotateY(k * 2.094); fl.push(part(f, [0.86, 0.82, 0.72])); }
+  const arrowGeo = mergeGeometries([part(shaft, [0.36, 0.25, 0.15]), part(head, [0.3, 0.3, 0.32]), ...fl]);
+  arrowGeo.rotateX(Math.PI / 2);
   const meshes = {
-    arrow: new THREE.InstancedMesh(arrowGeo, new THREE.MeshStandardMaterial({ color: 0x3a2a1c, roughness: 0.9 }), Math.max(1, total('arrow'))),
+    arrow: new THREE.InstancedMesh(arrowGeo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, side: THREE.DoubleSide }), Math.max(1, total('arrow'))),
     brick: new THREE.InstancedMesh(new THREE.BoxGeometry(0.26, 0.09, 0.13), new THREE.MeshStandardMaterial({ color: 0xb08a5e, roughness: 1 }), Math.max(1, total('brick'))),
   };
   for (const m of Object.values(meshes)) { m.frustumCulled = false; m.castShadow = false; group.add(m); }

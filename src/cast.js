@@ -287,6 +287,27 @@ function turnTo(inst, target, dt) {
 // Копия фигуры даёт каждой её части (тело, халат, пояс, сапоги, борода…) свой экземпляр скелета:
 // у каждого — своя текстура костей, которая пересчитывается и отправляется в видеокарту каждый кадр.
 // Части с одинаковыми костями и одинаковой привязкой переводим на один общий скелет.
+// Материалы моделей MakeHuman приходят из файла полупрозрачными — все: тело, одежда, глаза, брови, волосы.
+// Полупрозрачное видеокарта сортирует по объектам, а не по пикселям: халат проступал сквозь тело, брови и ресницы
+// ложились не туда, картинка перескакивала с ракурсом. Тело и одежда — непрозрачные; волосы, брови, ресницы,
+// бороды — резкий срез по прозрачности со сглаживанием краёв (alpha-to-coverage, не зависит от порядка).
+const HAIRY = /brow|lash|beard|moustache|hair|ponytail|braid/i;
+function fixCharMaterials(root) {
+  root.traverse((o) => {
+    if (!o.isMesh) return;
+    for (const m of [].concat(o.material)) {
+      if (m.userData.charFixed) continue;
+      m.userData.charFixed = true;
+      if (HAIRY.test(m.name) || HAIRY.test(o.name)) {
+        m.transparent = false; m.alphaTest = 0.4; m.alphaToCoverage = true; m.depthWrite = true;
+      } else {
+        m.transparent = false; m.alphaTest = 0; m.depthWrite = true; m.opacity = 1;
+      }
+      m.needsUpdate = true;
+    }
+  });
+}
+
 function shareSkeletons(root) {
   const shared = [];
   const same = (a, b) => {
@@ -569,7 +590,7 @@ export async function buildCast(story, group) {
     const r = rng((spec.seed || 1) * 7919 + count);
     const instances = [];
     let src = null;
-    if (spec.kind === 'character' || spec.kind === 'rider') src = await loadGLB(`/models/characters/${spec.model}.glb`);
+    if (spec.kind === 'character' || spec.kind === 'rider') { src = await loadGLB(`/models/characters/${spec.model}.glb`); fixCharMaterials(src.scene); }
     // лёгкий вариант для дальних фигур (горожане и воины)
     const lodSrc = spec.kind === 'character' && FAR_LOD.has(spec.model) ? await loadGLB(`/models/characters/${spec.model}_lod.glb`).catch(() => null) : null;
     for (let i = 0; i < count; i++) {

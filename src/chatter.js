@@ -7,9 +7,9 @@ import { playIn, stopIn } from './audiopool.js';
 
 const LANG_COL = { ru: 0, kk: 1, en: 2 };
 const MAX_ON = 2;          // одновременно не больше двух облачков
-const NEAR = 18;           // м: дальше реплики не показываются (облачко тает к этому краю)
-const HEAR = 14;           // м: дальше голос не слышен; ближе — громче, как в играх
-const fall = (d, far) => Math.max(0, Math.min(1, (far - d) / (far * 0.65)));
+const NEAR = 40;           // м: дальше реплики не показываются; режиссёрская камера обычно в 20–40 м от людей
+const HEAR = 34;           // м: дальше голос не слышен; ближе — громче
+const fall = (d, far) => Math.max(0.35, Math.min(1, (far - d) / (far * 0.6))) * (d < far ? 1 : 0);
 
 // облачко для шлема: табличка на холсте, всегда повёрнута к зрителю
 function bubbleSprite(who, text, tone) {
