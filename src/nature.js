@@ -169,7 +169,7 @@ export function createNature(scene, groundAt, opts = {}) {
         if (!ok(x, z)) continue;
         const s = rand(sMin, sMax) * (dd > NEAR_R - 6 ? (NEAR_R - dd) / 6 : 1);
         pv.set(x, groundAt(x, z) - 0.02, z); q.setFromAxisAngle(yAx, hash(i, j, seed + 3) * 6.28); sc.set(s, s * (0.8 + hash(j, i, seed + 4) * 0.6), s);
-        mesh.setMatrixAt(c, m4.compose(pv, q, sc)); mesh.setColorAt(c, col.setHex(pal[(i * 7 + j) % pal.length]).multiplyScalar(0.85 + hash(i, j, seed + 5) * 0.3)); c++;
+        mesh.setMatrixAt(c, m4.compose(pv, q, sc)); mesh.setColorAt(c, col.setHex(pal[(((i * 7 + j) % pal.length) + pal.length) % pal.length])   /* у отрицательных клеток остаток отрицательный — без поправки цвет пропадал и трава чернела */.multiplyScalar(0.85 + hash(i, j, seed + 5) * 0.3)); c++;
       }
       mesh.count = c; mesh.instanceMatrix.needsUpdate = true; if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     };

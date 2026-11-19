@@ -558,3 +558,6 @@ button { font: inherit; }
 .qz-gate i.on { background: linear-gradient(90deg, #c8743c, #e8be78); border-color: transparent; animation: qzGain .5s cubic-bezier(.3, 1.6, .5, 1) both; }
 .qz-gate b { color: #e07a4a; }
 .qz-twist { margin: 12px auto 4px; max-width: 460px; padding: 12px 14px; border-radius: 14px; background: var(--field); font-size: 14px; line-height: 1.45; text-align: left; }
+
+/* указание авторов моделей (лицензия CC BY) — мелко, в панели меток */
+.info-panel .credits { font-size: 11px; opacity: .6; margin-top: 8px; }

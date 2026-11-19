@@ -4,16 +4,21 @@ import * as THREE from 'three';
 
 // материал из модели → набор текстур, оттенок, сколько метров покрывает фото, сила рельефа
 const MAP = {
-  adobe_a: { set: 'clay_block_wall', tint: 0xffffff, bright: 1.3, tile: 3, size: 2.2, n: 1.0, wear: 1.0 },
-  adobe_b: { set: 'clay_block_wall', tint: 0xf0dcc4, bright: 1.15, tile: 3, size: 2.2, n: 1.0, wear: 1.0 },
-  adobe_d: { set: 'clay_plaster', tint: 0xcdb497, tile: 3, size: 2.0, n: 0.8, wear: 0.9 },
-  plaster: { set: 'damaged_plaster', tint: 0xf3eadb, tile: 3.5, size: 2.0, n: 0.7, wear: 1.0 },
-  plaster_w: { set: 'clay_plaster', tint: 0xf0dcc0, tile: 3.5, size: 2.0, n: 0.7, wear: 1.0 },
-  brick: { set: 'clay_block_wall', tint: 0xf6dcb4, bright: 1.35, tile: 2, size: 1.3, n: 1.1, wear: 0.8 },
+  // стены города и дома — сырцовый кирпич на глиняном растворе (размер фото — как у реального образца)
+  adobe_a: { set: 'slumped_mortar_brick', tint: 0xf4e6d2, bright: 1.15, tile: 3, size: 1.77, n: 1.0, wear: 1.0 },
+  adobe_b: { set: 'slumped_mortar_brick', tint: 0xe9d6bc, bright: 1.15, tile: 3, size: 1.77, n: 1.0, wear: 1.0 },
+  // пояса, откосы рва, парапеты, ограды дворов — глиняная обмазка
+  adobe_d: { set: 'clay_plaster', tint: 0xe6d2b6, bright: 1.15, tile: 3, size: 2.0, n: 0.8, wear: 0.9 },
+  // оштукатуренные дома — глиняная штукатурка (без красного кирпича)
+  plaster: { set: 'patterned_clay_plaster', tint: 0xf2e6d4, tile: 3.5, size: 2.0, n: 0.8, wear: 1.0 },
+  plaster_w: { set: 'patterned_clay_plaster', tint: 0xe8d4b8, tile: 3.5, size: 2.0, n: 0.8, wear: 1.0 },
+  // ворота, башни ворот, опоры моста, зубцы цитадели — обожжённый кирпич, как у реконструкции ворот Отрара
+  brick: { set: 'yellow_brick', tint: 0xf6dcb6, bright: 1.15, flat: 0.28, tile: 2, size: 2.0, n: 1.0, wear: 0.7 },
   packed: { set: 'raked_dirt', tint: 0xe8d6b8, tile: 4, size: 3.0, n: 0.8 },
   cobble: { set: 'cobblestone_floor_01', tint: 0xf0e2c8, tile: 3, size: 2.5, n: 1.0, wear: 0.5 },
-  wood: { set: 'medieval_wood', tint: 0xffffff, tile: 2, size: 1.5, n: 0.8, wear: 0.6 },
-  wood_d: { set: 'dark_wooden_planks', tint: 0xffffff, tile: 2, size: 1.5, n: 0.8, wear: 0.5 },
+  // дерево выгорело на солнце: серые доски (настил, створки, перила) и грубые балки
+  wood: { set: 'wood_planks_grey', tint: 0xf3e8d8, bright: 4.2, tile: 2, size: 1.5, n: 0.9, wear: 0.5 },
+  wood_d: { set: 'rough_wood', tint: 0xd8cfc4, bright: 1.6, tile: 2, size: 1.0, n: 1.0, wear: 0.5 },
   ground: { set: 'dry_ground_01', tint: 0xffffff, tile: 9, size: 3.5, n: 0.9 },
 };
 
@@ -29,6 +34,12 @@ function tex(set, kind, renderer) {
     cache.set(k, t);
   }
   return cache.get(k);
+}
+// средний цвет фото (для приглушения пестроты) — по уменьшенной до 1×1 копии
+function avgColor(t, out) {
+  const go = () => { const c = document.createElement('canvas'); c.width = c.height = 1; const g = c.getContext('2d'); g.drawImage(t.image, 0, 0, 1, 1);
+    const d = g.getImageData(0, 0, 1, 1).data; out.value.setRGB(d[0] / 255, d[1] / 255, d[2] / 255, THREE.SRGBColorSpace); };
+  if (t.image && t.image.width) go(); else { const iv = setInterval(() => { if (t.image && t.image.width) { clearInterval(iv); go(); } }, 100); }
 }
 const used = (t, rep) => { const c = t.clone(); c.repeat.set(rep, rep); c.needsUpdate = true; return c; };
 
@@ -48,18 +59,22 @@ function leaves() {
 
 // Износ: пятна выгорания и сырости, подтёки, потемнение у основания стен, мелкая грязь.
 // Считается по мировым координатам — соседние дома отличаются, повтор плитки не читается.
-function weather(m, k) {
+// flat: насколько приглушить пестроту фото (0 — как есть, 1 — ровный средний цвет). Средний цвет фото считается при загрузке.
+function weather(m, k, flat = 0, avg = null) {
   m.onBeforeCompile = (sh) => {
+    sh.uniforms.uAvg = avg || { value: new THREE.Color(0.5, 0.5, 0.5) };
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWW;')
       .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
       varying vec3 vWW;
+      uniform vec3 uAvg;
       float wh(vec3 p){ return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
       float wn(vec3 p){ vec3 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
         return mix(mix(mix(wh(i), wh(i+vec3(1,0,0)), f.x), mix(wh(i+vec3(0,1,0)), wh(i+vec3(1,1,0)), f.x), f.y),
                    mix(mix(wh(i+vec3(0,0,1)), wh(i+vec3(1,0,1)), f.x), mix(wh(i+vec3(0,1,1)), wh(i+vec3(1,1,1)), f.x), f.y), f.z); }
       float wf(vec3 p){ return wn(p) * 0.55 + wn(p * 2.1) * 0.3 + wn(p * 4.3) * 0.15; }`)
       .replace('#include <map_fragment>', `#include <map_fragment>
+      ${flat > 0 ? `diffuseColor.rgb = mix(diffuseColor.rgb, diffuse * uAvg, ${flat.toFixed(2)});` : ''}
       {
         float big = wf(vWW * 0.08);                         // крупный разнотон: стены разного «возраста»
         float blot = smoothstep(0.55, 0.8, wf(vWW * 0.45 + 3.1));   // пятна сырости
@@ -76,7 +91,7 @@ function weather(m, k) {
         diffuseColor.rgb *= w;
       }`);
   };
-  m.customProgramCacheKey = () => 'wear-' + k;
+  m.customProgramCacheKey = () => `wear-${k}-${flat}`;
 }
 
 export function applyPBR(root, renderer) {
@@ -110,7 +125,9 @@ export function applyPBR(root, renderer) {
     m.roughness = 1; m.metalness = 0;
     m.bumpMap = null;
     m.color.set(cfg.tint).multiplyScalar(cfg.bright || 1);
-    if (cfg.wear) weather(m, cfg.wear);
+    let avg = null;
+    if (cfg.flat) { avg = { value: new THREE.Color(0.5, 0.5, 0.5) }; avgColor(tex(cfg.set, 'diff', renderer), avg); }
+    if (cfg.wear || cfg.flat) weather(m, cfg.wear || 0, cfg.flat || 0, avg);
     m.needsUpdate = true;
   });
 }

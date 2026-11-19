@@ -147,10 +147,18 @@ fan("cit_top", CIT, 0.0, PH + CH, "packed")
 
 # ---------- стены и башни по контуру ----------
 def merlon(x, y, z, ang=0.0, plain=False):
-    box("merlon", (0.9, 0.9, 1.0), (x, y, z + 0.5), "brick", rot=(0, 0, ang))
-    if not plain:
-        o = cone("merlon_tip", 0.64, 0.0, 0.6, (x, y, z + 1.3), "brick", 4)
-        o.rotation_euler = (0, 0, ang + math.radians(45))
+    """Зубец. У ворот и рядом — со скруглённым верхом, как у реконструкции ворот Отрара."""
+    if plain:
+        box("merlon", (0.9, 0.9, 1.0), (x, y, z + 0.5), "brick", rot=(0, 0, ang)); return
+    box("merlon", (0.9, 0.8, 0.75), (x, y, z + 0.375), "brick", rot=(0, 0, ang))
+    cyl("merlon_top", 0.45, 0.8, (x, y, z + 0.75), "brick", 14, rot=(math.pi / 2, 0, ang))
+
+
+def arch_win(name, px, py, z0, w, h, depth, ang, mat="dark"):
+    """Проём с полукруглым верхом (окно, ниша): прямоугольник + полуцилиндр сверху. z0 — низ проёма."""
+    hb = h - w / 2
+    box(name, (w, depth, hb), (px, py, z0 + hb / 2), mat, rot=(0, 0, ang))
+    cyl(name + "_top", w / 2, depth, (px, py, z0 + hb), mat, 12, rot=(math.pi / 2, 0, ang))
 
 
 def ribbon(name, pts, z0, z1, thick, mat, closed):
@@ -311,24 +319,29 @@ def build_gate():
     # лицевая плита с более широкой аркой (ступенчатый портал)
     plate = box("gate_plate", (2 * BLK + 0.8, 0.5, GH), (0, -16.45, GH / 2), "brick")
     cut(plate, pointed_cutter("cutB", GW + 1.6, 2.2, -16.45, 1.5))
-    box("gate_band", (2 * BLK + 0.8, 4.5, 0.4), (0, -14, 7.6), "adobe_d")
-    box("gate_band", (2 * BLK + 0.8, 4.5, 0.4), (0, -14, GH - 0.2), "adobe_d")
-    # нишевые окна над аркой
+    box("gate_band", (2 * BLK + 0.8, 4.5, 0.4), (0, -14, GH - 0.2), "brick")
+    # прямоугольная рама вокруг стрельчатой арки (как пештак на фото реконструкции): две пилястры и перемычка
+    FY = -16.82
+    for sx in (-1, 1):
+        box("gate_frame", (0.45, 0.26, 8.5), (sx * 3.42, FY, 4.25), "brick")
+    box("gate_frame", (7.3, 0.26, 0.45), (0, FY, 8.5), "brick")
+    # три маленьких окна над аркой, карниз, ряд арочных окошек под зубцами
     for k in (-1, 0, 1):
-        box("gate_win", (0.42, 0.3, 1.0), (k * 1.3, -16.4, 7.0), "dark")
-    # зубцы блока и арочные проёмы под ними
+        arch_win("gate_win", k * 1.15, -16.72, 8.95, 0.34, 0.8, 0.12, 0.0)
+    box("gate_cornice", (2 * BLK + 0.8, 0.5, 0.2), (0, -16.62, 9.85), "brick")
+    for k in (-2, -1, 0, 1, 2):
+        arch_win("gate_open", k * 1.2, -16.72, 10.0, 0.6, 0.85, 0.12, 0.0)
+    # зубцы блока
     for i in range(-6, 7):
         merlon(i * 1.0 * 0.95, -16.0, GH, 0.0)
         merlon(i * 0.95, -12.0, GH, 0.0)
-    for k in (-2, -1, 0, 1, 2):
-        box("gate_open", (0.8, 0.3, 1.2), (k * 1.25, -16.4, GH - 1.2), "dark")
 
     for sgn, nm in ((-1, "l"), (1, "r")):
         tx, ty = sgn * 6.4, -14.9
         cyl(f"gate_base_{nm}", 4.1, DD + 1.3, (tx, ty, (1.3 - DD) / 2), "brick", 32, True)
         cyl(f"gate_tower_{nm}", 3.6, TH + DD, (tx, ty, (TH - DD) / 2), "brick", 36, True)
         cyl(f"gate_tower_cap_{nm}", 3.85, 0.5, (tx, ty, TH + 0.25), "brick", 36, True)
-        cyl(f"gate_tower_band_{nm}", 3.7, 0.35, (tx, ty, TH - 2.2), "adobe_d", 36, True)
+        cyl(f"gate_tower_band_{nm}", 3.72, 0.3, (tx, ty, TH - 2.2), "brick", 36, True)
         for k in range(16):
             a = k / 16 * math.tau
             merlon(tx + math.cos(a) * 3.65, ty + math.sin(a) * 3.65, TH + 0.5, a + math.pi / 2)
@@ -338,12 +351,22 @@ def build_gate():
             px, py = tx + math.cos(a) * 3.62, ty + math.sin(a) * 3.62
             if py > -14.0:
                 continue
-            box("tw_arch", (0.8, 0.5, 1.4), (px, py, TH - 1.1), "dark", rot=(0, 0, a + math.pi / 2))
-        for (z, da) in ((9.6, -90), (5.6, -60), (5.6, -120), (2.6, -90)):
+            arch_win("tw_arch", tx + math.cos(a) * 3.57, ty + math.sin(a) * 3.57, TH - 1.75, 0.62, 1.05, 0.12, a + math.pi / 2)
+        # бойницы — узкие вертикальные щели (без «креста»)
+        for (z, da) in ((9.0, -90), (6.6, -55), (6.6, -125), (4.2, -90), (2.0, -55), (2.0, -125)):
             a = math.radians(da)
-            px, py = tx + math.cos(a) * 3.6, ty + math.sin(a) * 3.6
-            box("slit_v", (0.22, 0.4, 0.8), (px, py, z), "dark", rot=(0, 0, a + math.pi / 2))
-            box("slit_h", (0.55, 0.4, 0.16), (px, py, z + 0.25), "dark", rot=(0, 0, a + math.pi / 2))
+            px, py = tx + math.cos(a) * 3.53, ty + math.sin(a) * 3.53
+            box("slit_v", (0.16, 0.14, 0.85), (px, py, z), "dark", rot=(0, 0, a + math.pi / 2))
+        # круглые гнёзда от балок строительных лесов: ряды со сдвигом, только на видимой снаружи половине
+        for row, z in enumerate([1.1 + 1.15 * i for i in range(9)]):
+            for k in range(13):
+                da = 190 + k * 13.3 + (6.6 if row % 2 else 0)
+                a = math.radians(da)
+                if math.sin(a) > -0.05:
+                    continue
+                if any(abs(z - sz) < 0.6 and abs(da - (360 + sa)) < 9 for sz, sa in ((9.0, -90), (6.6, -55), (6.6, -125), (4.2, -90), (2.0, -55), (2.0, -125))):
+                    continue
+                cyl("putlog", 0.045, 0.12, (tx + math.cos(a) * 3.54, ty + math.sin(a) * 3.54, z), "dark", 10, rot=(math.pi / 2, 0, a + math.pi / 2))
         # выносная балка у верха башни
         box("beam", (4.4, 0.32, 0.32), (tx + sgn * 5.2, ty - 0.3, TH - 0.8), "wood_d", rot=(0, math.radians(sgn * -6), 0))
 

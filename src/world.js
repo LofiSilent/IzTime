@@ -16,7 +16,8 @@ export function createWorld(viewport) {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  // AgX: мягкий «плёночный» переход в светах, без леденцовой насыщенности ACES
+  renderer.toneMapping = THREE.AgXToneMapping;
   renderer.toneMappingExposure = 1.0;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   viewport.appendChild(renderer.domElement);
@@ -174,7 +175,7 @@ export function createWorld(viewport) {
   composer.addPass(new RenderPass(scene, camera));
   // затенение в углах, щелях и под предметами (ambient occlusion) — сцена перестаёт быть «плоской»
   const gtao = new GTAOPass(scene, camera, 1, 1);
-  gtao.updateGtaoMaterial({ radius: 0.6, distanceExponent: 1.5, thickness: 1.2, scale: 1.0, samples: 12 });
+  gtao.updateGtaoMaterial({ radius: 1.2, distanceExponent: 1.5, thickness: 1.2, scale: 1.0, samples: 12 });
   gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 12 });
   gtao.blendIntensity = 0.85;
   // спрайты (облака, огонь, дым) и точки (звёзды, пылинки) для затенения — плоские прямоугольники: на время расчёта прячем
@@ -190,14 +191,15 @@ export function createWorld(viewport) {
   const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.35, 0.7, 0.88);
   composer.addPass(bloom);
   const grade = new ShaderPass({
-    uniforms: { tDiffuse: { value: null }, vig: { value: 0.32 }, tint: { value: new THREE.Color(1, 1, 1) }, sat: { value: 1.05 }, uTime: { value: 0 }, grain: { value: 0.035 } },
+    uniforms: { tDiffuse: { value: null }, vig: { value: 0.32 }, tint: { value: new THREE.Color(1, 1, 1) }, sat: { value: 1.22 }, con: { value: 1.2 }, uTime: { value: 0 }, grain: { value: 0.035 } },
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-    fragmentShader: `uniform sampler2D tDiffuse; uniform float vig; uniform vec3 tint; uniform float sat; uniform float uTime; uniform float grain; varying vec2 vUv;
+    fragmentShader: `uniform sampler2D tDiffuse; uniform float vig; uniform vec3 tint; uniform float sat; uniform float con; uniform float uTime; uniform float grain; varying vec2 vUv;
       float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233)) + uTime * 37.0) * 43758.5453); }
       void main(){
         vec4 c = texture2D(tDiffuse, vUv);
         float l = dot(c.rgb, vec3(0.2126, 0.7152, 0.0722));
         c.rgb = mix(vec3(l), c.rgb, sat) * tint;
+        c.rgb = 0.18 * pow(max(c.rgb, vec3(0.0)) / 0.18, vec3(con)); // контраст вокруг среднего серого (до тонмаппинга, в линейном свете)
         vec2 q = vUv - 0.5; float v = 1.0 - vig * smoothstep(0.25, 0.95, length(q) * 1.25);
         c.rgb *= v;
         c.rgb += (hash(vUv * 731.0) - 0.5) * grain; // плёночное зерно
@@ -237,6 +239,9 @@ export function createWorld(viewport) {
     return [l, l, 0];
   }
 
+  // общие поправки «облика» поверх ключей времени суток (подбираются по контрольным кадрам)
+  // дымка ближе (воздушная перспектива: дальние стены светлеют), тени чуть светлее, экспозиция под AgX
+  const look = { fogNearK: 0.06, fogFarK: 0.42, hemiK: 1.2, envK: 1, sunK: 1, expK: 1.1 };
   function setTimeOfDay(keys, t, center = [0, 0, 8]) {
     const s = sampleKeys(keys, t);
     if (!s) return;
@@ -248,21 +253,23 @@ export function createWorld(viewport) {
     sun.position.set(center[0] + dir.x * 150, center[1] + dir.y * 150, center[2] + dir.z * 150);
     sun.target.position.set(center[0], center[1], center[2]);
     sun.color.copy(tmpA.set(a.sun)).lerp(tmpB.set(b.sun), k);
-    sun.intensity = L('sunI');
+    sun.intensity = L('sunI') * look.sunK;
     hemi.color.copy(tmpA.set(a.hemiSky)).lerp(tmpB.set(b.hemiSky), k);
     hemi.groundColor.copy(tmpA.set(a.hemiGround)).lerp(tmpB.set(b.hemiGround), k);
     hemi.intensity = L('hemiI');
     fog.color.copy(tmpA.set(a.fog)).lerp(tmpB.set(b.fog), k);
-    fog.near = L('fogNear'); fog.far = L('fogFar');
+    // поправки облика — для дня; к ночи плавно сходят на нет (ночь остаётся тёмной и прозрачной)
+    const nt = L('night'), day = (v) => lerp(v, 1, nt);
+    fog.near = L('fogNear') * day(look.fogNearK); fog.far = L('fogFar') * day(look.fogFarK);
     skyMat.uniforms.top.value.copy(tmpA.set(a.skyTop)).lerp(tmpB.set(b.skyTop), k);
     skyMat.uniforms.bottom.value.copy(tmpA.set(a.skyBottom)).lerp(tmpB.set(b.skyBottom), k);
     skyMat.uniforms.sunDir.value.copy(dir);
     skyMat.uniforms.sunCol.value.copy(sun.color);
     skyMat.uniforms.glow.value = L('glow');
-    renderer.toneMappingExposure = L('exposure');
+    renderer.toneMappingExposure = L('exposure') * day(look.expK);
     state.night = L('night');
-    scene.environmentIntensity = 0.55 * (1 - state.night * 0.85);
-    hemi.intensity *= 0.75; // часть рассеянного света теперь даёт панорама неба
+    scene.environmentIntensity = 0.55 * (1 - state.night * 0.85) * look.envK;
+    hemi.intensity *= 0.75 * day(look.hemiK); // часть рассеянного света теперь даёт панорама неба
     starMat.uniforms.uOpacity.value = Math.max(0, (state.night - 0.35) / 0.65);
     moon.material.opacity = Math.max(0, (state.night - 0.4) / 0.6) * 0.95;
     grade.uniforms.tint.value.copy(tmpA.set(a.grade ?? 0xffffff)).lerp(tmpB.set(b.grade ?? 0xffffff), k);
@@ -288,5 +295,5 @@ export function createWorld(viewport) {
   const setLite = (on) => { sun.castShadow = !on; renderer.shadowMap.needsUpdate = true; };
   // ПК послабее и шлем: без затенения в углах
   const setAO = (on) => { gtao.enabled = on; };
-  return { setAO, setLite, renderer, scene, camera, composer, sun, hemi, resize, setTimeOfDay, updateClouds, state, size };
+  return { look, gtao, grade, setAO, setLite, renderer, scene, camera, composer, sun, hemi, resize, setTimeOfDay, updateClouds, state, size };
 }

@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
-import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { clone as cloneSkinned, retargetClip } from 'three/examples/jsm/utils/SkeletonUtils.js';
 
 const loader = new GLTFLoader();
 // модель города сжата Draco (в ~5 раз меньше); декодер лежит в public/draco
@@ -308,11 +308,55 @@ function setAlpha(inst, a) {
 // lite: в шлеме радиус показа людей подстраивается так, чтобы на экране было не больше ~24 человек
 export const castQuality = { lite: false, radius: 70, maxPeople: 24 };
 
+// настройка моделей животных: масштаб (в модели свои единицы), имена анимаций, кость спины для всадника
+export const HORSE = { url: '/models/animals/horse_real.glb', scale: 0.088, back: 'BN_Spine_02_04_04', seatUp: 0.12,
+  // посадка всадника: смещение по высоте и вдоль спины, повороты бёдер (вниз, в стороны) и голеней
+  rider: { y: -0.42, z: -0.25, out: 0.42, fwd: 0.6, back: 0.32 },
+  clips: { Gallop: 'Skeleton|Gallop', Walk: 'Skeleton|Walk', Idle: 'Skeleton|1 Ilde', Idle_2: 'Skeleton|3 Ilde', Eating: 'Skeleton|6 Eat' } };
+export const CAMEL = { url: '/models/animals/camel.glb', scale: 1.18, yaw: 0, walkSpeed: 1.25,
+  clips: { Walk: 'Armature|WalkCycle', Idle: 'Armature|Idle_01', Idle_2: 'Armature|Idle_02' } };
+
+// повернуть кость так, чтобы направление на её дочернюю кость совпало с заданным мировым направлением
+const _rq = new THREE.Quaternion(), _rv = new THREE.Vector3(), _pq = new THREE.Quaternion(), _ld = new THREE.Vector3(), _wd = new THREE.Vector3();
+function aimBone(bone, child, worldDir) {
+  if (!bone || !child) return;
+  bone.parent.updateWorldMatrix(true, false);
+  _pq.copy(bone.parent.getWorldQuaternion(_pq)).invert();
+  _wd.copy(worldDir).applyQuaternion(_pq);               // нужное направление в системе родителя
+  _ld.copy(child.position).normalize();                   // направление на дочернюю кость в системе самой кости
+  bone.quaternion.setFromUnitVectors(_ld, _wd);
+  bone.updateMatrixWorld(true);
+}
+
+// у базовых персонажей две пары бровей: общая белая с текстурой и цветная (обычная или женская) поверх неё —
+// вместе они выглядят как наложенные друг на друга; оставляем только цветную
+function dropDoubleBrows(obj) {
+  if (!obj.getObjectByName('Eyebrows_Regular') && !obj.getObjectByName('Eyebrows_Female')) return;
+  obj.traverse((o) => { if (o.isMesh && o.name === 'Eyebrows') o.visible = false; });
+}
+
+// модели, собранные на скелете MPFB (имена костей те же, исходная поза другая)
+const RETARGET = new Set(['gayir']);
+
 export async function buildCast(story, group) {
   const animGltf = await loadGLB('/models/anim/UAL1_Standard.glb');
-  // анимированный конь Quaternius (CC0): галоп, шаг, стойка
-  const horseGltf = (story.actors || []).some((a) => a.kind === 'rider' || a.kind === 'horse') ? await loadGLB('/models/animals/horse.glb') : null;
-  const HORSE_COATS = [0x6b4226, 0x3a2a1e, 0x8a5a32, 0xb9a48a, 0x4a3828, 0x9a6a3a, 0x2a221c, 0xd8cbb4];
+  // реалистичные персонажи (MPFB): свой скелет с другой исходной позой — анимации библиотеки пересчитываются на него
+  const needRT = (story.actors || []).some((a) => RETARGET.has(a.model));
+  const rtSource = needRT ? (await loadGLB('/models/characters/citizen_m.glb')) : null;
+  let rtSrcMesh = null;
+  if (rtSource) {
+    // источник для пересчёта — вся сцена персонажа (в ней и кости, и меш), со ссылкой на его скелет:
+    // микшер ищет кости среди потомков корня, а сам скелет нужен для сравнения исходных поз
+    rtSrcMesh = cloneSkinned(rtSource.scene);
+    rtSrcMesh.traverse((o) => { if (!rtSrcMesh.skeleton && o.isSkinnedMesh) rtSrcMesh.skeleton = o.skeleton; });
+    rtSrcMesh.updateMatrixWorld(true);
+  }
+  const rtCache = new Map();
+  // реалистичный конь (Henry S, Sketchfab, CC BY 4.0) и верблюд (eb78, Sketchfab, CC BY 4.0) — со скелетом и анимациями
+  const horseGltf = (story.actors || []).some((a) => a.kind === 'rider' || a.kind === 'horse') ? await loadGLB(HORSE.url) : null;
+  const camelGltf = (story.actors || []).some((a) => a.kind === 'camel') ? await loadGLB(CAMEL.url) : null;
+  // масти: оттенок поверх фотофактуры (гнедая, вороная, рыжая, буланая, серая)
+  const HORSE_COATS = [0xffffff, 0x8a6a52, 0x5a4636, 0xc08a5a, 0xd8c09a, 0xb0aaa4, 0x6a5240, 0xe8dcc8];
   const propsGltf = story.props?.length ? await loadGLB('/models/props.glb') : null;
   const actors = [];
   const rand = rng(1234);
@@ -343,8 +387,9 @@ export async function buildCast(story, group) {
       else { ox = (c - (cols - 1) / 2) * sp + (r() - 0.5) * (spec.jitter ?? 0.5); oz = (row - (rows - 1) / 2) * sp + (r() - 0.5) * (spec.jitter ?? 0.5); }
       const inst = { idx: i, off: [ox, oz], tOff: i * (spec.stagger || 0) + r() * (spec.lag ?? 0.4), yaw: spec.yaw ?? 0, curYaw: spec.yaw ?? 0, skip: 0 };
       if (spec.kind === 'character') {
-        const obj = cloneSkinned(src.scene);
-        recolor(obj, PAL[spec.pal], r);
+        const obj = cloneSkinned(src.scene); dropDoubleBrows(obj);
+        if (RETARGET.has(spec.model)) { inst.rtModel = spec.model; obj.traverse((o) => { if (!inst.rtMesh && o.isSkinnedMesh) inst.rtMesh = o; }); }
+        else recolor(obj, PAL[spec.pal], r);
         inst.mats = ownMaterials(obj);
         shadows(obj);
         obj.traverse((o) => { if (o.isMesh) o.frustumCulled = true; });
@@ -360,33 +405,44 @@ export async function buildCast(story, group) {
         }
         const s = 0.94 + r() * 0.11; w.scale.setScalar(s * (spec.scale || 1));
         group.add(w);
-        inst.wrapper = w; inst.mixer = new THREE.AnimationMixer(obj); inst.actions = {}; inst.active = null; inst.speedAnim = 1;
+        // пересчитанные клипы адресуют кости через скелет меша — у таких моделей корень микшера — сам меш
+        inst.wrapper = w; inst.mixer = new THREE.AnimationMixer(inst.rtMesh || obj); inst.actions = {}; inst.active = null; inst.speedAnim = 1;
         // индивидуальность: темп движений, взгляд, смена поз
         inst.rate = 0.9 + r() * 0.22; inst.head = obj.getObjectByName('Head');
         inst.look = 0; inst.lookTarget = 0; inst.lookTimer = r() * 4; inst.varTimer = 2 + r() * 9; inst.varBase = null; inst.varClip = null;
       } else if (spec.kind === 'rider' || (spec.kind === 'horse' && horseGltf)) {
         // всадник (или конь без седока): анимированный конь + персонаж в посадке (художественная реконструкция)
         const wrap = new THREE.Group(); group.add(wrap);
-        const horse = cloneSkinned(horseGltf.scene); horse.scale.setScalar(0.46); wrap.add(horse);
+        const horse = cloneSkinned(horseGltf.scene); horse.scale.setScalar(HORSE.scale * (0.94 + r() * 0.1)); wrap.add(horse);
         const coat = new THREE.Color(pick(r, HORSE_COATS));
         horse.traverse((o) => { if (!o.isMesh) return; o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false;
           o.material = o.material.clone();
-          if (/Main|Hair/.test(o.material.name)) o.material.color.copy(coat).multiplyScalar(/Light/.test(o.material.name) ? 1.25 : /Hair/.test(o.material.name) ? 0.55 : 1); });
+          if (/^(Horse|Hair)$/.test(o.material.name)) o.material.color.copy(coat); });
         const hm = new THREE.AnimationMixer(horse), hact = {};
-        for (const n of ['Gallop', 'Walk', 'Idle', 'Idle_2', 'Eating']) { const c = horseGltf.animations.find((a) => a.name === n); if (c) { hact[n] = hm.clipAction(c); hact[n].time = r() * c.duration; } }
-        inst.horse = { mixer: hm, act: hact, cur: null, back: horse.getObjectByName('Back'), seat: 0, rest: 0 };
-        hm.update(0); wrap.updateMatrixWorld(true);
-        const bp = new THREE.Vector3(); inst.horse.back?.getWorldPosition(bp); inst.horse.rest = bp.y; inst.horse.seat = bp.y + 0.1;
+        for (const [k, n] of Object.entries(HORSE.clips)) { const c = horseGltf.animations.find((a) => a.name === n); if (c) { hact[k] = hm.clipAction(c); hact[k].time = r() * c.duration; } }
+        inst.horse = { mixer: hm, act: hact, cur: null, back: horse.getObjectByName(HORSE.back), seat: 0, rest: 0 };
+        hact.Idle?.play(); hm.update(0.01); wrap.updateMatrixWorld(true);
+        const bp = new THREE.Vector3(); inst.horse.back?.getWorldPosition(bp); inst.horse.rest = bp.y; inst.horse.seat = bp.y + HORSE.seatUp;
         inst.wrapper = wrap; inst.big = true; wrap.scale.setScalar(spec.scale || 1);
         if (spec.kind === 'rider') {
-          const obj = cloneSkinned(src.scene);
+          const obj = cloneSkinned(src.scene); dropDoubleBrows(obj);
           recolor(obj, PAL[spec.pal], r); shadows(obj);
-          obj.position.set(0, inst.horse.seat - 0.42, -0.1); obj.scale.setScalar(0.95);
+          obj.position.set(0, inst.horse.seat + HORSE.rider.y, HORSE.rider.z); obj.scale.setScalar(0.95);
           wrap.add(obj); inst.horse.riderObj = obj;
           inst.mixer = new THREE.AnimationMixer(obj); inst.actions = {}; inst.active = null; inst.rate = 0.9 + r() * 0.2;
           inst.rider = { thighL: obj.getObjectByName('thigh_l'), thighR: obj.getObjectByName('thigh_r'), calfL: obj.getObjectByName('calf_l'), calfR: obj.getObjectByName('calf_r'), spine: obj.getObjectByName('spine_02') };
         }
         inst.phase = 0;
+        inst.mats = ownMaterials(wrap);
+      } else if (spec.kind === 'camel' && camelGltf) {
+        // верблюд: анимированная модель (шаг, две стойки)
+        const wrap = new THREE.Group(); group.add(wrap);
+        const cm = cloneSkinned(camelGltf.scene); cm.scale.setScalar(CAMEL.scale * (0.95 + r() * 0.1)); cm.rotation.y = CAMEL.yaw; wrap.add(cm);
+        cm.traverse((o) => { if (!o.isMesh) return; o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false; o.material = o.material.clone(); });
+        const mx = new THREE.AnimationMixer(cm), act = {};
+        for (const [k, n] of Object.entries(CAMEL.clips)) { const c = camelGltf.animations.find((a) => a.name === n); if (c) { act[k] = mx.clipAction(c); act[k].time = r() * c.duration; } }
+        inst.beast = { mixer: mx, act, cur: null };
+        inst.wrapper = wrap; inst.big = true; wrap.scale.setScalar(spec.scale || 1);
         inst.mats = ownMaterials(wrap);
       } else if (spec.kind === 'camel' || spec.kind === 'horse') {
         const cam = spec.kind === 'horse' ? makeHorse(r) : makeCamel(r); group.add(cam.g);
@@ -426,8 +482,24 @@ export async function buildCast(story, group) {
 
   const getAction = (inst, name) => {
     if (!inst.actions[name]) {
-      const clip = animGltf.animations.find((a) => a.name === name);
+      let clip = animGltf.animations.find((a) => a.name === name);
       if (!clip) return null;
+      if (inst.rtModel) {
+        // пересчёт анимации на скелет реалистичной модели (один раз на модель и клип)
+        const key = inst.rtModel + '|' + name;
+        if (!rtCache.has(key)) {
+          try {
+            // пересчёт сам двигает кости меша, на котором считает, — сохраняем позу и возвращаем её после
+            const saved = inst.rtMesh.skeleton.bones.map((b) => [b.position.clone(), b.quaternion.clone(), b.scale.clone()]);
+            const rc = retargetClip(inst.rtMesh, rtSrcMesh, clip, { hip: 'pelvis', useFirstFramePosition: true, preserveHipPosition: false, fps: 30 });
+            inst.rtMesh.skeleton.bones.forEach((b, k) => { b.position.copy(saved[k][0]); b.quaternion.copy(saved[k][1]); b.scale.copy(saved[k][2]); });
+            // высоту таза берём от самой модели: у старого скелета другие единицы, с ней персонаж проваливался в землю
+            rc.tracks = rc.tracks.filter((t) => !t.name.endsWith('.position'));
+            rtCache.set(key, rc);
+          } catch (e) { console.warn('retarget', name, e); rtCache.set(key, clip); }
+        }
+        clip = rtCache.get(key);
+      }
       const a = inst.mixer.clipAction(clip);
       if (ONCE.has(name)) { a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true; } else a.time = Math.random() * clip.duration;
       inst.actions[name] = a;
@@ -526,7 +598,17 @@ export async function buildCast(story, group) {
           H.skip = (H.skip || 0) + dt;
           if (H.skip >= (d2h > 120 * 120 ? 0.15 : d2h > 60 * 60 ? 0.05 : 0)) { H.mixer.update(H.skip); H.skip = 0; }
           // всадник качается вместе со спиной коня
-          if (H.riderObj && H.back) { const bp = _hv.setFromMatrixPosition(H.back.matrixWorld); const local = bp.y - inst.wrapper.position.y; H.riderObj.position.y = H.seat - 0.42 + (local - H.rest) * 0.9; }
+          if (H.riderObj && H.back) { const bp = _hv.setFromMatrixPosition(H.back.matrixWorld); const local = bp.y - inst.wrapper.position.y; H.riderObj.position.y = H.seat + HORSE.rider.y + (local - H.rest) * 0.9; H.riderObj.position.z = HORSE.rider.z; }
+        }
+        if (inst.beast) {
+          const B = inst.beast, sp = p.moving ? (p.speed || 0) : 0;
+          const want = sp > 0.3 ? 'Walk' : (inst.idx % 2 ? 'Idle_2' : 'Idle');
+          const next = B.act[want] || B.act.Idle;
+          if (B.cur !== next) { next.reset().play(); if (B.cur) B.cur.crossFadeTo(next, 0.5, false); B.cur = next; }
+          next.timeScale = want === 'Walk' ? Math.max(0.6, Math.min(1.8, sp / CAMEL.walkSpeed)) : 1;
+          const d2 = camPos.distanceToSquared(inst.wrapper.position);
+          B.skip = (B.skip || 0) + dt;
+          if (B.skip >= (d2 > 120 * 120 ? 0.15 : d2 > 60 * 60 ? 0.05 : 0)) { B.mixer.update(B.skip); B.skip = 0; }
         }
         if (inst.camel) {
           const mv = p.moving ? Math.min(1, (p.speed || 1) / 1.5) : 0;
@@ -577,10 +659,14 @@ export async function buildCast(story, group) {
             if (inst.rider) {
               const R = inst.rider, gal = Math.min(1, (p.speed || 0) / 4);
               // из позы «сидя на стуле» — в посадку верхом: бёдра вниз и в стороны, голени отвесно
-              if (R.thighL) { R.thighL.rotateX(0.45); R.thighL.rotateZ(-0.5); }
-              if (R.thighR) { R.thighR.rotateX(0.45); R.thighR.rotateZ(0.5); }
-              if (R.calfL) R.calfL.rotateX(-0.9);
-              if (R.calfR) R.calfR.rotateX(-0.9);
+              // ноги задаём направлением в пространстве коня: бедро — вниз, вперёд и в сторону (обхватывает бок),
+              // голень — почти отвесно. Так посадка не зависит от того, как повёрнуты оси костей в модели.
+              const P = HORSE.rider, wq = inst.wrapper.getWorldQuaternion(_rq);
+              for (const side of [1, -1]) {
+                const th = side > 0 ? R.thighL : R.thighR, cf = side > 0 ? R.calfL : R.calfR;
+                aimBone(th, cf, _rv.set(P.out * side, -1, P.fwd).normalize().applyQuaternion(wq));
+                aimBone(cf, cf?.children.find((c) => c.isBone), _rv.set(P.out * 0.35 * side, -1, -P.back).normalize().applyQuaternion(wq));
+              }
               if (R.spine) R.spine.rotateX(0.18 * gal + Math.sin(inst.phase * 2) * 0.05 * gal); // на скаку — наклон вперёд
             }
             // взгляд: голова поворачивается то в одну, то в другую сторону (только у близких к камере)

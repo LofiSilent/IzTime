@@ -209,11 +209,11 @@ const mongolLine = (id, t0, x, seed, fallers = false) => ({
 // ---------- персонажи ----------
 const actors = [
   // ===== пролог: Гайр-хан на башне (Джувайни: «поднялся сам он в башню, глядел на врага») =====
-  { id: 'gayirTower', kind: 'character', model: 'noble', pal: 'gayir', count: 1, y: 13.5, seed: 1, faceTo: [0, 400],
+  { id: 'gayirTower', kind: 'character', model: 'gayir', pal: 'gayir', count: 1, y: 13.5, seed: 1, faceTo: [0, 400],
     path: [[0, GAYIR_TOWER[0], GAYIR_TOWER[1]]], clip: 'Idle_Loop', idle: 'Idle_Loop', vis: [0, 42] },
-  { id: 'gayirTower2', kind: 'character', model: 'noble', pal: 'gayir', count: 1, y: 13.5, seed: 1, faceTo: [0, 400],
+  { id: 'gayirTower2', kind: 'character', model: 'gayir', pal: 'gayir', count: 1, y: 13.5, seed: 1, faceTo: [0, 400],
     path: [[0, GAYIR_TOWER[0], GAYIR_TOWER[1]]], clip: 'Idle_Loop', idle: 'Idle_Loop', vis: [278, 300] },
-  { id: 'gayirTower3', kind: 'character', model: 'noble', pal: 'gayir', count: 1, y: 13.5, seed: 1, faceTo: [0, 400],
+  { id: 'gayirTower3', kind: 'character', model: 'gayir', pal: 'gayir', count: 1, y: 13.5, seed: 1, faceTo: [0, 400],
     path: [[0, GAYIR_TOWER[0], GAYIR_TOWER[1]]], clip: 'Idle_Loop', idle: 'Idle_Loop', vis: [534, 560] },
   { id: 'nightWall', kind: 'character', model: 'defender', pal: 'defender', count: 6, cols: 6, spacing: 3, jitter: 0.1, y: 9, yaw: 0, seed: 2,
     path: [[0, -20, 13.3]], clip: 'Idle_Torch_Loop', idle: 'Idle_Torch_Loop', vis: [0, 42] },
@@ -269,7 +269,7 @@ const actors = [
     path: [[110, -2.0, 140], [175, -2.0, 34, 'Idle_Talking_Loop'], [188, -2.0, 34], [198, -2.0, 4, 'Idle_Loop'], [202, -2.0, 4], [214, -1.2, -14]], clip: 'Walk_Loop', idle: 'Idle_Talking_Loop', appear: true, vis: [110, 214] },
   { id: 'caravanPorters', kind: 'character', model: 'porter', pal: 'porter', count: 6, cols: 1, spacing: 4.6, jitter: 0, seed: 43,
     path: [[110, 2.0, 140], [175, 2.0, 36, 'Idle_Loop'], [188, 2.0, 36], [200, 2.0, 2, 'Idle_Loop'], [215, 2.0, 2]], clip: 'Walk_Loop', idle: 'Idle_Loop', appear: true, vis: [110, 214] },
-  { id: 'gayirGate', kind: 'character', model: 'noble', pal: 'gayir', count: 1, faceTo: [0, 40], seed: 37,
+  { id: 'gayirGate', kind: 'character', model: 'gayir', pal: 'gayir', count: 1, faceTo: [0, 40], seed: 37,
     path: [[160, -1.6, 4], [173, -1.6, 29.5, 'Idle_Talking_Loop'], [190, -1.6, 29.5], [200, -1.6, 6, 'Idle_Loop']], clip: 'Walk_Formal_Loop', idle: 'Idle_Talking_Loop', vis: [150, 214] },
   { id: 'escort', kind: 'character', model: 'defender', pal: 'defender', count: 4, cols: 2, spacing: 2.4, jitter: 0, seed: 44,
     path: [[188, 0, 12], [198, -1.2, 6, 'Idle_Loop'], [202, -1.2, 6], [214, -1.2, -12]], clip: 'Walk_Loop', idle: 'Sword_Idle', appear: true, vis: [186, 214] },
@@ -281,7 +281,7 @@ const actors = [
     path: [[226, -80, 13.3], [240, -20, 13.3, 'Sword_Idle']], clip: 'Jog_Fwd_Loop', idle: 'Sword_Idle', appear: true, vis: [226, 700] },
   { id: 'supplies', kind: 'character', model: 'porter', pal: 'porter', count: 5, cols: 1, spacing: 0, jitter: 0.3, seed: 53, stagger: 3,
     path: [[236, 1.0, 12], [276, 1.0, -46]], clip: 'Walk_Loop', idle: 'Idle_Loop', appear: true, vanish: true },
-  { id: 'gayirPlaza', kind: 'character', model: 'noble', pal: 'gayir', count: 1, seed: 1, faceTo: [1.0, 7.6],
+  { id: 'gayirPlaza', kind: 'character', model: 'gayir', pal: 'gayir', count: 1, seed: 1, faceTo: [1.0, 7.6],
     path: [[0, -0.9, 8.8]], clip: 'Idle_Talking_Loop', idle: 'Idle_Talking_Loop', vis: [250, 266] },
   { id: 'karachaPlaza', kind: 'character', model: 'defender', pal: 'karacha', count: 1, seed: 2, faceTo: [-0.9, 8.8],
     path: [[0, 1.0, 7.6]], clip: 'Idle_Talking_Loop', idle: 'Idle_Talking_Loop', vis: [250, 266] },
@@ -325,7 +325,7 @@ const actors = [
     path: [[0, -20, 13.0]], clip: 'Idle_Torch_Loop', idle: 'Idle_Torch_Loop', vis: [462, 630] },
 
   // ===== совет: Карача предлагает сдать город, Гайр-хан отказывает =====
-  { id: 'gayirCouncil', kind: 'character', model: 'noble', pal: 'gayir', count: 1, seed: 1, faceTo: [1.0, 7.6],
+  { id: 'gayirCouncil', kind: 'character', model: 'gayir', pal: 'gayir', count: 1, seed: 1, faceTo: [1.0, 7.6],
     path: [[0, -0.9, 8.8]], clip: 'Idle_Talking_Loop', idle: 'Idle_Talking_Loop', vis: [558, 616] },
   { id: 'karachaCouncil', kind: 'character', model: 'defender', pal: 'karacha', count: 1, seed: 2, faceTo: [-0.9, 8.8],
     path: [[0, 1.0, 7.6, 'Idle_Talking_Loop'], [603, 1.0, 7.6], [614, 4, -6]], clip: 'Walk_Loop', idle: 'Idle_Talking_Loop', vis: [558, 616] },
@@ -379,7 +379,7 @@ const actors = [
     path: [[0, 6, -64]], clip: 'Sword_Idle', idle: 'Sword_Idle', vis: [815, 930] },
 
   // ===== крыша дворца: Гайр-хан, двое товарищей, служанки подают кирпичи =====
-  { id: 'gayirRoof', kind: 'character', model: 'noble', pal: 'gayir', count: 1, y: ROOF, seed: 1, faceTo: [1, -80],
+  { id: 'gayirRoof', kind: 'character', model: 'gayir', pal: 'gayir', count: 1, y: ROOF, seed: 1, faceTo: [1, -80],
     path: [[930, 1, -92.5, 'Sword_Idle'], [956, 1, -92.5, 'Spell_Simple_Shoot'], [976, 1, -92.5, 'Hit_Chest'], [980, 1, -92.5, 'Idle_Loop'], [1000, 1, -92.5]], clip: 'Sword_Idle', idle: 'Sword_Idle', vis: [930, 1000] },
   { id: 'friendA', kind: 'character', model: 'defender', pal: 'defender', count: 1, y: ROOF, seed: 117, faceTo: [-1, -80],
     path: [[930, -1.6, -91.5, 'Sword_Attack'], [946, -1.6, -91.5, 'Death01'], [1000, -1.6, -91.5]], clip: 'Sword_Attack', idle: 'Sword_Attack', vis: [930, 1000] },

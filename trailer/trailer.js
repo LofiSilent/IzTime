@@ -231,10 +231,12 @@ seg(20, { e: 2, scene: 1062, tr: 'flash', impact: 1.4, vo: [0.9, 6], draw(c, t) 
   shade(c, 0.68); rays(c, W / 2, 440, t, 0.45 * ease(t / 0.8));
   const u = ease(t / 0.6), s = 1 + (1 - u) * 0.4; c.save(); c.translate(W / 2, 440); c.scale(s, s); logo(c, 0, 30, 220, u, 'center'); c.restore();
   text(c, 'Захват Отрара · 1219–1220', W / 2, 560, { size: 46, align: 'center', alpha: ease((t - 0.6) / 0.5) });
-  const k = ease((t - 1.3) / 0.4); c.save(); c.globalAlpha = k; c.font = `700 44px ${SANS}`; const w = c.measureText('iztime.qol-ai.app').width + 120;
-  c.translate(W / 2, 688); c.scale(1 + Math.sin(t * 4) * 0.012, 1 + Math.sin(t * 4) * 0.012);
-  c.fillStyle = AMBER; rr(c, -w / 2, -48, w, 96, 48); c.fill(); c.fillStyle = '#1B1410'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('iztime.qol-ai.app', 0, 2); c.restore();
-  text(c, 'ITFEST 2026 · HISTORY & CULTURE IN MOTION', W / 2, 830, { size: 26, font: SANS, weight: 600, align: 'center', color: SOFT, ls: 8, alpha: ease((t - 2) / 0.6) });
+  // QR на сайт — по центру под названием
+  const q = ease((t - 1.3) / 0.5); if (img.qr && q > 0) {
+    c.save(); c.globalAlpha = q; c.translate(W / 2, 745); const sq = (0.85 + 0.15 * q) * (1 + Math.sin(t * 4) * 0.01); c.scale(sq, sq);
+    c.shadowColor = 'rgba(0,0,0,0.6)'; c.shadowBlur = 40; c.drawImage(img.qr, -130, -130, 260, 260); c.restore();
+  }
+  text(c, 'ITFEST 2026 · HISTORY & CULTURE IN MOTION', W / 2, 945, { size: 26, font: SANS, weight: 600, align: 'center', color: SOFT, ls: 8, alpha: ease((t - 2) / 0.6) });
 } });
 const DUR = cursor;
 const segAt = (t) => SEGS.find((s) => t >= s.a && t < s.b) || SEGS[SEGS.length - 1];
@@ -345,7 +347,7 @@ function drawFrame(t, dt) {
 // папка озвучки рассказчика для языка (см. voiceDir в src/stories/otrar.js)
 const vdir = (l) => { const v = window.iztime.story.voiceDir; return (typeof v === 'object' ? v[l] : v) || 'otrar'; };
 async function prepare() {
-  await Promise.all(['paused', 'card', 'answer'].map(load));
+  await Promise.all(['paused', 'card', 'answer', 'qr'].map(load));
   const st = window.iztime.story; chapters = st.chapters; duration = st.duration;
   const i = st.subtitles.findIndex((c) => c[2].startsWith('Так продолжалось целый месяц'));
   const idx = await Promise.all(LANGS.map(([, l]) => fetch(`/audio/${vdir(l)}/${l}/index.json`).then((r) => r.json())));
