@@ -34,6 +34,7 @@ def relief(x, z):
     b = 0.5 * math.sin(x * 0.013 + 1.3) * math.sin(z * 0.011 + 0.4) + 0.3 * math.sin(x * 0.031 - z * 0.024 + 2.1) + 0.15 * math.sin(x * 0.071 + z * 0.053)
     return a * (b + 0.95) / 1.9
 
+LIGHTS = []  # огни на ночь: [x, y, z, вид] в координатах Blender, поднимаются вместе с домом
 OBST = []   # препятствия для персонажей и свободной камеры (план, координаты three)
 
 PH = 4.0            # высота плато (ДОПУЩЕНИЕ)
@@ -460,7 +461,7 @@ def roof_clutter(x, y, w, d, h):
         for k in range(rnd.randint(2, 4)):
             cyl("sheaf", 0.22, 0.7, (x + rnd.uniform(-w / 3, w / 3), y + rnd.uniform(-d / 3, d / 3), h + 0.35), "straw", 10, rot=(math.radians(rnd.uniform(-70, 70)), math.radians(90), 0))
     elif r < 0.5:
-        box("carpet", (min(w * 0.7, 1.8), min(d * 0.6, 1.2), 0.03), (x, y, h + 0.02), rnd.choice(["awn_a", "awn_b", "cloth_r", "cloth_g"]), rot=(0, 0, rnd.uniform(0, 0.4)))
+        box("carpet", (min(w * 0.7, 1.8), min(d * 0.6, 1.2), 0.03), (x, y, h + 0.035), rnd.choice(["awn_a", "awn_b", "cloth_r", "cloth_g"]), rot=(0, 0, rnd.uniform(0, 0.4)))
     elif r < 0.65:
         for k in range(rnd.randint(1, 3)):
             blob("roof_pot", 0.22, (x + rnd.uniform(-w / 3, w / 3), y + rnd.uniform(-d / 3, d / 3), h + 0.25), "pot", (1, 1, 1.2))
@@ -468,17 +469,39 @@ def roof_clutter(x, y, w, d, h):
         for k in range(5):
             cyl("brushwood", 0.05, 1.4, (x + rnd.uniform(-0.3, 0.3), y + rnd.uniform(-d / 4, d / 4), h + 0.08 + k * 0.06), "wood_d", 6, rot=(0, math.radians(90), rnd.uniform(0, 3)))
 
+def torch(x, y, z, nx, ny):
+    """Факел на кронштейне у стены: (nx, ny) — наружу от стены."""
+    box("torch_arm", (0.05 + abs(nx) * 0.3, 0.05 + abs(ny) * 0.3, 0.05), (x + nx * 0.15, y + ny * 0.15, z), "iron")
+    cyl("torch_stick", 0.035, 0.42, (x + nx * 0.3, y + ny * 0.3, z + 0.12), "wood_d", 6)
+    cone("torch_flame", 0.07, 0.0, 0.22, (x + nx * 0.3, y + ny * 0.3, z + 0.42), "flame", 6)
+    LIGHTS.append([x + nx * 0.35, y + ny * 0.35, z + 0.45, "t"])
+
+def pole_torch(x, y, h=2.4):
+    cyl("torch_pole", 0.06, h, (x, y, h / 2), "wood_d", 8)
+    cyl("torch_cup", 0.12, 0.12, (x, y, h + 0.04), "iron", 8)
+    cone("torch_flame", 0.11, 0.0, 0.32, (x, y, h + 0.25), "flame", 7)
+    LIGHTS.append([x, y, h + 0.35, "t"])
+
+def brazier(x, y):
+    cyl("brazier", 0.38, 0.5, (x, y, 0.55), "iron", 12)
+    for k in range(3):
+        a = k / 3 * math.tau
+        cyl("brazier_leg", 0.03, 0.4, (x + math.cos(a) * 0.3, y + math.sin(a) * 0.3, 0.2), "iron", 5)
+    cone("brazier_fire", 0.32, 0.0, 0.6, (x, y, 1.08), "flame", 8)
+    LIGHTS.append([x, y, 1.4, "b"])
+    ob_c(x, y, 0.4, 0, 1.4)
+
 def house_detail(i, x, y):
     w, d = rnd.uniform(2.4, 3.4), rnd.uniform(2.4, 3.4)
     two = rnd.random() < 0.3
     h = rnd.uniform(3.4, 4.0) if two else rnd.uniform(1.9, 2.8)
     wall = rnd.choice(["adobe_a", "adobe_b", "plaster_w", "plaster"]) if not two else rnd.choice(["plaster_w", "adobe_b"])
-    box(f"house_{i}", (w, d, h), (x, y, h / 2), wall)
+    adobe(f"house_{i}", (w, d, h), (x, y, h / 2), wall, rings=(0.45, h - 0.4))
     ob_box(x, y, w, d, 0, 0, h)
     roof_clutter(x, y, w, d, h)
     pt = 0.18
     for (sx, sy, lx, ly) in ((w, pt, 0, d / 2 - pt / 2), (w, pt, 0, -d / 2 + pt / 2), (pt, d, w / 2 - pt / 2, 0), (pt, d, -w / 2 + pt / 2, 0)):
-        box("parapet", (sx, sy, 0.3), (x + lx, y + ly, h + 0.15), "adobe_d")
+        adobe("parapet", (sx, sy, 0.3), (x + lx, y + ly, h + 0.15), "adobe_d", bev=0.0, batter=0.0, jit=0.03, rings=())
     s = -1 if x > 0 else 1
     box("door", (0.06, 0.75, 1.4), (x + s * (w / 2 + 0.01), y, 0.7), "wood_d")
     # деревянная рама и порог двери
@@ -486,12 +509,14 @@ def house_detail(i, x, y):
         box("door_frame", (0.1, 0.1, 1.55), (x + s * (w / 2 + 0.03), y + dy, 0.78), "wood")
     box("door_lintel", (0.12, 1.05, 0.12), (x + s * (w / 2 + 0.04), y, 1.58), "wood")
     box("door_step", (0.4, 1.0, 0.12), (x + s * (w / 2 + 0.2), y, 0.06), "adobe_d")
+    if jr.random() < 0.35:   # факел у двери (для ночных сцен)
+        torch(x + s * (w / 2), y + 0.75, 2.0, s, 0)
     if two:
         box("door_up", (0.06, 0.6, 0.9), (x + s * (w / 2 + 0.01), y + rnd.uniform(-0.6, 0.6), 2.7), "dark")
         box("balcony", (0.7, 1.4, 0.1), (x + s * (w / 2 + 0.35), y, 2.4), "wood")
     for k in (-1, 1):
         wx, wz = x + k * w * 0.22, h * 0.62
-        box("win", (d * 0.18, 0.05, 0.5), (wx, y + d / 2 + 0.01, wz), "dark")
+        box("win", (d * 0.18, 0.05, 0.5), (wx, y + d / 2 + 0.01, wz), "glow_win" if jr.random() < 0.45 else "dark")
         # решётка-панджара
         for q in (-1, 0, 1):
             box("lattice", (0.03, 0.04, 0.5), (wx + q * d * 0.05, y + d / 2 + 0.035, wz), "wood")
@@ -524,18 +549,21 @@ def house_simple(i, x, y):
     w, d = rnd.uniform(3.6, 5.6), rnd.uniform(3.4, 5.2)
     h = rnd.uniform(2.4, 3.4)
     mat = rnd.choice(["adobe_a", "adobe_b", "plaster_w"])
-    box(f"h{i}", (w, d, h), (x - 0.8, y - 0.6, h / 2), mat)
+    far = i >= 10000          # посад за рвом виден только издали — без скруглений
+    adobe(f"h{i}", (w, d, h), (x - 0.8, y - 0.6, h / 2), mat, bev=0.0 if far else 0.09)
     ob_box(x - 0.8, y - 0.6, w, d, 0, 0, h)
     if rnd.random() < 0.4: roof_clutter(x - 0.8, y - 0.6, w, d, h)
     box("h_door", (0.75, 0.06, 1.4), (x - 0.8 + rnd.uniform(-w / 4, w / 4), y - 0.6 - d / 2 - 0.01, 0.7), "wood_d")
-    box("h_parapet", (w, 0.2, 0.3), (x - 0.8, y - 0.6 - d / 2 + 0.1, h + 0.15), "adobe_d")
+    if jr.random() < 0.5:    # окошко; в части домов ночью горит свет
+        box("h_win", (0.45, 0.06, 0.4), (x - 0.8 + w * 0.3, y - 0.6 - d / 2 - 0.01, h * 0.62), "glow_win" if jr.random() < 0.55 else "dark")
+    adobe("h_parapet", (w, 0.2, 0.3), (x - 0.8, y - 0.6 - d / 2 + 0.1, h + 0.15), "adobe_d", bev=0.0, batter=0.0, jit=0.03, rings=())
     if rnd.random() < 0.65:
         w2, d2, h2 = rnd.uniform(2.0, 3.0), rnd.uniform(2.0, 3.0), rnd.uniform(2.0, 2.8)
-        box("h_annex", (w2, d2, h2), (x + w / 2 - 0.3, y + d / 2 + 0.3, h2 / 2), mat)
+        adobe("h_annex", (w2, d2, h2), (x + w / 2 - 0.3, y + d / 2 + 0.3, h2 / 2), mat, bev=0.0 if far else 0.09)
         ob_box(x + w / 2 - 0.3, y + d / 2 + 0.3, w2, d2, 0, 0, h2)
     if rnd.random() < 0.75:   # стенка дворика
-        box("yard_wall", (w + 2.4, 0.4, 1.6), (x + 0.4, y + d / 2 + 1.6, 0.8), "adobe_d")
-        box("yard_wall", (0.4, d + 1.6, 1.52), (x + w / 2 + 1.6, y + 0.2, 0.76), "adobe_d")
+        adobe("yard_wall", (w + 2.4, 0.4, 1.6), (x + 0.4, y + d / 2 + 1.6, 0.8), "adobe_d", bev=0.0, batter=0.04, jit=0.03)
+        adobe("yard_wall", (0.4, d + 1.6, 1.52), (x + w / 2 + 1.6, y + 0.2, 0.76), "adobe_d", bev=0.0, batter=0.04, jit=0.03)
         ob_box(x + 0.4, y + d / 2 + 1.6, w + 2.4, 0.4, 0, 0, 1.6); ob_box(x + w / 2 + 1.6, y + 0.2, 0.4, d + 1.6, 0, 0, 1.6)
         if rnd.random() < (0.2 if TREES_ON else 0): tree(x + w / 2 + 0.4, y + d / 2 + 0.6, rnd.uniform(0.8, 1.05))
     if rnd.random() < 0.25:
@@ -557,6 +585,12 @@ def build_town():
             sphere("goods", 0.17, (x - 0.7 + k * 0.45, y + rnd.uniform(-0.15, 0.15), 0.98), rnd.choice(["pot", "rope", "cloth_r", "cloth_g"]), (1, 1, 0.9))
 
     stall(-4.6, -7.0, "awn_a"); stall(4.6, -7.0, "awn_b"); stall(-4.6, -10.0, "awn_b"); stall(4.6, -10.2, "awn_a")
+    # огни площади и улицы: факелы на столбах, жаровни у ворот изнутри (вид и число — допущение)
+    for (tx, ty) in ((-6.6, -3.4), (6.6, -3.4), (-6.6, -12.6), (6.6, -12.6), (-2.6, 6.0), (2.6, 14.0), (-2.6, 22.0), (2.6, 30.0), (-2.6, 38.0)):
+        pole_torch(tx, ty)
+        ob_c(tx, ty, 0.12, 0, 2.6)
+    for bx_ in (-3.6, 3.6):
+        brazier(bx_, -12.4)
 
     def barrel(x, y):
         cyl("barrel", 0.34, 0.9, (x, y, 0.45), "wood", 14, True)
@@ -583,7 +617,7 @@ def build_town():
         tree(tx, ty, 1.0, "elm")
     # баня с куполом к западу от площади (бани XI–XII вв. на Отраре известны по раскопкам; облик — допущение)
     bx, by = -14.0, -9.0
-    box("bath", (5.2, 5.2, 3.0), (bx, by, 1.5), "adobe_b")
+    adobe("bath", (5.2, 5.2, 3.0), (bx, by, 1.5), "adobe_b", rings=(0.45, 2.6))
     cyl("bath_drum", 2.2, 0.6, (bx, by, 3.3), "adobe_b", 24, True)
     sphere("bath_dome", 2.2, (bx, by, 3.6), "plaster", (1, 1, 0.75))
     cyl("bath_lantern", 0.35, 0.5, (bx, by, 5.4), "plaster", 10, True)
@@ -595,8 +629,9 @@ def build_town():
     box("well_beam", (1.8, 0.1, 0.1), (0, -1.0, 2.9), "wood_d")
 
 
-_ko = len(OBST)
+_ko = len(OBST); _lo = len(LIGHTS)
 lifted(build_town, PH)
+for L_ in LIGHTS[_lo:]: L_[2] += PH
 for ob in OBST[_ko:]:
     ob["y0"] += PH; ob["y1"] += PH; ob.pop("lift", None)
 # ворота: башни-препятствия (проезд между ними свободен)
@@ -623,9 +658,10 @@ def build_houses():
                     skip = True
                 if not skip and step_ok and (near or rnd.random() < 0.6):
                     px, py = x + rnd.uniform(-0.45, 0.45), y + rnd.uniform(-0.45, 0.45)
-                    k0 = len(CREATED); ko = len(OBST)
+                    k0 = len(CREATED); ko = len(OBST); lo = len(LIGHTS)
                     (house_detail if near else house_simple)(n, px, py)
                     gz = PH + CH if dc < -2 else PH
+                    for L_ in LIGHTS[lo:]: L_[2] += gz
                     for ob in OBST[ko:]:
                         ob["y0"] += gz; ob["y1"] += gz; ob.pop("lift", None)
                     for o in CREATED[k0:]:
@@ -644,9 +680,10 @@ def build_houses():
             continue
         if sdist(OUT, cx, cy) < 70:
             continue
-        k0 = len(CREATED); ko = len(OBST)
+        k0 = len(CREATED); ko = len(OBST); lo = len(LIGHTS)
         house_simple(10000 + m, cx, cy); m += 1
         gz = relief(cx, -cy)
+        for L_ in LIGHTS[lo:]: L_[2] += gz
         for o in CREATED[k0:]:
             o.location.z += gz
         for ob in OBST[ko:]:
@@ -656,7 +693,7 @@ def build_houses():
 PAL_X, PAL_Y = 0.0, 95.0      # дворец на цитадели (место и облик — допущение)
 def build_palace():
     W, D, HH = 18.0, 13.0, 6.0
-    box("palace", (W, D, HH), (PAL_X, PAL_Y, HH / 2), "plaster_w")
+    adobe("palace", (W, D, HH), (PAL_X, PAL_Y, HH / 2), "plaster_w", bev=0.18, batter=0.08, rings=(0.5, HH - 0.6))
     OBST.append({"t": "b", "p": [PAL_X, -PAL_Y], "h": [W / 2 + 0.3, D / 2 + 0.3], "a": 0, "y0": PH + CH, "y1": PH + CH + HH - 0.5})
     for (sx, sy, lx, ly) in ((W, 0.5, 0, D / 2 - 0.25), (W, 0.5, 0, -D / 2 + 0.25), (0.5, D, W / 2 - 0.25, 0), (0.5, D, -W / 2 + 0.25, 0)):
         box("palace_parapet", (sx, sy, 1.0), (PAL_X + lx, PAL_Y + ly, HH + 0.5), "adobe_a")
@@ -664,7 +701,7 @@ def build_palace():
     box("palace_door", (2.2, 0.3, 3.4), (PAL_X, PAL_Y - D / 2 - 0.95, 1.7), "dark")
     box("palace_stair", (2.0, 7.0, 0.4), (PAL_X + W / 2 + 1.2, PAL_Y, 3.0), "adobe_d", rot=(math.radians(40), 0, 0))
     for k in range(5):
-        box("palace_win", (1.0, 0.2, 1.3), (PAL_X - 7 + k * 3.5, PAL_Y - D / 2 - 0.05, 3.8), "dark")
+        box("palace_win", (1.0, 0.2, 1.3), (PAL_X - 7 + k * 3.5, PAL_Y - D / 2 - 0.05, 3.8), "glow_win")
     # груда кирпичей на крыше
     for k in range(10):
         box("brick_pile", (0.38, 0.2, 0.2), (PAL_X + 4 + rnd.uniform(-0.6, 0.6), PAL_Y - 2 + rnd.uniform(-0.5, 0.5), HH + 0.1 + (k // 4) * 0.2), "adobe_b", rot=(0, 0, rnd.uniform(0, 3)))
@@ -686,8 +723,11 @@ meta = {
     "mound": [[round(x, 2), round(-y, 2)] for x, y in OUT[::2]],
     "citadel": [[round(x, 2), round(-y, 2)] for x, y in CIT[::2]],
     "obstacles": OBST,
+    "lights": [[round(x, 2), round(z, 2), round(-y, 2), k] for x, y, z, k in LIGHTS],
 }
 with open(os.path.join(os.path.dirname(out_path), "otrar_meta.json"), "w") as f:
     json.dump(meta, f, ensure_ascii=False, separators=(",", ":"))
 print("OBSTACLES", len(OBST))
+import common
+common.AO_BAKE = "noao" not in sys.argv
 finalize(out_path, join_all=True, draco=True)

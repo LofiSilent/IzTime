@@ -98,6 +98,8 @@ export function applyPBR(root, renderer) {
   root.traverse((o) => {
     if (!o.isMesh) return;
     const m = o.material, cfg = MAP[m.name];
+    // фактуры из самой модели (булыжник, солома, ткань) — с анизотропной фильтрацией: без неё под острым углом рябят
+    if (m.map && !m.map.userData.aniso) { m.map.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy()); m.map.userData.aniso = true; m.map.needsUpdate = true; }
     if (/^leaf/.test(m.name) && !m.userData.pbr) {
       // у крон нет UV — пятна листвы считаются в мировых координатах
       m.userData.pbr = true; m.roughness = 0.9;

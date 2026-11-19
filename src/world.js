@@ -191,7 +191,7 @@ export function createWorld(viewport) {
   const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.35, 0.7, 0.88);
   composer.addPass(bloom);
   const grade = new ShaderPass({
-    uniforms: { tDiffuse: { value: null }, vig: { value: 0.32 }, tint: { value: new THREE.Color(1, 1, 1) }, sat: { value: 1.22 }, con: { value: 1.2 }, uTime: { value: 0 }, grain: { value: 0.035 } },
+    uniforms: { tDiffuse: { value: null }, vig: { value: 0.32 }, tint: { value: new THREE.Color(1, 1, 1) }, sat: { value: 1.22 }, con: { value: 1.2 }, uTime: { value: 0 }, grain: { value: 0 } },
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }',
     fragmentShader: `uniform sampler2D tDiffuse; uniform float vig; uniform vec3 tint; uniform float sat; uniform float con; uniform float uTime; uniform float grain; varying vec2 vUv;
       float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233)) + uTime * 37.0) * 43758.5453); }
@@ -275,7 +275,7 @@ export function createWorld(viewport) {
     grade.uniforms.tint.value.copy(tmpA.set(a.grade ?? 0xffffff)).lerp(tmpB.set(b.grade ?? 0xffffff), k);
     bloom.strength = 0.28 + state.night * 0.5;
     // зерно ночью почти убираем: на тёмном небе оно рябит и «пачкает» звёзды
-    grade.uniforms.grain.value = 0.03 * (1 - state.night * 0.8);
+    grade.uniforms.grain.value = 0;   // зерно выключено: каждый кадр новый шум — на стенах и земле выглядело как мерцание текстур
     const cc = C(0xffffff).lerp(skyMat.uniforms.bottom.value, 0.55 + 0.3 * state.night).multiplyScalar(1 - state.night * 0.7);
     cloudMat.uniforms.uLit.value.copy(C(0xfff4e6).lerp(skyMat.uniforms.bottom.value, 0.25 + 0.5 * state.night).multiplyScalar(1 - state.night * 0.82));
     cloudMat.uniforms.uShade.value.copy(cc).multiplyScalar(0.78);

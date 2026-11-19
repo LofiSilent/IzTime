@@ -8,6 +8,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 CACHE = os.path.join(HERE, ".cache")
 os.makedirs(CACHE, exist_ok=True)
 rnd = random.Random(11)
+jr = random.Random(77)   # отдельный генератор для неровностей стен: раскладка города от него не зависит
 rng = np.random.default_rng(11)
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -240,6 +241,8 @@ tmat("awn_a", tex_stripes(N, 0xe9dfc6, 0xb04a35), 1.0, 2.0, cull=False)
 tmat("awn_b", tex_stripes(N, 0xe9dfc6, 0x2f6f8c), 1.0, 2.0, cull=False)
 cmat("iron", 0x2b2b2e, 0.5, 0.7)
 cmat("dark", 0x1b1511, 1.0)
+cmat("glow_win", 0x1b1511, 1.0)      # окно, в котором ночью горит светильник (свечение включает игра)
+cmat("flame", 0xffb050, 1.0)         # пламя факела или жаровни
 cmat("gold", 0xd0a33e, 0.35, 0.9)
 cmat("shrub", 0x6e7a3d, 1.0)
 cmat("shrub2", 0x8a8a4a, 1.0)
@@ -293,6 +296,33 @@ def _make(name, build, loc, rot=(0, 0, 0), scale=(1, 1, 1), smooth=False):
 
 def box(name, size, loc, mat, rot=(0, 0, 0)):
     o = _make(name, lambda bm: _bm.ops.create_cube(bm, size=1.0), loc, rot, size)
+    return reg(o, mat, name)
+
+
+def adobe(name, size, loc, mat, rot=(0, 0, 0), bev=0.09, batter=0.03, jit=0.02, rings=(0.45,)):
+    """Глинобитный объём, а не идеальный ящик: скруглённые углы, стены чуть сужаются кверху,
+    поверхность неровная (ручная кладка и обмазка). Пояса вершин у основания нужны для запечённой тени."""
+    w, d, h = size
+
+    def build(bm):
+        _bm.ops.create_cube(bm, size=1.0)
+        for v in bm.verts: v.co.x *= w; v.co.y *= d; v.co.z *= h
+        vert = [e for e in bm.edges if abs(e.verts[0].co.z - e.verts[1].co.z) > h * 0.5]
+        b = min(bev, w * 0.25, d * 0.25)
+        if b > 0.01: _bm.ops.bevel(bm, geom=vert, offset=b, segments=1, affect="EDGES", profile=0.5)
+        for zr in rings:
+            if zr < h - 0.1:
+                _bm.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=(0, 0, -h / 2 + zr), plane_no=(0, 0, 1))
+        bottom = [f for f in bm.faces if f.normal.z < -0.9]
+        _bm.ops.delete(bm, geom=bottom, context="FACES_ONLY")
+        for v in bm.verts:
+            t = (v.co.z + h / 2) / h
+            if abs(v.co.x) > 1e-4: v.co.x -= math.copysign(batter * t, v.co.x)
+            if abs(v.co.y) > 1e-4: v.co.y -= math.copysign(batter * t, v.co.y)
+            if t > 0.02:
+                v.co.x += (jr.random() - 0.5) * jit; v.co.y += (jr.random() - 0.5) * jit
+            # верх не трогаем: на плоской крыше лежат ковры и снопы — неровная крыша их «съедала» (мерцание)
+    o = _make(name, build, loc, rot)
     return reg(o, mat, name)
 
 
@@ -367,6 +397,43 @@ def apply_uv(o):
 
 
 
+AO_BAKE = False
+AO_MATS = {"adobe_a", "adobe_b", "adobe_d", "plaster", "plaster_w", "brick", "packed", "cobble"}
+
+
+def bake_ao(meshes, distance=2.2, samples=64, floor=0.38):
+    """Запечённая тень окружения (ambient occlusion) в цвета вершин: темнее в углах, у основания стен, в узких проулках.
+    В браузере цвет вершины умножается на текстуру — тень бесплатна по производительности."""
+    import time
+    t0 = time.time()
+    scn = bpy.context.scene
+    scn.render.engine = "CYCLES"; scn.cycles.samples = samples
+    try:
+        prefs = bpy.context.preferences.addons["cycles"].preferences
+        prefs.compute_device_type = "METAL"; prefs.get_devices()
+        for dv in prefs.devices: dv.use = True
+        scn.cycles.device = "GPU"
+    except Exception as e:
+        print("AO: GPU unavailable", e)
+    if scn.world is None: scn.world = bpy.data.worlds.new("w")
+    scn.world.light_settings.distance = distance
+    bpy.ops.object.select_all(action="DESELECT")
+    for o in meshes:
+        ca = o.data.color_attributes.get("AO") or o.data.color_attributes.new("AO", "BYTE_COLOR", "POINT")
+        o.data.color_attributes.active_color = ca
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = meshes[0]
+    bpy.ops.object.bake(type="AO", target="VERTEX_COLORS")
+    for o in meshes:   # тень не чёрная: снизу «подпираем», чтобы небо и отражённый свет оставались
+        ca = o.data.color_attributes["AO"]
+        vals = [0.0] * (len(ca.data) * 4); ca.data.foreach_get("color", vals)
+        for k in range(0, len(vals), 4):
+            a = floor + (1 - floor) * round(vals[k] * 15) / 15     # 16 уровней: тень та же, сжимается в разы лучше
+            vals[k] = vals[k + 1] = vals[k + 2] = a; vals[k + 3] = 1.0
+        ca.data.foreach_set("color", vals)
+    print("AO baked", len(meshes), "objects in", round(time.time() - t0, 1), "s")
+
+
 def finalize(out_path, join_all=True, draco=False):
     """UV, объединение (по материалу или по группе 'имя/деталь'), экспорт."""
     bpy.context.view_layer.update()
@@ -403,10 +470,15 @@ def finalize(out_path, join_all=True, draco=False):
             bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
     if not join_all:
         bpy.data.objects.remove(root, do_unlink=True)
+    if AO_BAKE:   # только архитектура: на мелких деталях тень не видна, а цвет вершин раздувал файл
+        bake_ao([o for o in bpy.data.objects if o.type == "MESH" and o.data.materials and o.data.materials[0].name in AO_MATS])
     bpy.ops.object.select_all(action="SELECT")
     extra = dict(export_draco_mesh_compression_enable=True, export_draco_mesh_compression_level=7,
                  export_draco_position_quantization=14, export_draco_normal_quantization=10,
                  export_draco_texcoord_quantization=12) if draco else {}
+    if AO_BAKE:
+        extra["export_vertex_color"] = "ACTIVE"
+        if draco: extra["export_draco_color_quantization"] = 6     # серая тень: 64 уровней хватает, файл в разы меньше
     bpy.ops.export_scene.gltf(filepath=out_path, export_format="GLB", export_apply=True,
                               export_image_format="JPEG", export_jpeg_quality=82, **extra)
     print("EXPORTED", out_path, os.path.getsize(out_path) // 1024, "KB;", len(groups), "objects")

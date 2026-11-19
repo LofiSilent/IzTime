@@ -11,6 +11,7 @@ import { createSite, buildTerrain } from './terrain.js';
 import { createChatter } from './chatter.js';
 import { createWorksites } from './worksite.js';
 import { applyPBR } from './pbr.js';
+import { createNightLights } from './nightlights.js';
 import { createVRInput } from './vrinput.js';
 import { createQuizGame, createQuizDOM, createQuizVR } from './quiz.js';
 import { createSiege, HITS } from './siege.js';
@@ -316,6 +317,7 @@ async function loadStory(id) {
         const site = createSite(meta);
         story.site = site; story.groundAt = site.groundAt;
         terrainMesh = buildTerrain(site, groundMat); group.add(terrainMesh);
+        story.nightLights = createNightLights(group, e, meta.lights || []);   // свет в окнах, факелы, жаровни
       }
     }
   } else if (story.buildEnv) {
@@ -939,6 +941,7 @@ function tick(dt, force = false) {
   updateChapter();
   updateSubs();
   current.nature?.update(force ? 0 : dt * speed, world.state, camWorld);
+  s.nightLights?.update(world.state.night, camWorld, clockTime, renderer);
   $('time-label').textContent = `${fmt(t)} / ${fmt(s.duration)}`;
   $('timeline').value = String(Math.round((t / s.duration) * 1000));
   $('tl-fill').style.width = `${(t / s.duration) * 100}%`;
