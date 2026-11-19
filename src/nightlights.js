@@ -2,6 +2,7 @@
 // Где стоят огни, выгружает скрипт сборки города (otrar_meta.json → lights: [x, y, z, вид]).
 // Настоящих источников света немного (их дорого считать): они каждый кадр переезжают к огням, ближайшим к камере.
 // Остальные огни видны как пламя и мягкий ореол — издалека город мерцает огоньками.
+import { withLogDepth } from './logdepth.js';
 import * as THREE from 'three';
 
 const POOL = 4;   // каждый источник считается в каждом пикселе — больше не нужно
@@ -28,7 +29,7 @@ export function createNightLights(parent, envRoot, lights = []) {
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   g.setAttribute('seed', new THREE.BufferAttribute(seed, 1));
   g.setAttribute('big', new THREE.BufferAttribute(big, 1));
-  const haloMat = new THREE.ShaderMaterial({
+  const haloMat = withLogDepth(new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false,
     uniforms: { uNight: { value: 0 }, uTime: { value: 0 }, uScale: { value: 600 } },
     vertexShader: `attribute float seed; attribute float big; uniform float uTime; uniform float uScale; varying float vF;
@@ -38,7 +39,7 @@ export function createNightLights(parent, envRoot, lights = []) {
     fragmentShader: `uniform float uNight; varying float vF;
       void main(){ float d = length(gl_PointCoord - 0.5) * 2.0; float a = exp(-d * d * 5.0) * (1.0 - smoothstep(0.85, 1.0, d));
         gl_FragColor = vec4(vec3(1.0, 0.62, 0.28) * a * uNight * vF * 0.9, 1.0); }`,
-  });
+  }));
   const halos = new THREE.Points(g, haloMat); halos.frustumCulled = false; halos.renderOrder = 5;
   parent.add(halos);
 

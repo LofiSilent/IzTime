@@ -1,4 +1,5 @@
 // Мир: рендерер, пост-обработка, небо, звёзды, облака, свет и смена времени суток.
+import { withLogDepth } from './logdepth.js';
 import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
@@ -13,7 +14,7 @@ export const lerp = (a, b, k) => a + (b - a) * k;
 const smooth = (k) => k * k * (3 - 2 * k);
 
 export function createWorld(viewport) {
-  const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
+  const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', logarithmicDepthBuffer: true });   // см. logdepth.js
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));   // выше 1.5 на Retina почти не видно, а пикселей вдвое больше
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -39,7 +40,7 @@ export function createWorld(viewport) {
   scene.add(sun.target);
 
   // ---------- небо ----------
-  const skyMat = new THREE.ShaderMaterial({
+  const skyMat = withLogDepth(new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false,
     uniforms: {
       top: { value: new THREE.Color(0x4f86c6) }, bottom: { value: new THREE.Color(0xf0d9b0) },
@@ -54,7 +55,7 @@ export function createWorld(viewport) {
         c += sunCol * (pow(s, 6.0) * 0.45 + pow(s, 64.0) * 0.9) * glow;
         gl_FragColor = vec4(c, 1.0);
       }`,
-  });
+  }));
   const sky = new THREE.Mesh(new THREE.SphereGeometry(1400, 32, 16), skyMat);
   sky.renderOrder = -10;
   sky.frustumCulled = false;
@@ -93,7 +94,7 @@ export function createWorld(viewport) {
   starGeo.setAttribute('size', new THREE.Float32BufferAttribute(starSize, 1));
   starGeo.setAttribute('color', new THREE.Float32BufferAttribute(starCol, 3));
   starGeo.setAttribute('phase', new THREE.Float32BufferAttribute(starPh, 1));
-  const starMat = new THREE.ShaderMaterial({
+  const starMat = withLogDepth(new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending,
     uniforms: { uOpacity: { value: 0 }, uTime: { value: 0 }, uPx: { value: 1 } },
     vertexShader: `attribute float size; attribute float phase; attribute vec3 color; uniform float uTime; uniform float uPx;
@@ -112,7 +113,7 @@ export function createWorld(viewport) {
         float core = smoothstep(0.22, 0.0, r) + smoothstep(0.5, 0.0, r) * 0.25;
         gl_FragColor = vec4(vCol * core, core * vA * uOpacity);
       }`,
-  });
+  }));
   const stars = new THREE.Points(starGeo, starMat);
   stars.frustumCulled = false; stars.renderOrder = -9;
   scene.add(stars);
@@ -130,7 +131,7 @@ export function createWorld(viewport) {
 
   // Облака: процедурный слой кучевых облаков на «бесконечно далёком» куполе (едет с камерой, как небо).
   // Шум fbm проецируется на плоскость облаков, низ облаков темнее, край со стороны солнца светится.
-  const cloudMat = new THREE.ShaderMaterial({
+  const cloudMat = withLogDepth(new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, fog: false, side: THREE.BackSide,
     uniforms: { uTime: { value: 0 }, uLit: { value: new THREE.Color(1, 1, 1) }, uShade: { value: new THREE.Color(0.62, 0.66, 0.74) },
       uSun: { value: new THREE.Vector3(0, 1, 0) }, uOpacity: { value: 1 }, uCover: { value: 0.5 } },
@@ -155,7 +156,7 @@ export function createWorld(viewport) {
         float horizon = smoothstep(0.0, 0.16, d.y);
         gl_FragColor = vec4(col, dens * horizon * uOpacity * 0.92);
       }`,
-  });
+  }));
   const cloudDome = new THREE.Mesh(new THREE.SphereGeometry(1100, 48, 24), cloudMat);
   cloudDome.renderOrder = -7; cloudDome.frustumCulled = false; scene.add(cloudDome);
   cloudDome.onBeforeRender = () => { camera.getWorldPosition(camW); cloudDome.position.copy(camW); };
