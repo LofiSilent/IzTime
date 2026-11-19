@@ -6,8 +6,8 @@ import * as THREE from 'three';
 const rand = (a, b) => a + Math.random() * (b - a);
 
 // ветер: добавляем покачивание верхушек в стандартный материал
-function windMaterial(color, strength, uniforms) {
-  const m = new THREE.MeshStandardMaterial({ color, roughness: 1, flatShading: true });
+function windMaterial(color, strength, uniforms, vertexColors = false) {
+  const m = new THREE.MeshStandardMaterial({ color, roughness: 1, flatShading: !vertexColors, vertexColors });
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uTime = uniforms.uTime;
     sh.vertexShader = sh.vertexShader
@@ -20,43 +20,81 @@ function windMaterial(color, strength, uniforms) {
         #endif
         float h = max(position.y, 0.0);
         float w = sin(uTime * 1.7 + ip.x * 0.11 + ip.z * 0.07) * 0.6 + sin(uTime * 3.1 + ip.x * 0.37) * 0.25;
-        transformed.x += w * h * ${strength.toFixed(3)};
-        transformed.z += w * h * ${(strength * 0.5).toFixed(3)};`);
+        transformed.x += w * h * h * ${(strength * 1.6).toFixed(3)};
+        transformed.z += w * h * h * ${(strength * 0.8).toFixed(3)};`);
   };
   return m;
 }
 
-// куст: несколько неровных «облачков»
-function shrubGeometry() {
-  const parts = [];
-  for (let i = 0; i < 4; i++) {
-    const g = new THREE.IcosahedronGeometry(rand(0.35, 0.6), 0);
-    const p = g.attributes.position;
-    for (let k = 0; k < p.count; k++) p.setXYZ(k, p.getX(k) * rand(0.8, 1.25), p.getY(k) * rand(0.6, 0.95), p.getZ(k) * rand(0.8, 1.25));
-    g.translate(rand(-0.45, 0.45), rand(0.25, 0.55), rand(-0.45, 0.45));
-    parts.push(g.toNonIndexed());
-  }
-  const g = mergeGeoms(parts);
-  // мягкие нормали «наружу и вверх»: куст не чернеет с теневой стороны
-  const p = g.attributes.position, n = g.attributes.normal, v = new THREE.Vector3();
-  for (let k = 0; k < p.count; k++) { v.set(p.getX(k) * 0.5, 1 + (p.getY(k) - 0.4), p.getZ(k) * 0.5).normalize(); n.setXYZ(k, v.x, v.y, v.z); }
-  return g;
-}
-// пучок травы: тонкие треугольные стебли
-function grassGeometry() {
-  const pos = [];
-  for (let i = 0; i < 14; i++) {
-    const a = Math.random() * Math.PI * 2, r = rand(0, 0.3), h = rand(0.18, 0.5), w = 0.035;
-    const x = Math.cos(a) * r, z = Math.sin(a) * r, lx = Math.cos(a + 1.57) * w, lz = Math.sin(a + 1.57) * w;
-    const tx = x + Math.cos(a) * rand(0.05, 0.25), tz = z + Math.sin(a) * rand(0.05, 0.25);
-    // обе стороны стебля отдельными треугольниками — нормаль у обеих вверх, без чёрной изнанки
-    pos.push(x - lx, 0, z - lz, x + lx, 0, z + lz, tx, h, tz, x + lx, 0, z + lz, x - lx, 0, z - lz, tx, h, tz);
+// Изогнутые стебли из нескольких сегментов: каждый — две стороны (нормали вверх, без чёрной изнанки),
+// цвет вершины — от тёмного основания к светлому кончику (умножается на цвет куста/кочки).
+function bladeGeometry({ blades, segs, hMin, hMax, spread, width, lean, dark = 0.5, light = 1.0, tipCol = null, rx = 1, rz = 1 }) {
+  const pos = [], colr = [];
+  const push = (p, c) => { pos.push(...p); colr.push(...c); };
+  for (let i = 0; i < blades; i++) {
+    const a = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()) * spread, h = rand(hMin, hMax);
+    const bx = Math.cos(a) * r * rx, bz = Math.sin(a) * r * rz;
+    const dir = a + rand(-0.5, 0.5), out = rand(0.3, 1) * lean * h;
+    const px = Math.cos(dir + 1.57), pz = Math.sin(dir + 1.57);
+    let prev = null;
+    for (let s = 0; s <= segs; s++) {
+      const t = s / segs, wv = width * (1 - t * 0.92);
+      const x = bx + Math.cos(dir) * out * t * t, z = bz + Math.sin(dir) * out * t * t, y = h * (t - 0.25 * t * t * lean);
+      const k = dark + (light - dark) * t;
+      const c = tipCol && t > 0.7 ? tipCol.map((v) => v * (0.85 + 0.15 * t)) : [k, k * 0.98, k * 0.92];
+      const L = [x - px * wv, y, z - pz * wv], R = [x + px * wv, y, z + pz * wv];
+      if (prev) {
+        const [L0, R0, c0] = prev;
+        push(L0, c0); push(R0, c0); push(R, c); push(L0, c0); push(R, c); push(L, c);
+        push(R0, c0); push(L0, c0); push(L, c); push(R0, c0); push(L, c); push(R, c);
+      }
+      prev = [L, R, c];
+    }
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  // нормали вверх: трава освещается как земля и не выглядит чёрными иглами
-  const nrm = new Float32Array(pos.length); for (let i = 1; i < nrm.length; i += 3) nrm[i] = 1;
+  g.setAttribute('color', new THREE.Float32BufferAttribute(colr, 3));
+  const nrm = new Float32Array(pos.length); for (let i = 0; i < nrm.length; i += 3) { nrm[i + 1] = 1; }
   g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
+  return g;
+}
+// кочка злаков (типчак, мятлик): густые тонкие стебли
+const grassGeometry = (near = false) => bladeGeometry({ blades: near ? 16 : 9, segs: near ? 2 : 1, hMin: 0.14, hMax: 0.45, spread: 0.18, width: 0.012, lean: 0.55, dark: 0.45, light: 1.05 });
+// полынь: низкая серебристая подушка из коротких веточек
+const wormwoodGeometry = () => bladeGeometry({ blades: 34, segs: 2, hMin: 0.18, hMax: 0.42, spread: 0.32, width: 0.02, lean: 0.9, dark: 0.55, light: 1.1 });
+// ковыль: тонкие стебли с шелковистыми светлыми метёлками на концах
+const plumeGeometry = () => bladeGeometry({ blades: 10, segs: 3, hMin: 0.55, hMax: 0.95, spread: 0.12, width: 0.008, lean: 0.8, dark: 0.55, light: 1.0, tipCol: [1.25, 1.22, 1.12] });
+// саксаул: корявые ветви и редкая зелень (чешуйчатые побеги) на концах
+function saxaulGeometry() {
+  const parts = [];
+  const bark = (g) => { const n = g.attributes.position.count, c = new Float32Array(n * 3); for (let i = 0; i < n; i++) c.set([0.42, 0.36, 0.3], i * 3); g.setAttribute('color', new THREE.BufferAttribute(c, 3)); g.deleteAttribute('uv'); return g.toNonIndexed(); };
+  const branch = (from, dir, len, r0, depth) => {
+    const to = from.clone().addScaledVector(dir, len);
+    const g = new THREE.CylinderGeometry(r0 * 0.6, r0, len, 5, 1, true);
+    g.translate(0, len / 2, 0);
+    g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir));
+    g.translate(from.x, from.y, from.z); parts.push(bark(g));
+    if (depth > 0) {
+      for (let k = 0; k < 2; k++) {
+        const d2 = dir.clone().add(new THREE.Vector3(rand(-0.7, 0.7), rand(0.1, 0.5), rand(-0.7, 0.7))).normalize();
+        branch(to, d2, len * rand(0.55, 0.75), r0 * 0.6, depth - 1);
+      }
+    } else {
+      const tuft = bladeGeometry({ blades: 10, segs: 1, hMin: 0.15, hMax: 0.35, spread: 0.18, width: 0.02, lean: 1.2, dark: 0.75, light: 1.0 });
+      const c = tuft.attributes.color; for (let i = 0; i < c.count; i++) c.setXYZ(i, c.getX(i) * 0.62, c.getY(i) * 0.72, c.getZ(i) * 0.48);
+      tuft.translate(to.x, to.y, to.z); parts.push(tuft);
+    }
+  };
+  for (let i = 0; i < 4; i++) {
+    const d = new THREE.Vector3(rand(-0.45, 0.45), 1, rand(-0.45, 0.45)).normalize();
+    branch(new THREE.Vector3(rand(-0.1, 0.1), 0, rand(-0.1, 0.1)), d, rand(0.45, 0.7), 0.045, 2);
+  }
+  const g = new THREE.BufferGeometry();
+  for (const k of ['position', 'color']) {
+    const arr = []; for (const p of parts) arr.push(...p.attributes[k].array);
+    g.setAttribute(k, new THREE.Float32BufferAttribute(arr, 3));
+  }
+  g.computeVertexNormals();
   return g;
 }
 function mergeGeoms(list) {
@@ -76,33 +114,34 @@ export function createNature(scene, groundAt, opts = {}) {
     return (opts.allow ? opts.allow(x, z, r) : r > (opts.cityRadius || 360)) && !keepOut(x, z);
   };
 
-  // --- кусты ---
-  const shrubN = 1600;
-  const shrubs = new THREE.InstancedMesh(shrubGeometry(), windMaterial(0x7a7f4a, 0.06, uniforms), shrubN);
+  // --- кусты: полынь (серебристые подушки) и саксаул (корявые ветви с редкой зеленью) ---
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), pv = new THREE.Vector3();
   const col = new THREE.Color();
-  const palette = [0x7a7f4a, 0x8a8a52, 0x6d7445, 0x9a9160, 0x7f8a5a];
-  let n = 0;
-  for (let k = 0; k < shrubN * 4 && n < shrubN; k++) {
-    const a = Math.random() * Math.PI * 2, r = rand(20, 1300);
-    const x = center[0] + Math.cos(a) * r, z = center[1] + Math.sin(a) * r;
-    if (!ok(x, z)) continue;
-    const s = rand(0.6, 1.7);
-    pv.set(x, groundAt(x, z) - 0.05, z); q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.random() * 6.28); sc.set(s, s * rand(0.7, 1.1), s);
-    shrubs.setMatrixAt(n, m4.compose(pv, q, sc));
-    shrubs.setColorAt(n, col.setHex(palette[n % palette.length]).multiplyScalar(rand(0.85, 1.1)));
-    n++;
-  }
-  shrubs.count = n; shrubs.castShadow = true; shrubs.receiveShadow = true;
-  group.add(shrubs);
+  const scatter = (mesh, N, rMin, rMax, pal, sMin, sMax, sink = 0.02) => {
+    let c = 0;
+    for (let k = 0; k < N * 4 && c < N; k++) {
+      const a = Math.random() * Math.PI * 2, r = rMin + Math.pow(Math.random(), 0.8) * (rMax - rMin);
+      const x = center[0] + Math.cos(a) * r, z = center[1] + Math.sin(a) * r;
+      if (!ok(x, z)) continue;
+      const s = rand(sMin, sMax);
+      pv.set(x, groundAt(x, z) - sink, z); q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.random() * 6.28); sc.set(s, s * rand(0.8, 1.15), s);
+      mesh.setMatrixAt(c, m4.compose(pv, q, sc));
+      mesh.setColorAt(c, col.setHex(pal[c % pal.length]).multiplyScalar(rand(0.85, 1.1)));
+      c++;
+    }
+    mesh.count = c; mesh.castShadow = true; mesh.receiveShadow = true; group.add(mesh);
+  };
+  const shrubs = new THREE.InstancedMesh(wormwoodGeometry(), windMaterial(0xffffff, 0.05, uniforms, true), 2600);
+  scatter(shrubs, 2600, 18, 1100, [0xa8ad8c, 0x9aa085, 0xb4b493, 0x8f9878, 0xa5a27f], 0.7, 1.5);
+  const saxaul = new THREE.InstancedMesh(saxaulGeometry(), windMaterial(0xffffff, 0.02, uniforms, true), 520);
+  scatter(saxaul, 520, 40, 1300, [0xffffff, 0xece4d6, 0xd9d2c4], 0.9, 1.9, 0.05);
 
   // --- трава (ближе к дорогам и холму гуще) ---
   const grassN = 12000;
   const zones = opts.grassZones || [];
-  const grass = new THREE.InstancedMesh(grassGeometry(), windMaterial(0xffffff, 0.22, uniforms), grassN);
-  grass.material.flatShading = false;
+  const grass = new THREE.InstancedMesh(grassGeometry(false), windMaterial(0xffffff, 0.22, uniforms, true), grassN);
   const gpal = [0xc2b47a, 0xb3ad6e, 0xd0bf86, 0xa9a866, 0xbcae72, 0x9fa262];
-  n = 0;
+  let n = 0;
   for (let k = 0; k < grassN * 4 && n < grassN; k++) {
     const a = Math.random() * Math.PI * 2, r = Math.pow(Math.random(), 0.7) * 700 + 15;
     if (zones.length && k % 3 !== 2) { const zz = zones[k % zones.length]; const x0 = rand(zz[0], zz[1]), z0 = rand(zz[2], zz[3]); if (ok(x0, z0)) { const s = rand(0.7, 1.5); pv.set(x0, groundAt(x0, z0) - 0.02, z0); q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.random() * 6.28); sc.set(s, s * rand(0.8, 1.3), s); grass.setMatrixAt(n, m4.compose(pv, q, sc)); grass.setColorAt(n, col.setHex(gpal[n % gpal.length]).multiplyScalar(rand(0.85, 1.12))); n++; continue; } }
@@ -132,27 +171,68 @@ export function createNature(scene, groundAt, opts = {}) {
   }
   rocks.count = n; rocks.castShadow = true; rocks.receiveShadow = true; group.add(rocks);
 
+  // --- горизонт: хребет Каратау на северо-востоке (от Отрара его видно в ясную погоду) и тугаи вдоль реки на западе ---
+  // Расстояние и высоты условные: настоящие горы в 60–80 км, здесь — силуэт на краю видимой степи.
+  const ridge = (() => {
+    const R = 2450, A0 = THREE.MathUtils.degToRad(8), A1 = THREE.MathUtils.degToRad(84), N = 220;
+    const pos = [], colr = [], idx = [];
+    const hh = (t) => 38 + 70 * Math.pow(Math.sin(t * Math.PI), 0.6) * (0.6 + 0.4 * Math.sin(t * 23.0 + 1.3)) + 18 * Math.sin(t * 61.0) * Math.sin(t * 9.0);
+    for (let i = 0; i <= N; i++) {
+      const t = i / N, a = A0 + (A1 - A0) * t, dx = Math.sin(a), dz = -Math.cos(a);
+      const x = center[0] + dx * R, z = center[1] + dz * R, h = Math.max(6, hh(t));
+      pos.push(x, -20, z, x + dx * 40, h * 0.45, z + dz * 40, x + dx * 80, h, z + dz * 80);
+      colr.push(0.70, 0.74, 0.80, 0.62, 0.67, 0.76, 0.55, 0.61, 0.72);
+    }
+    for (let i = 0; i < N; i++) for (let r = 0; r < 2; r++) {
+      const p = i * 3 + r, q2 = (i + 1) * 3 + r;
+      idx.push(p, q2, p + 1, q2, q2 + 1, p + 1);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(colr, 3)); g.setIndex(idx);
+    const m = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, side: THREE.DoubleSide, transparent: true, opacity: 0.92, depthWrite: false });
+    const mesh = new THREE.Mesh(g, m); mesh.renderOrder = -1; mesh.frustumCulled = false; group.add(mesh);
+    return m;
+  })();
+  // тугаи: полоса деревьев и кустов по берегу реки (Сырдарья и Арысь текли западнее города)
+  const riverPts = [];
+  for (let i = 0; i <= 60; i++) { const t = i / 60, a = THREE.MathUtils.degToRad(-150 + 95 * t); riverPts.push([center[0] + Math.sin(a) * (1180 + 120 * Math.sin(t * 7.0)), center[1] - Math.cos(a) * (1180 + 120 * Math.sin(t * 7.0))]); }
+  {
+    const pos = [], idx = [];
+    riverPts.forEach(([x, z], i) => {
+      const [x2, z2] = riverPts[Math.min(i + 1, riverPts.length - 1)], [x1, z1] = riverPts[Math.max(i - 1, 0)];
+      let nx = -(z2 - z1), nz = x2 - x1; const l = Math.hypot(nx, nz) || 1; nx /= l; nz /= l;
+      const w = 22 + 8 * Math.sin(i * 0.7), y = groundAt(x, z) + 0.15;
+      pos.push(x - nx * w, y, z - nz * w, x + nx * w, y, z + nz * w);
+      if (i < riverPts.length - 1) { const p = i * 2; idx.push(p, p + 2, p + 1, p + 1, p + 2, p + 3); }
+    });
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+    const water = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: 0x6f8590, roughness: 0.15, metalness: 0.1 }));
+    water.receiveShadow = true; group.add(water);
+  }
+  {
+    const geo = new THREE.IcosahedronGeometry(1, 1);
+    { const p = geo.attributes.position; for (let k = 0; k < p.count; k++) p.setXYZ(k, p.getX(k) * rand(0.85, 1.15), p.getY(k) * rand(0.8, 1.0), p.getZ(k) * rand(0.85, 1.15)); geo.computeVertexNormals(); }
+    const trees = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, flatShading: true }), 1400);
+    let c = 0;
+    for (let k = 0; k < 1400; k++) {
+      const [x0, z0] = riverPts[Math.floor(Math.random() * riverPts.length)];
+      const x = x0 + rand(-80, 80), z = z0 + rand(-80, 80), s = rand(5, 11);
+      pv.set(x, groundAt(x, z) + s * 0.55, z); q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.random() * 6.28); sc.set(s * rand(0.9, 1.4), s * rand(0.7, 1.1), s * rand(0.9, 1.4));
+      trees.setMatrixAt(c, m4.compose(pv, q, sc)); trees.setColorAt(c, col.setHex([0x4f5a34, 0x5d6640, 0x46512f, 0x6a6b44][c % 4]).multiplyScalar(rand(0.85, 1.1))); c++;
+    }
+    trees.count = c; trees.castShadow = false; trees.receiveShadow = true; group.add(trees);
+  }
+
   // --- густая трава и ковыль вокруг зрителя ---
   // Растения привязаны к ячейкам мировой сетки (а не к камере), поэтому при ходьбе они стоят на месте,
   // а слой просто «дорисовывается» впереди. Пересчёт — когда камера сдвинулась на пару метров.
   const NEAR_R = 42;
-  const plumeGeo = (() => {
-    const pos = [];
-    for (let i = 0; i < 9; i++) {
-      const a = Math.random() * Math.PI * 2, h = rand(0.55, 0.95), w = 0.018, bend = rand(0.15, 0.35);
-      const ca = Math.cos(a), sa = Math.sin(a), lx = Math.cos(a + 1.57) * w, lz = Math.sin(a + 1.57) * w;
-      const mx = ca * bend * 0.4, mz = sa * bend * 0.4, tx = ca * bend, tz = sa * bend;
-      pos.push(-lx, 0, -lz, lx, 0, lz, mx, h * 0.6, mz, lx, 0, lz, -lx, 0, -lz, mx, h * 0.6, mz);
-      pos.push(mx - lx, h * 0.6, mz - lz, mx + lx, h * 0.6, mz + lz, tx, h, tz, mx + lx, h * 0.6, mz + lz, mx - lx, h * 0.6, mz - lz, tx, h, tz);
-    }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    const nr = new Float32Array(pos.length); for (let i = 1; i < nr.length; i += 3) nr[i] = 1; g.setAttribute('normal', new THREE.BufferAttribute(nr, 3));
-    return g;
-  })();
-  const nearTuft = new THREE.InstancedMesh(grassGeometry(), windMaterial(0xffffff, 0.26, uniforms), 7000);
-  nearTuft.material.flatShading = false; nearTuft.receiveShadow = true; nearTuft.frustumCulled = false;
-  const nearPlume = new THREE.InstancedMesh(plumeGeo, windMaterial(0xd9d2b4, 0.42, uniforms), 2600);
-  nearPlume.material.flatShading = false; nearPlume.receiveShadow = true; nearPlume.frustumCulled = false;
+  const nearTuft = new THREE.InstancedMesh(grassGeometry(true), windMaterial(0xffffff, 0.26, uniforms, true), 9000);
+  const nearWorm = new THREE.InstancedMesh(wormwoodGeometry(), windMaterial(0xffffff, 0.05, uniforms, true), 700);
+  nearWorm.receiveShadow = true; nearWorm.castShadow = true; nearWorm.frustumCulled = false; group.add(nearWorm);
+  nearTuft.receiveShadow = true; nearTuft.frustumCulled = false;
+  const nearPlume = new THREE.InstancedMesh(plumeGeometry(), windMaterial(0xd9d2b4, 0.42, uniforms, true), 2400);
+  nearPlume.receiveShadow = true; nearPlume.frustumCulled = false;
   group.add(nearTuft, nearPlume);
   const hash = (i, j, s) => { const v = Math.sin(i * 127.1 + j * 311.7 + s * 74.7) * 43758.5453; return v - Math.floor(v); };
   const patch = (x, z) => 0.5 + 0.5 * Math.sin(x * 0.09 + Math.sin(z * 0.07) * 2) * Math.sin(z * 0.11 + 1.7);
@@ -175,8 +255,9 @@ export function createNature(scene, groundAt, opts = {}) {
     };
     // в шлеме — треть травы и ковыля
     const k = opts.quality?.lite ? 0.33 : 1;
-    lay(nearTuft, 0.85 / Math.sqrt(k), Math.floor(7000 * k), 11, gpal, 0.55, 1.1);
-    lay(nearPlume, 1.5 / Math.sqrt(k), Math.floor(2600 * k), 23, [0xffffff], 0.6, 1.0);
+    lay(nearTuft, 0.62 / Math.sqrt(k), Math.floor(9000 * k), 11, gpal, 0.55, 1.2);
+    lay(nearWorm, 2.2 / Math.sqrt(k), Math.floor(700 * k), 31, [0xa8ad8c, 0x9aa085, 0xb4b493, 0x8f9878], 0.6, 1.3);
+    lay(nearPlume, 1.5 / Math.sqrt(k), Math.floor(2400 * k), 23, [0xffffff], 0.6, 1.0);
     nearAt = [cx, cz];
   }
   const yAx = new THREE.Vector3(0, 1, 0);
@@ -226,6 +307,7 @@ export function createNature(scene, groundAt, opts = {}) {
     // птицы видны днём и в сумерках
     const day = 1 - Math.min(1, (tState?.night || 0) * 1.4);
     birds.visible = day > 0.05;
+    ridge.color.setScalar(0.25 + 0.75 * day); ridge.opacity = 0.35 + 0.57 * day;
     birdMat.opacity = day;
     let i = 0;
     for (const f of flocks) {

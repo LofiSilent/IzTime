@@ -256,7 +256,7 @@ export function createWorld(viewport) {
 
   // общие поправки «облика» поверх ключей времени суток (подбираются по контрольным кадрам)
   // дымка ближе (воздушная перспектива: дальние стены светлеют), тени чуть светлее, экспозиция под AgX
-  const look = { fogNearK: 0.06, fogFarK: 0.42, hemiK: 1.2, envK: 1, sunK: 1, expK: 1.1 };
+  const look = { fogNearK: 0.12, fogFarK: 0.85, hemiK: 1.2, envK: 1, sunK: 1, expK: 1.1 };   // дымка дальше: тугаи и горы на горизонте не растворяются
   function setTimeOfDay(keys, t, center = [0, 0, 8]) {
     const s = sampleKeys(keys, t);
     if (!s) return;

@@ -893,7 +893,14 @@ export async function buildCast(story, group) {
                 aimBone(th, cf, _rv.set(P.out * side, -1, P.fwd).normalize().applyQuaternion(wq));
                 aimBone(cf, cf?.children.find((c) => c.isBone), _rv.set(P.out * 0.35 * side, -1, -P.back).normalize().applyQuaternion(wq));
               }
-              if (R.spine) R.spine.rotateX(0.18 * gal + Math.sin(inst.phase * 2) * 0.05 * gal); // на скаку — наклон вперёд
+              // на скаку — наклон вперёд. Поворот задаётся от позы анимации, а не прибавляется: анимация сидения
+              // у новых моделей позвоночник каждый кадр не перезаписывает, и прибавка копилась — тело кувыркалось.
+              if (R.spine) {
+                const sq = R.spine.quaternion;
+                if (!R.spineBase || (R.spineOut && !sq.equals(R.spineOut))) R.spineBase = sq.clone();
+                sq.copy(R.spineBase); R.spine.rotateX(0.18 * gal + Math.sin(inst.phase * 2) * 0.05 * gal);
+                (R.spineOut ||= new THREE.Quaternion()).copy(sq);
+              }
             }
             // взгляд: голова поворачивается то в одну, то в другую сторону (только у близких к камере)
             if (inst.head && every === 0 && !/Crouch|Kneel|Death/.test(inst.active || '')) {

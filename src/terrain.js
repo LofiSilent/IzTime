@@ -160,11 +160,16 @@ function steppeMaterial(src) {
   m.userData.steppe = true;
   m.roughness = 1; m.metalness = 0;
   if (m.map) { m.map.wrapS = m.map.wrapT = THREE.RepeatWrapping; m.map.needsUpdate = true; if (!m.normalMap) { m.bumpMap = m.map; m.bumpScale = 1.4; } }
+  // основа степи — рыхлая почва; потрескавшийся такыр — только пятнами (раньше трещины были везде)
+  const soil = new THREE.TextureLoader().load('/textures/raked_dirt/diff.jpg');
+  soil.wrapS = soil.wrapT = THREE.RepeatWrapping; soil.colorSpace = THREE.SRGBColorSpace; soil.anisotropy = 8;
   m.onBeforeCompile = (sh) => {
+    sh.uniforms.uSoil = { value: soil };
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP;')
       .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
       varying vec3 vWP;
+      uniform sampler2D uSoil;
       float h2(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
         return mix(mix(h2(i), h2(i+vec2(1,0)), f.x), mix(h2(i+vec2(0,1)), h2(i+vec2(1,1)), f.x), f.y); }
@@ -173,16 +178,23 @@ function steppeMaterial(src) {
       vec2 wp = vWP.xz;
       // текстура в двух масштабах — повтор плитки не читается
       vec3 t1 = texture2D(map, wp / ${GROUND_SIZE.toFixed(2)}).rgb, t2 = texture2D(map, wp / ${(GROUND_SIZE * 4.3).toFixed(2)} + 0.31).rgb;
-      vec3 base = mix(t1, t2, 0.45);
+      vec3 crack = mix(t1, t2, 0.45);
+      vec3 s1 = texture2D(uSoil, wp / 3.0).rgb, s2 = texture2D(uSoil, wp / 11.0 + 0.17).rgb;
+      vec3 soilc = mix(s1, s2, 0.5) * vec3(1.02, 0.97, 0.88);
+      float takyr = smoothstep(0.7, 0.8, fbm(wp * 0.012 + 11.0));           // пятна такыра (редко)
+      vec3 base = mix(soilc, crack, takyr);
       float big = fbm(wp * 0.0065), mid = fbm(wp * 0.031 + 7.0), fine = fbm(wp * 0.21);
+      // покров: мелкая трава и полынь вдали, где отдельных растений уже не видно — тёмно-оливковые крапинки
+      float cover = (smoothstep(0.4, 0.7, fbm(wp * 0.9 + 3.0)) * 0.6 + smoothstep(0.45, 0.7, fbm(wp * 0.08 + 5.0)) * 0.6) * (1.0 - takyr);
       vec3 dry = vec3(0.80, 0.70, 0.47), sage = vec3(0.55, 0.57, 0.38), dirt = vec3(0.56, 0.45, 0.31), salt = vec3(0.86, 0.83, 0.74);
       vec3 tint = mix(dry, sage, smoothstep(0.42, 0.7, big));
       tint = mix(tint, dirt, smoothstep(0.62, 0.8, mid) * 0.55);
-      tint = mix(tint, salt, smoothstep(0.78, 0.86, fbm(wp * 0.004 + 3.0)) * 0.6);
+      tint = mix(tint, salt, smoothstep(0.82, 0.9, fbm(wp * 0.004 + 3.0)) * 0.3);
       vec3 col = base * mix(vec3(1.0), tint * 1.3, 0.55) * (0.9 + 0.2 * fine);
+      col = mix(col, col * vec3(0.66, 0.74, 0.5), clamp(cover, 0.0, 1.0) * 0.7);   // полынь и злаки: оливково-серые пятна
       diffuseColor.rgb *= col;`);
   };
-  m.customProgramCacheKey = () => 'steppe-v3';
+  m.customProgramCacheKey = () => 'steppe-v5';
   m.needsUpdate = true;
   return m;
 }

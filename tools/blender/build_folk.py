@@ -324,16 +324,17 @@ elif H == "hat_fur":         # войлочная шапка с меховой �
             piece(o, "head", bpy.data.materials["fur"])
 elif H == "helmet":          # кипчакский сфероконический шлем со шпилем и кольчужная бармица
     ST = tex_mat("helmet", os.path.join(GTEX, "steel_col.png"), 0.35, 0.8)
-    lathe("helmet", [(1.05, -0.01), (1.05, 0.025), (0.98, 0.06), (0.86, 0.095), (0.66, 0.13), (0.42, 0.16), (0.2, 0.19), (0.08, 0.225), (0.04, 0.27), (0.0, 0.3)],
+    # по размеру головы: обод плотно над бровями, бармица короткая и почти без раструба (раньше — «ведро» до плеч)
+    lathe("helmet", [(1.0, -0.005), (1.0, 0.02), (0.95, 0.05), (0.84, 0.085), (0.65, 0.12), (0.42, 0.15), (0.2, 0.18), (0.08, 0.21), (0.04, 0.25), (0.0, 0.28)],
           cx, cy, rx, ry, band_z, ST)
-    curtain("aventail", cx, cy, rx, ry, band_z - 0.005, 0.15, 0.45, tex_mat("mail", os.path.join(GTEX, "mail_col.png"), 0.55, 0.45))
+    curtain("aventail", cx, cy, rx * 0.97, ry * 0.97, band_z - 0.004, 0.1, 0.16, tex_mat("mail", os.path.join(GTEX, "mail_col.png"), 0.55, 0.45), arc=220)
 elif H == "mongol_helm":     # монгольский шлем: низкий купол, красная кисть, пластинчатый назатыльник
     ST = tex_mat("helm", os.path.join(GTEX, "steel_col.png"), 0.4, 0.75)
-    lathe("helm", [(1.06, -0.01), (1.06, 0.03), (0.98, 0.08), (0.84, 0.12), (0.6, 0.155), (0.32, 0.18), (0.12, 0.195), (0.04, 0.215), (0.0, 0.22)],
+    lathe("helm", [(1.0, -0.005), (1.0, 0.025), (0.94, 0.07), (0.82, 0.11), (0.6, 0.145), (0.32, 0.17), (0.12, 0.185), (0.04, 0.2), (0.0, 0.205)],
           cx, cy, rx, ry, band_z, ST)
     o = prim("cone", (cx, cy, band_z + 0.25), (0.022, 0.022, 0.05), radius1=1, radius2=0.1, depth=1)
     piece(o, "head", flat("tassel", (0.6, 0.1, 0.08), 0.9))
-    curtain("neckguard", cx, cy, rx, ry, band_z - 0.003, 0.12, 0.35, tex_mat("helm_rim", os.path.join(GTEX, "lamellar_col.png"), 0.6, 0.4), arc=220, rows=3)
+    curtain("neckguard", cx, cy, rx * 0.97, ry * 0.97, band_z - 0.003, 0.09, 0.15, tex_mat("helm_rim", os.path.join(GTEX, "lamellar_col.png"), 0.6, 0.4), arc=200, rows=3)
 elif H == "veil":            # покрывало: платок по голове и накидка до плеч, лицо открыто
     SC = tex_mat("scarf", LINEN, 0.95)
     lathe("scarf", [(1.04, 0.0), (1.05, crown_h * 0.35), (0.96, crown_h * 0.68), (0.78, crown_h * 0.9), (0.5, crown_h * 1.02), (0.22, crown_h * 1.06), (0.0, crown_h * 1.07)],

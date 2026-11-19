@@ -547,6 +547,68 @@ def house_detail(i, x, y):
         for k in range(rnd.randint(1, 3)):
             sphere("khum", 0.28, (x + s_ * (w / 2 + 0.35), y + 0.9 + k * 0.5, 0.32), "pot", (1, 1, 1.25))
 
+def lowball(name, r, loc, mat, scale=(1, 1, 1)):
+    """Лёгкая сфера для мелочи (кувшины, мешки): ~80 треугольников вместо 440."""
+    import bmesh
+    o = _make(name, lambda bm: bmesh.ops.create_uvsphere(bm, u_segments=10, v_segments=6, radius=r), loc, scale=scale, smooth=True)
+    return reg(o, mat, name, "cyl")
+
+
+def house_life(hx, hy, w, d, h, doorx, yard):
+    """Быт у дома: дверная рама и порог, концы балок, камышовый свес, суфа, лестница на крышу, вещи у двери и во дворе.
+    Случайности — из отдельного генератора jr: раскладка города и маршруты людей не меняются."""
+    y0 = hy - d / 2                                   # передняя стена (дверь)
+    for dx in (-0.44, 0.44):
+        box("door_post", (0.09, 0.1, 1.5), (doorx + dx, y0 - 0.045, 0.75), "wood_d")
+    box("door_lintel", (1.02, 0.13, 0.12), (doorx, y0 - 0.05, 1.47), "wood_d")
+    box("door_sill", (0.95, 0.38, 0.1), (doorx, y0 - 0.2, 0.05), "adobe_d")
+    if jr.random() < 0.5:   # концы потолочных балок над фасадом
+        for k in range(max(2, int(w / 0.6))):
+            cyl("viga", 0.055, 0.32, (hx - w / 2 + 0.35 + k * 0.6, y0 - 0.12, h - 0.2), "wood_d", 6, rot=(math.pi / 2, 0, 0))
+    if jr.random() < 0.55:  # камышовый свес плоской крыши
+        box("reed_eave", (w + 0.16, 0.22, 0.05), (hx, y0 - 0.08, h - 0.02), "straw")
+    if jr.random() < 0.3:   # глиняная скамья-суфа у стены
+        sw = min(w * 0.45, 2.0); sx = hx + (w / 4 if doorx < hx else -w / 4)
+        adobe("supa", (sw, 0.42, 0.42), (sx, y0 - 0.205, 0.21), "adobe_d", bev=0.04, batter=0.0, jit=0.015, rings=())
+    if jr.random() < 0.25:  # лестница-пандус на крышу вдоль боковой стены
+        n = max(5, int(h / 0.3)); rise = h / n
+        sxl = hx - w / 2 - 0.36
+        for k in range(n):
+            box("roof_step", (0.7, 0.32, rise * (k + 1)), (sxl, hy + d / 2 - 0.17 - k * 0.32, rise * (k + 1) / 2), "adobe_d")
+        ob_box(sxl, hy + d / 2 - n * 0.16, 0.7, n * 0.32, 0, 0, h)
+    if jr.random() < 0.5:   # водосток
+        box("spout", (0.12, 0.55, 0.1), (hx + jr.uniform(-w / 3, w / 3), y0 - 0.25, h - 0.08), "wood")
+    r = jr.random()          # вещи у двери
+    side = 1 if doorx < hx else -1
+    if r < 0.35:
+        for k in range(jr.randint(1, 3)):
+            lowball("khum", 0.24, (doorx + side * (0.75 + k * 0.42), y0 - 0.35, 0.3), "pot", (1, 1, 1.3))
+    elif r < 0.55:
+        lowball("sack", 0.3, (doorx + side * 0.85, y0 - 0.35, 0.22), "straw", (1, 0.8, 0.75))
+        lowball("sack", 0.26, (doorx + side * 1.3, y0 - 0.33, 0.2), "rope", (1, 0.85, 0.7))
+    elif r < 0.7:
+        cyl("basket", 0.24, 0.32, (doorx + side * 0.85, y0 - 0.35, 0.16), "rope", 10, True)
+    if not yard:
+        return
+    # во дворе (между домом и стенкой двора)
+    yx0, yy0 = hx + w / 2 + 0.3, hy + d / 2 + 0.45
+    if jr.random() < 0.45:   # поленница и хворост
+        for k in range(6):
+            cyl("firewood", 0.07, 1.1, (yx0 + 0.6, yy0 + 0.2 + (k % 3) * 0.15, 0.08 + (k // 3) * 0.13), "wood_d", 6, rot=(0, math.pi / 2, jr.uniform(-0.1, 0.1)))
+    if jr.random() < 0.3:    # верёвка с сохнущей тканью
+        p0, p1 = (yx0 - 0.2, yy0 + 0.9), (yx0 - 2.4, yy0 + 0.9)
+        for px, py in (p0, p1):
+            cyl("line_post", 0.04, 1.8, (px, py, 0.9), "wood_d", 6)
+        box("line_rope", (abs(p1[0] - p0[0]), 0.015, 0.015), ((p0[0] + p1[0]) / 2, py, 1.75), "rope")
+        for k in range(2):
+            box("laundry", (0.55, 0.012, 0.7), (p0[0] - 0.55 - k * 0.8, py, 1.38), jr.choice(["cloth_r", "cloth_g", "awn_a", "awn_b"]))
+    if jr.random() < 0.35:   # кувшины-хумы
+        for k in range(jr.randint(2, 3)):
+            lowball("khum", 0.3, (yx0 + 0.2 + k * 0.5, yy0 + 0.9, 0.36), "pot", (1, 1, 1.25))
+    if jr.random() < 0.15:   # корыто
+        box("trough", (1.1, 0.38, 0.32), (yx0 - 1.0, yy0 + 0.2, 0.16), "wood")
+
+
 def house_simple(i, x, y):
     # усадьба: дом, пристройка и стенка дворика (по фото раскопов — плотные кварталы с двориками)
     w, d = rnd.uniform(3.6, 5.6), rnd.uniform(3.4, 5.2)
@@ -556,7 +618,8 @@ def house_simple(i, x, y):
     adobe(f"h{i}", (w, d, h), (x - 0.8, y - 0.6, h / 2), mat, bev=0.0 if far else 0.09)
     ob_box(x - 0.8, y - 0.6, w, d, 0, 0, h)
     if rnd.random() < 0.4: roof_clutter(x - 0.8, y - 0.6, w, d, h)
-    box("h_door", (0.75, 0.06, 1.4), (x - 0.8 + rnd.uniform(-w / 4, w / 4), y - 0.6 - d / 2 - 0.01, 0.7), "wood_d")
+    doorx = x - 0.8 + rnd.uniform(-w / 4, w / 4)
+    box("h_door", (0.75, 0.06, 1.4), (doorx, y - 0.6 - d / 2 - 0.01, 0.7), "wood_d")
     if jr.random() < 0.5:    # окошко; в части домов ночью горит свет
         box("h_win", (0.45, 0.06, 0.4), (x - 0.8 + w * 0.3, y - 0.6 - d / 2 - 0.01, h * 0.62), "glow_win" if jr.random() < 0.55 else "dark")
     adobe("h_parapet", (w, 0.2, 0.3), (x - 0.8, y - 0.6 - d / 2 + 0.1, h + 0.15), "adobe_d", bev=0.0, batter=0.0, jit=0.03, rings=())
@@ -564,7 +627,10 @@ def house_simple(i, x, y):
         w2, d2, h2 = rnd.uniform(2.0, 3.0), rnd.uniform(2.0, 3.0), rnd.uniform(2.0, 2.8)
         adobe("h_annex", (w2, d2, h2), (x + w / 2 - 0.3, y + d / 2 + 0.3, h2 / 2), mat, bev=0.0 if far else 0.09)
         ob_box(x + w / 2 - 0.3, y + d / 2 + 0.3, w2, d2, 0, 0, h2)
-    if rnd.random() < 0.75:   # стенка дворика
+    has_yard = rnd.random() < 0.75
+    if not far:
+        house_life(x - 0.8, y - 0.6, w, d, h, doorx, has_yard)
+    if has_yard:   # стенка дворика
         adobe("yard_wall", (w + 2.4, 0.4, 1.6), (x + 0.4, y + d / 2 + 1.6, 0.8), "adobe_d", bev=0.0, batter=0.04, jit=0.03)
         adobe("yard_wall", (0.4, d + 1.6, 1.52), (x + w / 2 + 1.6, y + 0.2, 0.76), "adobe_d", bev=0.0, batter=0.04, jit=0.03)
         ob_box(x + 0.4, y + d / 2 + 1.6, w + 2.4, 0.4, 0, 0, 1.6); ob_box(x + w / 2 + 1.6, y + 0.2, 0.4, d + 1.6, 0, 0, 1.6)
