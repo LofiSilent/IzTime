@@ -582,6 +582,16 @@ export async function buildCast(story, group) {
     if (spec.appear) { const e = ext(spec.path[0], spec.path[1], 1); if (e) { spec.path.unshift(e); if (spec.vis) spec.vis = [Math.min(spec.vis[0], e[0]), spec.vis[1]]; } }
     if (spec.vanish) { const n = spec.path.length, a = spec.path[n - 2], b = spec.path[n - 1]; const e = ext(b, a, 1); if (e) { e[0] = b[0] + (b[0] - e[0]); e[3] = undefined; spec.path.push(e); if (spec.vis) spec.vis = [spec.vis[0], Math.max(spec.vis[1], e[0])]; } }
   }
+  // Кто не входит издалека, тот появляется и исчезает только на монтажной склейке: в середине плана
+  // человек не возникает на месте и не тает в воздухе (зритель видит уже новый кадр).
+  const cuts = (story.camera || []).filter((k) => k.cut).map((k) => k.t).sort((p, q) => p - q);
+  if (cuts.length) for (const spec of story.actors || []) {
+    if (!spec.vis || spec._snap) continue;
+    spec._snap = true;
+    if (!spec.appear && spec.vis[0] > 0.5) { const c = cuts.filter((t) => t <= spec.vis[0] + 0.01).pop(); if (c !== undefined && c < spec.vis[0]) spec.vis[0] = c; }
+    if (!spec.vanish) { const c = cuts.find((t) => t >= spec.vis[1] - 0.01); if (c !== undefined && c > spec.vis[1]) spec.vis[1] = c; }
+    if (spec.fade === undefined && !spec.appear && !spec.vanish) spec.fade = 0.04;   // на склейке — сразу, без «проявления»
+  }
   for (const spec of story.actors || []) {
     const count = spec.count || 1;
     const cols = spec.cols || count;
@@ -812,7 +822,7 @@ export async function buildCast(story, group) {
 
         if (inst.horse) {
           const H = inst.horse, sp = p.moving ? (p.speed || 0) : 0;
-          const want = sp > 4 ? 'Gallop' : sp > 0.3 ? 'Walk' : (inst.idx % 3 === 0 ? 'Eating' : 'Idle');
+          const want = sp > 4 ? 'Gallop' : sp > 0.3 ? 'Walk' : (inst.idx % 2 ? 'Idle_2' : 'Idle');   // с всадником конь не пасётся: опущенная голова выглядела как падение на колени
           const next = H.act[want] || H.act.Idle;
           if (H.cur !== next) { next.reset().play(); if (H.cur) H.cur.crossFadeTo(next, 0.4, false); H.cur = next; }
           next.timeScale = want === 'Gallop' ? Math.max(0.7, Math.min(1.4, sp / 9)) : want === 'Walk' ? Math.max(0.6, Math.min(1.6, sp / 1.6)) : 1;

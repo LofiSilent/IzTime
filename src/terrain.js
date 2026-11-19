@@ -20,7 +20,7 @@ export function relief(x, z) {
 export const APRON_H = 4.0;
 export function gateApron(x, z) {
   const dz = z - 14;                                   // от стены на юг
-  if (dz < 12.5) return -1e9;                          // ров и мост — без площадки
+  if (dz < 14) return -1e9;                            // ров, мост и бровка рва — без площадки (иначе у рва вставала «стенка»)
   return APRON_H * (1 - smoothstep(20, 170, dz)) * (1 - smoothstep(14, 70, Math.abs(x)));   // широкие мягкие края — без «выступа»
 }
 

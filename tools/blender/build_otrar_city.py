@@ -112,7 +112,7 @@ def cprof(d):  # склон цитадели
 def gate_apron(x, y):
     """Ровная площадка перед южными воротами (как на фото восстановленных ворот). Та же формула — в src/terrain.js."""
     dz = -y - 14.0
-    if dz < 12.5: return -1e9
+    if dz < 14.0: return -1e9
     return 4.0 * (1 - smoothstep(20.0, 170.0, dz)) * (1 - smoothstep(14.0, 70.0, abs(x)))
 
 def ground(x, y):
@@ -378,8 +378,6 @@ def build_gate():
                 if any(abs(z - sz) < 0.6 and abs(da - (360 + sa)) < 9 for sz, sa in ((9.0, -90), (6.6, -55), (6.6, -125), (4.2, -90), (2.0, -55), (2.0, -125))):
                     continue
                 cyl("putlog", 0.045, 0.12, (tx + math.cos(a) * 3.54, ty + math.sin(a) * 3.54, z), "dark", 10, rot=(math.pi / 2, 0, a + math.pi / 2))
-        # выносная балка у верха башни
-        box("beam", (4.4, 0.32, 0.32), (tx + sgn * 5.2, ty - 0.3, TH - 0.8), "wood_d", rot=(0, math.radians(sgn * -6), 0))
 
     # створки распахнуты внутрь проезда
     for sgn, nm in ((-1, "l"), (1, "r")):

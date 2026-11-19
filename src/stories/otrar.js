@@ -51,8 +51,8 @@ shot(40, 10, [-300, 90, 300], [-130, 45, 130], [0, 8, -60], [0, 8, -40], 40);
 shot(50, 10, [8, 3, 150], [4, 2.5, 62], [0, 6, 14], [0, 7, 14], 42);
 shot(60, 10, [12, 3, 32], [14, 13, 27], [0, 9, 14], [0, 9, -10], 44);
 shot(70, 10, [1.4, 2.2, 12.2], [0.9, 2.1, 11.2], [-4.6, 1.2, 7.2], [-4.6, 1.3, 8.4], 42);
-// стройка у дороги: «глина здесь была всем»
-shot(80, 10, [23.5, 1.9, 83.5], [21.5, 2.3, 80.5], [15.5, 1.1, 74.5], [15.2, 1.4, 74.2], 40);
+// дорога к воротам: путники и вьюки
+shot(80, 10, [10, 2, 46], [8, 2, 40], [0, 2.2, 16], [0, 2.4, 16], 40);
 shot(90, 10, [2.4, 1.7, 10], [2.4, 1.7, -2], [0, 1.6, -26], [0, 1.6, -32], 46);
 shot(100, 12, [9, 11, 6], [5, 10, -4], [0, 4, -14], [0, 4, -22], 44);
 shot(112, 13, [20, 22, 2], [10, 24, -18], [0, 10, -90], [0, 12, -95], 40);
@@ -152,7 +152,7 @@ const props = [
   // груз на площади при подготовке к обороне
   { name: 'crates', at: [-6, 4], vis: [215, 560] }, { name: 'sacks', at: [6, 3], vis: [215, 560] }, { name: 'cart', at: [-8, -2], rot: 1.2, vis: [215, 745] },
   // осадные щиты: толкают к стене (≈125 м от рва)
-  ...[-50, -30, -10, 10, 30, 50].map((x) => ({ name: 'mantlet', at: [x, 380], rot: Math.PI, vis: [430, 1000], path: [[430, x, 380], [520, x, 150]] })),
+  ...[-50, -30, -10, 10, 30, 50].map((x) => ({ name: 'mantlet', at: [x, 380], rot: Math.PI, vis: [430, 560], path: [[430, x, 380], [520, x, 150]] })),   // щиты — только днём, в перестрелках: ночью без света это были «чёрные кубы»
   ...[-120, -80, -40, 40, 80, 120].map((x, i) => ({ name: 'stakes', at: [x, 428], build: [340 + i * 2, 6] })),
   { name: 'cart', at: [-90, 470], rot: 0.5, vis: [340, 1110] }, { name: 'cart', at: [96, 474], rot: -0.3, vis: [340, 1110] },
   { name: 'sacks', at: [-104, 474], vis: [340, 1110] }, { name: 'crates', at: [108, 470], vis: [340, 1110] },
@@ -254,16 +254,6 @@ const actors = [
     path: [[0, 24, 13.3]], clip: 'Idle_Loop', idle: 'Idle_Loop', vis: [40, 700] },
   { id: 'patrol', kind: 'character', model: 'defender', pal: 'defender', count: 1, y: 9.0, seed: 35,
     path: pingpong(-40, -14, 13.3, 40, 30, 300, 'Walk_Loop'), clip: 'Walk_Loop', idle: 'Idle_Loop', vis: [40, 300] },
-
-  // ===== стройка у дороги к воротам (художественная сцена) =====
-  { id: 'masonUp', kind: 'character', model: 'citizen_m', pal: 'citizen', count: 1, y: 1.17, seed: 140, faceTo: [15.2, 77], collide: false,
-    path: [[0, 15.2, 72.0]], clip: 'Interact', idle: 'Interact', vis: [40, 214] },
-  { id: 'masonGround', kind: 'character', model: 'citizen_m', pal: 'citizen', count: 1, seed: 141, faceTo: [18.6, 75],
-    path: [[0, 20.0, 75.2]], clip: 'PickUp_Table', idle: 'PickUp_Table', vis: [40, 214] },
-  { id: 'mudMixer', kind: 'character', model: 'porter', pal: 'porter', count: 1, seed: 142, faceTo: [11.2, 73.6],
-    path: [[0, 10.4, 72.8]], clip: 'Fixing_Kneeling', idle: 'Fixing_Kneeling', vis: [40, 214] },
-  { id: 'brickCarrier', kind: 'character', model: 'citizen_m', pal: 'citizen', carry: 'hod', count: 2, cols: 1, spacing: 0, jitter: 0.2, seed: 143, stagger: 4,
-    path: pingpong(22.6, 19.9, 76.8, 40, 8, 214, 'Walk_Loop'), clip: 'Walk_Loop', idle: 'PickUp_Table', vis: [40, 214] },
 
   // ===== караван =====
   { id: 'caravanCamels', kind: 'camel', count: 6, cols: 1, spacing: 5.6, jitter: 0, seed: 41,
@@ -429,7 +419,7 @@ export const otrar = {
     center: [0, -180], cityRadius: 400,
     // снаружи рва (южнее z≈28) или за пределами холма
     allow: (x, z, r) => z > 28 || r > 400,
-    keepOut: (x, z) => (Math.abs(x) < 5 && z > 0 && z < 400) || (Math.abs(x - 16) < 7 && Math.abs(z - 75) < 6),
+    keepOut: (x, z) => (Math.abs(x) < 5 && z > 0 && z < 400),
     // где камера бывает близко к земле — трава гуще: подход к воротам, лагерь, поле изгнания
     grassZones: [[-120, 120, 28, 160], [-170, 170, 380, 560], [-60, 60, 120, 260]],
   },
@@ -447,8 +437,6 @@ export const otrar = {
     { kind: 'brick', t0: 957, t1: 975, from: [0.8, 1.2, PH + ROOF + 1.7, -92.6], to: [5, 7.5, PH + ROOF + 1.0, -95.2], n: 1, period: 2.2, flight: 0.75, arc: 0.7 },
   ],
   // дрожь камеры в напряжённые моменты
-  // стройка: стены растут, пока идёт глава
-  worksites: [{ at: [16, 75], size: [6, 5], height: 2.6, build: [40, 214], vis: [40, 214] }],
   shake: [[490, 500, 0.02], [526, 558, 0.02], [656, 700, 0.05], [828, 900, 0.035], [955, 990, 0.04]],
 
   chapters: [
