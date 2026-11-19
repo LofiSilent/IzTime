@@ -13,6 +13,7 @@ import { createWorksites } from './worksite.js';
 import { applyPBR } from './pbr.js';
 import { createNightLights } from './nightlights.js';
 import { mountDebugPanel } from './debugpanel.js';
+import { playIn, stopIn } from './audiopool.js';
 import { createVRInput } from './vrinput.js';
 import { createQuizGame, createQuizDOM, createQuizVR } from './quiz.js';
 import { createSiege, HITS } from './siege.js';
@@ -858,7 +859,7 @@ async function voiceIndex(lang) {
 }
 // папка озвучки: строка — общая для всех языков, объект — своя для каждого
 function voiceDirOf(story, lang) { const v = story.voiceDir; return (typeof v === 'object' ? v[lang] : v) || story.id; }
-function voiceStop() { if (voice.audio) { voice.audio.pause(); voice.audio = null; } voice.cue = -1; }
+function voiceStop() { if (voice.audio) { stopIn('voice'); voice.audio = null; } voice.cue = -1; }
 async function voicePlay(i, offset = 0) {
   if (!voice.on || !current || i < 0) return;
   const lang = getLang();
@@ -869,12 +870,10 @@ async function voicePlay(i, offset = 0) {
   const entry = idx[i];
   if (offset * (entry.rate || 1) > entry.dur - 0.2) return;
   offset *= entry.rate || 1;
-  const a = new Audio(`/audio/${voiceDirOf(current.story, lang)}/${lang}/${entry.file}`);
-  a.volume = voice.vol; a.playbackRate = speed * (entry.rate || 1); a.preservesPitch = true; voice.rate = entry.rate || 1;
-  a.currentTime = offset;
-  if (voice.audio) voice.audio.pause();
+  // постоянный элемент, «размороженный» первым кликом — Safari больше не блокирует первые фразы
+  const a = playIn('voice', `/audio/${voiceDirOf(current.story, lang)}/${lang}/${entry.file}`, { offset, volume: voice.vol, rate: speed * (entry.rate || 1), autoplay: playing });
+  voice.rate = entry.rate || 1;
   voice.audio = a; voice.cue = i; voice.lang = lang;
-  if (playing) a.play().catch(() => {});
   // заранее подгружаем следующую фразу
   if (idx[i + 1]) { const n = new Audio(`/audio/${voiceDirOf(current.story, lang)}/${lang}/${idx[i + 1].file}`); n.preload = 'auto'; }
 }
@@ -997,7 +996,7 @@ function frame() {
       if (sh > 0 && camMode === 'manual' && !inVR()) { camera.position.x += Math.sin(clockTime * 47) * sh * 0.5; camera.position.y += Math.sin(clockTime * 61) * sh * 0.4; }
     }
     if (!inVR()) updateMarkers(dt); // в шлеме меток нет, а проверка «не загорожена ли метка» — луч по всему городу
-    if (inPlayer()) current.chatter?.update(t, dt * speed, { vr: inVR(), lang: getLang(), playing, vol: voice.vol, canSpeak: voice.on && (!voice.audio || voice.audio.paused || voice.audio.ended), duck: !!(voice.audio && !voice.audio.paused && !voice.audio.ended) });
+    if (inPlayer()) current.chatter?.update(t, dt * speed, { vr: inVR(), lang: getLang(), playing, vol: voice.vol, canSpeak: voice.on, duck: !!(voice.audio && !voice.audio.paused && !voice.audio.ended) });
     world.updateClouds(dt);
     // атмосфера: тише на паузе и при выключенной озвучке, гул — в сценах с дрожью камеры
     let tension = 0; for (const [a, b] of current.story.shake || []) if (t > a && t < b) tension = Math.min(1, (t - a) / 3, (b - t) / 3);

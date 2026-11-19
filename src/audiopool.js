@@ -1,0 +1,46 @@
+// Постоянные звуковые элементы для озвучки и реплик людей.
+// Safari разрешает запуск звука только в ответ на действие человека. История стартует после долгой загрузки,
+// и новый элемент на каждую фразу молча блокировался — первые реплики (и голоса людей) не звучали.
+// Здесь элементы создаются один раз и «размораживаются» при первом клике или нажатии клавиши;
+// дальше им можно менять файл и запускать без нового клика.
+function silentWav() {
+  const n = 800, buf = new ArrayBuffer(44 + n * 2), d = new DataView(buf);
+  const w = (o, s) => { for (let i = 0; i < s.length; i++) d.setUint8(o + i, s.charCodeAt(i)); };
+  w(0, 'RIFF'); d.setUint32(4, 36 + n * 2, true); w(8, 'WAVE'); w(12, 'fmt '); d.setUint32(16, 16, true);
+  d.setUint16(20, 1, true); d.setUint16(22, 1, true); d.setUint32(24, 8000, true); d.setUint32(28, 16000, true);
+  d.setUint16(32, 2, true); d.setUint16(34, 16, true); w(36, 'data'); d.setUint32(40, n * 2, true);
+  return URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }));
+}
+const els = { voice: new Audio(), chatter: new Audio() };
+for (const a of Object.values(els)) { a.preload = 'auto'; a.preservesPitch = true; }
+let unlocked = false;
+function unlock() {
+  if (unlocked) return;
+  unlocked = true;
+  const src = silentWav();
+  for (const a of Object.values(els)) {
+    if (a.src && !a.src.startsWith('blob:')) continue;          // уже играет настоящий файл — он и так разрешён
+    a.src = src; a.muted = true;
+    const p = a.play();
+    if (p) p.then(() => { a.pause(); a.muted = false; }).catch(() => { a.muted = false; unlocked = false; });
+    else a.muted = false;
+  }
+}
+for (const e of ['pointerdown', 'keydown', 'touchend']) window.addEventListener(e, unlock, { capture: true, passive: true });
+
+// Запустить файл в постоянном элементе. offset — с какой секунды (после перемотки).
+export function playIn(kind, url, { offset = 0, volume = 1, rate = 1, autoplay = true } = {}) {
+  const a = els[kind];
+  a.pause();
+  a.muted = false;
+  a.src = url;
+  a.volume = Math.max(0, Math.min(1, volume));
+  a.playbackRate = rate; a.preservesPitch = true;
+  if (offset > 0) {
+    const seek = () => { try { a.currentTime = offset; } catch { /* ещё не загружен */ } };
+    if (a.readyState >= 1) seek(); else a.addEventListener('loadedmetadata', seek, { once: true });
+  }
+  if (autoplay) a.play().catch(() => {});
+  return a;
+}
+export function stopIn(kind) { const a = els[kind]; a.pause(); a.onended = null; }

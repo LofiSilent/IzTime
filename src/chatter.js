@@ -3,6 +3,7 @@
 // Если для реплики есть звук (/audio/<история>/chatter/<язык>/<id>.wav), она ещё и звучит — тише рассказчика
 // и только в паузах между его фразами.
 import * as THREE from 'three';
+import { playIn, stopIn } from './audiopool.js';
 
 const LANG_COL = { ru: 0, kk: 1, en: 2 };
 const MAX_ON = 2;          // одновременно не больше двух облачков
@@ -57,9 +58,8 @@ export function createChatter(story, cast, box, camera, viewport, scene) {
     g.el = el; g.until = 2.2 + text.length * 0.055;
     const id = `${g.id}_${g.line % g.lines.length}`;
     if (canSpeak && index?.[id] && !audio && g.pos[2] < HEAR) {
-      audio = new Audio(`/audio/${story.chatterDir || story.id}/chatter/${lang}/${index[id]}`);
-      audio.volume = 0.55 * vol * fall(g.pos[2], HEAR); audioG = g;
-      audio.play().catch(() => {});
+      audio = playIn('chatter', `/audio/${story.chatterDir || story.id}/chatter/${lang}/${index[id]}`, { volume: 0.55 * vol * fall(g.pos[2], HEAR) });
+      audioG = g;
       audio.onended = () => { audio = null; audioG = null; };
       g.until = Math.max(g.until, (index[`${id}.dur`] || 0) + 0.4);
     }
@@ -119,10 +119,10 @@ export function createChatter(story, cast, box, camera, viewport, scene) {
       }
     }
     // громкость голоса: по расстоянию до говорящего; пока говорит рассказчик — почти шёпотом
-    if (audio && audioG) { const d = audioG.el ? audioG.pos[2] : HEAR; audio.volume = Math.min(1, 0.55 * vol * fall(d, HEAR) * (duck ? 0.18 : 1)); }
+    if (audio && audioG) { const d = audioG.el ? audioG.pos[2] : HEAR; audio.volume = Math.min(1, 0.55 * vol * fall(d, HEAR) * (duck ? 0.35 : 1)); }   // под рассказчиком — тише, как фон улицы
     if (audio && !playing) audio.pause();
     else if (audio && playing && audio.paused) audio.play().catch(() => {});
   }
-  function reset() { for (const g of groups) hide(g); if (audio) { audio.pause(); audio = null; audioG = null; } }
+  function reset() { for (const g of groups) hide(g); if (audio) { stopIn('chatter'); audio = null; audioG = null; } }
   return { update, reset, speaking: () => !!audio };
 }
