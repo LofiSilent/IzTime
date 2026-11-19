@@ -14,6 +14,16 @@ export function relief(x, z) {
   return (a * (b + 0.95)) / 1.9;
 }
 
+// Площадка перед южными воротами. На фото восстановленных ворот Отрара подход ровный: земля у ворот
+// на уровне порога, мост едва поднят. Площадка на высоте плато (4 м) за рвом и полого сходит в степь.
+// Та же формула — в tools/blender/build_otrar_city.py (gate_apron) и в src/stories/otrar.js.
+export const APRON_H = 4.0;
+export function gateApron(x, z) {
+  const dz = z - 14;                                   // от стены на юг
+  if (dz < 12.5) return -1e9;                          // ров и мост — без площадки
+  return APRON_H * (1 - smoothstep(20, 170, dz)) * (1 - smoothstep(14, 70, Math.abs(x)));   // широкие мягкие края — без «выступа»
+}
+
 // знаковое расстояние до многоугольника (<0 внутри)
 function sdistPoly(poly, x, z) {
   let best = 1e9, inside = false;
@@ -43,8 +53,8 @@ function sdGrid(poly, pad = 140, cell = 2) {
   };
 }
 
-const PH = 8.0, DD = 4.5, CH = 7.0;   // как в tools/blender/build_otrar_city.py
-const PROF = [[-2, PH], [2.5, PH], [3, PH - DD], [12, PH - DD], [12.5, PH], [14, PH], [36, 0]];
+const PH = 4.0, DD = 4.5, CH = 7.0;   // как в tools/blender/build_otrar_city.py
+const PROF = [[-2, PH], [2.5, PH], [3, PH - DD], [12, PH - DD], [12.5, PH], [14, PH], [60, 0]];
 function prof(d) {
   if (d <= PROF[0][0]) return PH;
   for (let i = 1; i < PROF.length; i++) if (d <= PROF[i][0]) { const [d0, h0] = PROF[i - 1], [d1, h1] = PROF[i]; return h0 + ((h1 - h0) * (d - d0)) / (d1 - d0); }
@@ -57,7 +67,7 @@ export function createSite(meta) {
     const d = sdMound(x, z);
     if (d > 0) {
       if (Math.abs(x) < 3.3 && z > 14 && z - 14 < 12.6) return PH; // мост
-      return prof(d) + relief(x, z);
+      return Math.max(prof(d) + relief(x, z), gateApron(x, z));
     }
     const dc = sdCit(x, z);
     if (dc <= 0) return PH + CH;
@@ -130,7 +140,8 @@ export function buildTerrain(site, material, lite = false) {
   for (const r of radii) for (let a = 0; a < A; a++) {
     const ang = (a / A) * Math.PI * 2, x = C[0] + Math.cos(ang) * r, z = C[1] + Math.sin(ang) * r;
     const d = site.sdMound(x, z);
-    const y = d < 28 ? -3 : relief(x, z) - (d < 37 ? (37 - d) * 0.75 : 0);   // под откосом холма (он кончается на 36 м)
+    const y0 = d < 40 ? -3 : relief(x, z) - (d < 44 ? (44 - d) * 0.75 : 0);   // под откосом холма (он кончается на 60 м)
+    const y = Math.max(y0, gateApron(x, z) - 0.02);                            // ровная площадка перед воротами поверх откоса
     pos[k++] = x; pos[k++] = y; pos[k++] = z;
   }
   const idx = [];

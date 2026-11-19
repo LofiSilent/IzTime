@@ -107,8 +107,8 @@ function createSiegeSound() {
 
 export function createSiege(scene) {
   const snd = createSiegeSound();
-  // город в модели поднят: настил моста и порог ворот — на высоте плато (~8 м)
-  const BASE = 7.98;
+  // город в модели поднят: настил моста и порог ворот — на высоте плато (~4 м)
+  const BASE = 3.98;
   const root = new THREE.Group(); root.position.y = BASE; root.visible = false; scene.add(root);
   const wood = new THREE.MeshStandardMaterial({ color: 0x5a3e24, roughness: 0.9 });
   const darkWood = new THREE.MeshStandardMaterial({ color: 0x3b2918, roughness: 0.95 });

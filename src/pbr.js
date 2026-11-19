@@ -17,9 +17,8 @@ const MAP = {
   plaster_w: { set: 'patterned_clay_plaster', tint: 0xeee0c8, bright: 1.2, sat: 0.55, tile: 3.5, size: 2.0, n: 0.8, wear: 0.9 },
   // ворота, башни ворот, опоры моста, зубцы цитадели — обожжённый кирпич, как у реконструкции ворот Отрара
   brick: { set: 'yellow_brick', tint: 0xf4e4c8, bright: 1.2, sat: 0.6, flat: 0.28, tile: 2, size: 2.0, n: 0.55, wear: 0.7 },   // рельеф слабее: сильный давал искры-блики (рябь)
-  // плато холма и дворы — светлая пыльная глина; склоны холма — размытый слоистый лёсс (ambientCG, CC0)
+  // плато холма и дворы — светлая пыльная глина (ambientCG, CC0)
   packed: { set: 'dusty_clay_ground', tint: 0xf2e8d8, bright: 1.1, sat: 0.6, tile: 4, size: 3.0, n: 0.8 },
-  loess: { set: 'dusty_clay_ground', tint: 0xe6d8bc, bright: 1.05, sat: 0.7, flat: 0.3, tile: 9, size: 7.0, n: 0.7, wear: 0.6 },
   cobble: { set: 'cobblestone_floor_01', tint: 0xf0e2c8, tile: 3, size: 2.5, n: 1.0, wear: 0.5 },
   // дерево выгорело на солнце: серые доски (настил, створки, перила) и грубые балки
   wood: { set: 'wood_planks_grey', tint: 0xf3e8d8, bright: 4.2, tile: 2, size: 1.5, n: 0.9, wear: 0.5 },
@@ -71,7 +70,7 @@ function leaves() {
 // а фото, нормали и шероховатость выбираются с небольшим сдвигом уровня детализации в сторону размытия.
 const MIP_BIAS = 0.5;
 // высоты земли Отрара (плато холма и цитадель над ним) — как в tools/blender/build_otrar_city.py и src/terrain.js
-const PLATEAU = 8.0, CITADEL = 7.0;
+const PLATEAU = 4.0, CITADEL = 7.0;
 function weather(m, k, flat = 0, avg = null, sat = 1) {
   const chunk = (name) => THREE.ShaderChunk[name];
   m.onBeforeCompile = (sh) => {

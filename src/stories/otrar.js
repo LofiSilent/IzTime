@@ -11,18 +11,21 @@
 // Внутри цитадели земля выше на CH = 7 м — это учитывается вручную через y.
 
 import { otrarSubs } from './otrar.subs.js';
-import { relief } from '../terrain.js';
+import { relief, gateApron } from '../terrain.js';
 import { otrarChatter } from './otrar.chatter.js';
 import { otrarQuiz } from './otrar.quiz.js';
 import { otrarHotspotI18n } from './otrar.hotspots.i18n.js';
 
-const PH = 8.0, DD = 4.5, CH = 7.0, ROOF = CH + 6.0;   // как в tools/blender/build_otrar_city.py
-const PROF = [[-2, PH], [2.5, PH], [3, PH - DD], [12, PH - DD], [12.5, PH], [14, PH], [36, 0]];
+const PH = 4.0, DD = 4.5, CH = 7.0, ROOF = CH + 6.0;   // как в tools/blender/build_otrar_city.py
+const PROF = [[-2, PH], [2.5, PH], [3, PH - DD], [12, PH - DD], [12.5, PH], [14, PH], [60, 0]];
 // Приближённая высота по южной стороне холма — нужна до загрузки контура; после загрузки
 // otrar_meta.json сцена берёт точную (src/terrain.js, createSite).
 export function groundAt(x, z) {
+  return Math.max(groundAt0(x, z), gateApron(x, z));
+}
+function groundAt0(x, z) {
   const d = z - 14;
-  if (d > 36) return relief(x, z);
+  if (d > 60) return relief(x, z);
   if (d <= 2.5) return PH;
   if (Math.abs(x) < 3.3 && d < 12.6) return PH; // мост
   for (let i = 1; i < PROF.length; i++) {
