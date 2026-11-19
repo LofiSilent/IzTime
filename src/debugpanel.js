@@ -39,5 +39,38 @@ export function mountDebugPanel({ world, getGroup, getNature }) {
   hint.style.cssText = 'opacity:.7;font-size:11px;margin-top:6px';
   hint.textContent = 'Буфер: добавьте к адресу &rt=float или &rt=byte и обновите страницу.';
   box.appendChild(hint);
+  // Запись кадров: 24 кадра подряд прямо из игры (без сжатия видео), середина экрана в полном разрешении,
+  // одним файлом iztime-frames.png в «Загрузки». По нему видно рябь ровно так, как её рисует это устройство.
+  const rec = document.createElement('button');
+  rec.textContent = 'Записать кадры';
+  rec.style.cssText = 'margin-top:8px;width:100%;padding:6px;border-radius:8px;border:0;background:#e0a040;color:#1a120a;font-weight:600;cursor:pointer';
+  box.appendChild(rec);
+  rec.addEventListener('click', () => {
+    const cv = world.renderer.domElement, N = 24;
+    let sheet = null, g = null, cw = 0, ch = 0, sx = 0, sy = 0, k = 0;
+    const orig = world.composer.render.bind(world.composer);
+    rec.textContent = 'Пишу… продолжайте лететь';
+    world.composer.render = (...a) => {
+      orig(...a);
+      if (!cv.width || !cv.height) return;                       // окно свёрнуто — ждём настоящий кадр
+      if (!sheet) {
+        cw = Math.min(900, cv.width); ch = Math.min(500, cv.height);
+        sx = Math.floor((cv.width - cw) / 2); sy = Math.floor((cv.height - ch) / 2);
+        sheet = document.createElement('canvas'); sheet.width = cw; sheet.height = ch * N + 40;
+        g = sheet.getContext('2d');
+        g.fillStyle = '#000'; g.fillRect(0, 0, cw, 40); g.fillStyle = '#fff'; g.font = '14px monospace';
+        g.fillText(`${navigator.userAgent.slice(0, 110)}`, 6, 16);
+        g.fillText(`canvas ${cv.width}x${cv.height} dpr ${devicePixelRatio} ratio ${world.renderer.getPixelRatio()} ${info}`, 6, 34);
+      }
+      g.drawImage(cv, sx, sy, cw, ch, 0, 40 + k * ch, cw, ch);   // сразу после отрисовки — кадр ещё в буфере
+      if (++k >= N) {
+        world.composer.render = orig;
+        sheet.toBlob((b) => {
+          const a2 = document.createElement('a'); a2.href = URL.createObjectURL(b); a2.download = 'iztime-frames.png'; a2.click();
+          rec.textContent = 'Готово: iztime-frames.png в Загрузках';
+        }, 'image/png');
+      }
+    };
+  });
   document.body.appendChild(box);
 }
