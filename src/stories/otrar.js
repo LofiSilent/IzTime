@@ -16,13 +16,13 @@ import { otrarChatter } from './otrar.chatter.js';
 import { otrarQuiz } from './otrar.quiz.js';
 import { otrarHotspotI18n } from './otrar.hotspots.i18n.js';
 
-const PH = 4.0, DD = 4.5, CH = 7.0, ROOF = CH + 6.0;
-const PROF = [[-2, PH], [2.5, PH], [3, PH - DD], [12, PH - DD], [12.5, PH], [14, PH], [60, 0]];
+const PH = 8.0, DD = 4.5, CH = 7.0, ROOF = CH + 6.0;   // как в tools/blender/build_otrar_city.py
+const PROF = [[-2, PH], [2.5, PH], [3, PH - DD], [12, PH - DD], [12.5, PH], [14, PH], [36, 0]];
 // Приближённая высота по южной стороне холма — нужна до загрузки контура; после загрузки
 // otrar_meta.json сцена берёт точную (src/terrain.js, createSite).
 export function groundAt(x, z) {
   const d = z - 14;
-  if (d > 60) return relief(x, z);
+  if (d > 36) return relief(x, z);
   if (d <= 2.5) return PH;
   if (Math.abs(x) < 3.3 && d < 12.6) return PH; // мост
   for (let i = 1; i < PROF.length; i++) {
@@ -375,21 +375,22 @@ const actors = [
   sortie('sortie1', 828, 0, 110), mongolLine('mline1', 828, 0, 111),
   sortie('sortie2', 852, 0, 112), mongolLine('mline2', 852, 0, 113, true),
   sortie('sortie3', 876, 0, 114), mongolLine('mline3', 876, 0, 115),
-  { id: 'citadelWall', kind: 'character', model: 'defender', pal: 'defender', count: 5, cols: 5, spacing: 2.5, jitter: 0.1, y: CH + 6, seed: 116, yaw: 0,
+  { id: 'citadelWall', kind: 'character', model: 'defender', pal: 'defender', count: 5, cols: 5, spacing: 2.5, jitter: 0.1, y: 6, seed: 116, yaw: 0,
     path: [[0, 6, -64]], clip: 'Sword_Idle', idle: 'Sword_Idle', vis: [815, 930] },
 
   // ===== крыша дворца: Гайр-хан, двое товарищей, служанки подают кирпичи =====
-  { id: 'gayirRoof', kind: 'character', model: 'gayir_roof', pal: 'gayir', count: 1, y: ROOF, seed: 1, faceTo: [1, -80],
+  // высота людей считается от земли цитадели (PH + CH), поэтому крыша — ROOF - CH (раньше +CH лишний: висели в воздухе)
+  { id: 'gayirRoof', kind: 'character', model: 'gayir_roof', pal: 'gayir', count: 1, y: ROOF - CH, seed: 1, faceTo: [1, -80],
     path: [[930, 1, -92.5, 'Sword_Idle'], [956, 1, -92.5, 'Spell_Simple_Shoot'], [976, 1, -92.5, 'Hit_Chest'], [980, 1, -92.5, 'Idle_Loop'], [1000, 1, -92.5]], clip: 'Sword_Idle', idle: 'Sword_Idle', vis: [930, 1000] },
-  { id: 'friendA', kind: 'character', model: 'defender', pal: 'defender', count: 1, y: ROOF, seed: 117, faceTo: [-1, -80],
+  { id: 'friendA', kind: 'character', model: 'defender', pal: 'defender', count: 1, y: ROOF - CH, seed: 117, faceTo: [-1, -80],
     path: [[930, -1.6, -91.5, 'Sword_Attack'], [946, -1.6, -91.5, 'Death01'], [1000, -1.6, -91.5]], clip: 'Sword_Attack', idle: 'Sword_Attack', vis: [930, 1000] },
-  { id: 'friendB', kind: 'character', model: 'defender', pal: 'defender', count: 1, y: ROOF, seed: 118, faceTo: [3, -80],
+  { id: 'friendB', kind: 'character', model: 'defender', pal: 'defender', count: 1, y: ROOF - CH, seed: 118, faceTo: [3, -80],
     path: [[930, 3.4, -91.2, 'Sword_Attack'], [950, 3.4, -91.2, 'Death01'], [1000, 3.4, -91.2]], clip: 'Sword_Attack', idle: 'Sword_Attack', vis: [930, 1000] },
-  { id: 'maids', kind: 'character', model: 'citizen_f', pal: 'citizenF', count: 2, cols: 2, spacing: 1.1, jitter: 0, y: ROOF, seed: 119, faceTo: [1, -92.5],
+  { id: 'maids', kind: 'character', model: 'citizen_f', pal: 'citizenF', count: 2, cols: 2, spacing: 1.1, jitter: 0, y: ROOF - CH, seed: 119, faceTo: [1, -92.5],
     path: [[930, 4.6, -95.0, 'PickUp_Table'], [974, 4.6, -95.0, 'Idle_Loop']], clip: 'PickUp_Table', idle: 'PickUp_Table', vis: [930, 1000] },
-  { id: 'roofMongols', kind: 'character', model: 'attacker_h', pal: 'attackerH', count: 6, cols: 2, spacing: 1.2, jitter: 0.3, y: ROOF, seed: 120,
+  { id: 'roofMongols', kind: 'character', model: 'attacker_h', pal: 'attackerH', count: 6, cols: 2, spacing: 1.2, jitter: 0.3, y: ROOF - CH, seed: 120,
     path: [[940, 8.4, -96, 'Sword_Idle'], [960, 8.4, -96], [972, 3.0, -93.5, 'Sword_Idle'], [1000, 3.0, -93.5]], clip: 'Walk_Loop', idle: 'Sword_Idle', appear: true, vis: [940, 1000] },
-  { id: 'citadelMongols', kind: 'character', model: 'attacker', pal: 'attacker', count: 18, scatter: 9, seed: 121, y: CH, faceTo: [0, -95],
+  { id: 'citadelMongols', kind: 'character', model: 'attacker', pal: 'attacker', count: 18, scatter: 9, seed: 121, y: 0, faceTo: [0, -95],   // высота земли уже с цитаделью — раньше +CH поднимал их в воздух
     path: [[0, 0, -80]], clip: 'Sword_Idle', idle: 'Sword_Idle', vis: [930, 1000] },
 
   // ===== после: уцелевших уводят в хашар и на ремёсла =====

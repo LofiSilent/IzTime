@@ -43,8 +43,8 @@ function sdGrid(poly, pad = 140, cell = 2) {
   };
 }
 
-const PH = 4.0, DD = 4.5, CH = 7.0;
-const PROF = [[-2, PH], [2.5, PH], [3, PH - DD], [12, PH - DD], [12.5, PH], [14, PH], [60, 0]];
+const PH = 8.0, DD = 4.5, CH = 7.0;   // как в tools/blender/build_otrar_city.py
+const PROF = [[-2, PH], [2.5, PH], [3, PH - DD], [12, PH - DD], [12.5, PH], [14, PH], [36, 0]];
 function prof(d) {
   if (d <= PROF[0][0]) return PH;
   for (let i = 1; i < PROF.length; i++) if (d <= PROF[i][0]) { const [d0, h0] = PROF[i - 1], [d1, h1] = PROF[i]; return h0 + ((h1 - h0) * (d - d0)) / (d1 - d0); }
@@ -130,7 +130,7 @@ export function buildTerrain(site, material, lite = false) {
   for (const r of radii) for (let a = 0; a < A; a++) {
     const ang = (a / A) * Math.PI * 2, x = C[0] + Math.cos(ang) * r, z = C[1] + Math.sin(ang) * r;
     const d = site.sdMound(x, z);
-    const y = d < 40 ? -3 : relief(x, z) - (d < 44 ? (44 - d) * 0.75 : 0);
+    const y = d < 28 ? -3 : relief(x, z) - (d < 37 ? (37 - d) * 0.75 : 0);   // под откосом холма (он кончается на 36 м)
     pos[k++] = x; pos[k++] = y; pos[k++] = z;
   }
   const idx = [];

@@ -292,7 +292,10 @@ export function createWorld(viewport) {
     fog.color.copy(tmpA.set(a.fog)).lerp(tmpB.set(b.fog), k);
     // поправки облика — для дня; к ночи плавно сходят на нет (ночь остаётся тёмной и прозрачной)
     const nt = L('night'), day = (v) => lerp(v, 1, nt);
-    fog.near = L('fogNear') * day(look.fogNearK); fog.far = L('fogFar') * day(look.fogFarK);
+    // дымка лежит у земли: луч сверху идёт сквозь тонкий слой воздуха — с высоты город виден ясно, как на аэрофото
+    camera.getWorldPosition(camW);
+    const alt = 1 + Math.max(0, camW.y - 15) / 70;
+    fog.near = L('fogNear') * day(look.fogNearK) * alt; fog.far = L('fogFar') * day(look.fogFarK) * alt;
     skyMat.uniforms.top.value.copy(tmpA.set(a.skyTop)).lerp(tmpB.set(b.skyTop), k);
     skyMat.uniforms.bottom.value.copy(tmpA.set(a.skyBottom)).lerp(tmpB.set(b.skyBottom), k);
     skyMat.uniforms.sunDir.value.copy(dir);

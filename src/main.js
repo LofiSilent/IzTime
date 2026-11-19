@@ -609,7 +609,7 @@ function startSiegeScene() {
   seek(SIEGE_T); setPlaying(false);
   if (camBeforeQuiz == null) camBeforeQuiz = camMode;
   manual.pos.copy(siege.cam.pos); manual.look.copy(siege.cam.look); manual.fov = siege.cam.fov; camMode = 'manual';
-  if (inVR()) { rig.position.set(-2.5, 4.0, 29); rig.rotation.set(0, Math.atan2(-2.5 - 0, 29 - 16), 0); }
+  if (inVR()) { rig.position.set(-2.5, 8.0, 29); rig.rotation.set(0, Math.atan2(-2.5 - 0, 29 - 16), 0); }
   // уже сыгранные удары (если окно закрыли и открыли снова) показываем сразу
   for (let k = 0; k < Math.min(HITS, quizGame.s.score); k++) siege.hit(true);
 }
