@@ -10,6 +10,7 @@ import { sfx } from './sfx.js';
 import { createVolleys } from './volley.js';
 import { createLadders } from './assault.js';
 import { createSite, buildTerrain } from './terrain.js';
+import { createOasis } from './oasis.js';
 import { createChatter } from './chatter.js';
 import { createWorksites } from './worksite.js';
 import { applyPBR } from './pbr.js';
@@ -394,7 +395,11 @@ async function loadStory(id) {
   });
   $('ticks').innerHTML = story.chapters.slice(1).map((c) => `<i style="left:${(c.t / story.duration) * 100}%"></i>`).join('');
 
-  const nature = story.nature && story.groundAt ? createNature(group, story.groundAt, { ...story.nature, quality: castQuality }) : null;
+  // оазис (поля, каналы, деревья) — до природы: на полях степная трава не растёт
+  const oasis = story.oasis && story.groundAt ? createOasis(group, story.groundAt, { lite: castQuality.lite }) : null;
+  const natOpts = story.nature ? { ...story.nature, quality: castQuality } : null;
+  if (natOpts && oasis) { const ko = natOpts.keepOut || (() => false); natOpts.keepOut = (x, z) => ko(x, z) || oasis.noGrass(x, z); }
+  const nature = natOpts && story.groundAt ? createNature(group, story.groundAt, natOpts) : null;
   loadStory.pending = null;   // загрузка завершена: эта сцена — текущая
   current = { story, group, cast, director: new Director(story.camera), markers, nature, volley: story.volleys ? createVolleys(group, story.volleys, (n, x, y, z) => sfx.play(n, x, y, z, n === 'bow' ? 0.5 : 0.8, 1, 6)) : null, ladders: createLadders(group, story.ladders),
     chatter: story.chatter ? createChatter(story, cast, $('bubbles'), camera, viewport, scene) : null,

@@ -2,6 +2,7 @@
 // Контур холма, цитадели и список препятствий выгружает скрипт сборки города (public/models/otrar_meta.json).
 import * as THREE from 'three';
 import { GROUND_SIZE } from './pbr.js';
+import { OASIS_GLSL } from './oasis.js';
 
 const smoothstep = (a, b, x) => { const k = Math.min(1, Math.max(0, (x - a) / (b - a))); return k * k * (3 - 2 * k); };
 
@@ -184,7 +185,8 @@ function steppeMaterial(src) {
       float h2(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
         return mix(mix(h2(i), h2(i+vec2(1,0)), f.x), mix(h2(i+vec2(0,1)), h2(i+vec2(1,1)), f.x), f.y); }
-      float fbm(vec2 p){ float s = 0.0, a = 0.5; for (int i = 0; i < 5; i++){ s += a * vn(p); p *= 2.03; a *= 0.5; } return s; }`)
+      float fbm(vec2 p){ float s = 0.0, a = 0.5; for (int i = 0; i < 5; i++){ s += a * vn(p); p *= 2.03; a *= 0.5; } return s; }
+      ${OASIS_GLSL}`)
       .replace('#include <map_fragment>', `
       vec2 wp = vWP.xz;
       // текстура в двух масштабах — повтор плитки не читается
@@ -203,9 +205,17 @@ function steppeMaterial(src) {
       tint = mix(tint, salt, smoothstep(0.82, 0.9, fbm(wp * 0.004 + 3.0)) * 0.3);
       vec3 col = base * mix(vec3(1.0), tint * 1.3, 0.55) * (0.9 + 0.2 * fine);
       col = mix(col, col * vec3(0.66, 0.74, 0.5), clamp(cover, 0.0, 1.0) * 0.7);   // полынь и злаки: оливково-серые пятна
+      // оазис: поля полосами вокруг города (src/oasis.js) — цвет участка поверх почвы, степные пятна под ним гаснут
+      float ow = oasisW(wp);
+      if (ow > 0.001) {
+        vec4 fld = oasisField(wp, soilc, fine);
+        float lum = dot(base, vec3(0.33));
+        vec3 fieldCol = mix(vec3(lum), base, 0.35) * fld.rgb * 1.45;   // цвет участка поверх зерна почвы: пашня темнее, всходы зеленее, жнивьё светлее
+        col = mix(col, fieldCol, ow * mix(0.55, 0.92, fld.a));
+      }
       diffuseColor.rgb *= col;`);
   };
-  m.customProgramCacheKey = () => 'steppe-v5';
+  m.customProgramCacheKey = () => 'steppe-v6-oasis';
   m.needsUpdate = true;
   return m;
 }

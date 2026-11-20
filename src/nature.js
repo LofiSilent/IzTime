@@ -2,6 +2,7 @@
 // Всё рисуется инстансами (одна отрисовка на тип), поэтому почти не нагружает сцену.
 // Растительность — условная степная (полынь, кусты типа саксаула/тамариска); точный состав флоры 1219 г. не восстанавливался.
 import * as THREE from 'three';
+import { treeParts, leafTexture } from './oasis.js';
 
 const rand = (a, b) => a + Math.random() * (b - a);
 
@@ -214,17 +215,23 @@ export function createNature(scene, groundAt, opts = {}) {
     water.receiveShadow = true; group.add(water);
   }
   {
-    const geo = new THREE.IcosahedronGeometry(1, 1);
-    { const p = geo.attributes.position; for (let k = 0; k < p.count; k++) p.setXYZ(k, p.getX(k) * rand(0.85, 1.15), p.getY(k) * rand(0.8, 1.0), p.getZ(k) * rand(0.85, 1.15)); geo.computeVertexNormals(); }
-    const trees = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, flatShading: true }), 1400);
+    // тугай: туранга (тополь пойменный) и лох — те же деревья с кроной из листвы, что в оазисе (src/oasis.js),
+    // серо-зеленее садовых. Раньше — гранёные шары
+    const N = opts.quality?.lite ? 500 : 1400;
+    const bark = new THREE.MeshStandardMaterial({ color: 0x5a4a3a, roughness: 1 });
+    const leafM = new THREE.MeshStandardMaterial({ map: leafTexture(), alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.9 });
+    const P = treeParts('round');
+    const wood = new THREE.InstancedMesh(P.wood, bark, N), crown = new THREE.InstancedMesh(P.leaves, leafM, N);
     let c = 0;
-    for (let k = 0; k < 1400; k++) {
+    for (let k = 0; k < N; k++) {
       const [x0, z0] = riverPts[Math.floor(Math.random() * riverPts.length)];
-      const x = x0 + rand(-80, 80), z = z0 + rand(-80, 80), s = rand(5, 11);
-      pv.set(x, groundAt(x, z) + s * 0.55, z); q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.random() * 6.28); sc.set(s * rand(0.9, 1.4), s * rand(0.7, 1.1), s * rand(0.9, 1.4));
-      trees.setMatrixAt(c, m4.compose(pv, q, sc)); trees.setColorAt(c, col.setHex([0x4f5a34, 0x5d6640, 0x46512f, 0x6a6b44][c % 4]).multiplyScalar(rand(0.85, 1.1))); c++;
+      const x = x0 + rand(-80, 80), z = z0 + rand(-80, 80), s = rand(0.9, 1.6);
+      pv.set(x, groundAt(x, z) - 0.05, z); q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.random() * 6.28); sc.set(s * rand(0.9, 1.3), s * rand(0.8, 1.15), s * rand(0.9, 1.3));
+      m4.compose(pv, q, sc); wood.setMatrixAt(c, m4); crown.setMatrixAt(c, m4);
+      crown.setColorAt(c, col.setHex([0xd8e0c8, 0xc8d2b8, 0xe6e8d0, 0xd0d6c0][c % 4]).multiplyScalar(rand(0.85, 1.05))); c++;
     }
-    trees.count = c; trees.castShadow = false; trees.receiveShadow = true; group.add(trees);
+    wood.count = crown.count = c;
+    for (const m of [wood, crown]) { m.castShadow = false; m.receiveShadow = true; group.add(m); }
   }
 
   // --- густая трава и ковыль вокруг зрителя ---
@@ -239,7 +246,10 @@ export function createNature(scene, groundAt, opts = {}) {
   nearPlume.receiveShadow = true; nearPlume.frustumCulled = false;
   group.add(nearTuft, nearPlume);
   const hash = (i, j, s) => { const v = Math.sin(i * 127.1 + j * 311.7 + s * 74.7) * 43758.5453; return v - Math.floor(v); };
-  const patch = (x, z) => 0.5 + 0.5 * Math.sin(x * 0.09 + Math.sin(z * 0.07) * 2) * Math.sin(z * 0.11 + 1.7);
+  // пятна густоты: шум в двух масштабах (раньше — синусы, и трава лежала узором, как по линейке)
+  const vnz = (x, y) => { const ix = Math.floor(x), iy = Math.floor(y); let fx = x - ix, fy = y - iy; fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy);
+    const a = hash(ix, iy, 0), b = hash(ix + 1, iy, 0), c = hash(ix, iy + 1, 0), d = hash(ix + 1, iy + 1, 0); return a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy; };
+  const patch = (x, z) => Math.min(1, Math.max(0, (vnz(x * 0.07, z * 0.07) * 0.65 + vnz(x * 0.31 + 5, z * 0.31 + 9) * 0.35 - 0.3) * 1.7));
   let nearAt = null;
   function fillNear(cx, cz) {
     const lay = (mesh, cell, max, seed, pal, sMin, sMax) => {
