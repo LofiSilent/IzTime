@@ -735,7 +735,7 @@ def build_houses():
                 dc = sdist(CIT, x, y)
                 near = abs(x) < 40 and y < 40
                 step_ok = near or (int((x + 339) / 4) % 2 == 0 and int((y + 12) / 4) % 2 == 0)
-                skip = abs(x) < 3.4 or (abs(x) < 7.4 and -12 <= y <= -5) or (abs(x) < 12 and y < -6) or -14 < dc < 4
+                skip = abs(x) < 3.4 or (abs(x) < 7.4 and -12 <= y <= -5) or (abs(x) < 12 and y < -6) or -14 < dc < 12.5   # откос цитадели — 9 м наружу + полдома: раньше дома застревали в склоне и стене
                 if abs(x - 0) < 16 and abs(y - 95) < 13:
                     skip = True
                 if not near and int((y + 12) / 4) % 7 == 6:

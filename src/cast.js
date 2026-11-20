@@ -5,7 +5,8 @@ import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { clone as cloneSkinned, retargetClip } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { makeSabre, makeBow } from './weapons.js';
-import { duelState, hitTimes } from './melee.js';
+import { duelState, hitTimes, exchangeEvents } from './melee.js';
+import { sfx } from './sfx.js';
 import { createBlood } from './blood.js';
 import { climbState, createArrows } from './assault.js';
 
@@ -809,7 +810,7 @@ export async function buildCast(story, group) {
   }
   const hitCache = new Map();
   const blood = createBlood(group);
-  const arrows = createArrows(group);
+  const arrows = createArrows(group, 96, (at) => sfx.play(Math.random() < 0.5 ? 'arrowhit1' : 'arrowhit2', at.x, at.y, at.z, 0.7, 1, 3));
   const _tg = new THREE.Vector3(), _hp = new THREE.Vector3(), _lv = new THREE.Vector3();
   const pools = [], _pv = new THREE.Vector3();
   // реквизит
@@ -911,6 +912,63 @@ export async function buildCast(story, group) {
   const sepGrid = new Map();
 
   let lastT = null;
+  // Рана: тёмное пятно с подтёками на теле в месте удара — грудь, живот, плечо или шея (выбор постоянен для удара).
+  // Ставится на поверхность со стороны нападавшего и крепится к кости, поэтому движется вместе с телом.
+  const WOUND_BONES = [['spine_03', 0.15], ['spine_02', 0.15], ['spine_01', 0.15], ['clavicle_l', 0.09], ['upperarm_r', 0.07], ['neck_01', 0.07]];
+  const _wp = new THREE.Vector3(), _wn = new THREE.Vector3();
+  function addWound(D, dirFromAttacker, h, pair, t, grow) {
+    const k = Math.floor(Math.abs(Math.sin(h.t * 12.9898 + pair * 78.233)) * 43758.5453) % WOUND_BONES.length;
+    const [bn, depth] = WOUND_BONES[h.fatal ? k % 3 : k];
+    const bone = D.wrapper.getObjectByName(bn); if (!bone) return;
+    bone.getWorldPosition(_wp);
+    _wn.copy(dirFromAttacker).multiplyScalar(-1);                    // к нападавшему — там поверхность, куда пришёлся удар
+    _wp.addScaledVector(_wn, depth).y += (Math.sin(h.t * 7.1) * 0.04);
+    blood.wound(bone, _wp, _wn, (h.fatal ? 0.34 : 0.22) * (0.85 + 0.3 * Math.abs(Math.sin(h.t * 3.3))), h.t, grow);
+  }
+
+  // Каждая видимая группа (актёр сценария) звучит из своей середины: так десятки людей — один источник, а не десятки.
+  const _sg = { x: 0, y: 0, z: 0 };
+  function soundGroups(t, dt, jumped) {
+    if (!sfx.ready) return;
+    const L = sfx.listener, near = [];
+    for (const { spec, instances } of actors) {
+      let n = 0, mv = 0, sp = 0, x = 0, y = 0, z = 0, horses = 0, fight = 0;
+      for (const i of instances) {
+        if (!i.wrapper.visible || i.alpha < 0.3 || i.meleeSt?.dead) continue;
+        const P = i.wrapper.position; n++; x += P.x; y += P.y; z += P.z;
+        const v = Math.hypot(i.vx || 0, i.vz || 0) || Math.hypot(i.rvx || 0, i.rvz || 0);
+        if (v > 0.3) { mv++; sp += v; }
+        if (spec.kind === 'rider' || spec.kind === 'horse') horses++;   // у верблюда мягкие ступни — копыт не слышно
+        if (i.meleeSt) fight++;
+      }
+      if (!n) continue;
+      x /= n; y /= n; z /= n;
+      const d = Math.hypot(x - L.x, y - L.y, z - L.z);
+      if (d > 140) continue;
+      near.push({ id: spec.id, n, mv, sp: mv ? sp / mv : 0, x, y, z, d, horses, fight, kind: spec.kind, civil: /^(citizen|merchant|porter|elder|noble)/.test(spec.model || '') });
+    }
+    near.sort((a, b) => a.d - b.d);
+    let crowdSlots = 3, stepSlots = 3, hoofSlots = 2;
+    for (const g of near) {
+      const big = Math.min(1.6, Math.sqrt(g.n) / 2.2);
+      if (g.horses && g.mv && hoofSlots-- > 0) {
+        const gal = g.sp > 4;
+        sfx.loop('hoof|' + g.id, gal ? 'gallop' : 'trot', g.x, g.y + 0.5, g.z, 0.55 * Math.min(1.8, Math.sqrt(g.horses) / 1.6), gal ? Math.min(1.3, 0.8 + g.sp / 30) : Math.min(1.3, 0.7 + g.sp / 6), 8);
+        if (!jumped && Math.random() < dt / 9) sfx.play(Math.random() < 0.5 ? 'neigh1' : 'neigh2', g.x, g.y + 1.5, g.z, 0.5);
+      } else if (!g.horses && g.mv >= 2 && stepSlots-- > 0) {
+        sfx.loop('steps|' + g.id, 'steps', g.x, g.y, g.z, 0.32 * Math.min(1.5, Math.sqrt(g.mv) / 1.8), Math.min(1.5, 0.75 + g.sp / 4), 4);
+      }
+      // стоянка у костра: треск огня из середины круга
+      if (/^campFire/.test(g.id) && g.d < 70) sfx.loop('fire|' + g.id, 'fire', g.x, g.y + 0.3, g.z, 0.5, 1, 4);
+      if (g.kind === 'character' && g.civil && g.n - g.mv >= 4 && !g.fight && crowdSlots-- > 0) {   // гул разговоров — только у мирных жителей
+        sfx.loop('crowd|' + g.id, 'crowd', g.x, g.y + 1.5, g.z, 0.35 * big, 1, 5);
+      }
+    }
+    // рынок: пока стоят торговые ряды — гул базара с площади
+    const mk = actorById.get('stallMerchants');
+    if (mk && mk.instances.some((i) => i.wrapper.visible && i.alpha > 0.3)) sfx.loop('market', 'market', 0, 5.5, 6, 0.55, 1, 10);
+  }
+
   function update(t, dt, camera) {
     // перемотка: смещения расхождения пересчитываются сразу, а не «доезжают» со старого места
     const jumped = lastT === null || Math.abs(t - lastT - dt) > 0.5; lastT = t;
@@ -970,7 +1028,7 @@ export async function buildCast(story, group) {
             const w = Math.min(1, Math.max(0, (t - e.m.t0) / 1.2)) * (st.dead ? 1 : Math.min(1, Math.max(0, (e.m.t1 + 1.5 - t) / 1.5)));
             const mx = (x + pi.rawX) / 2, mz = (z + pi.rawZ) / 2; let dx = x - mx, dz = z - mz; const dd = Math.hypot(dx, dz) || 1; dx /= dd; dz /= dd;
             const tx = mx + dx * 0.68, tz = mz + dz * 0.68;
-            if (st.dead) { if (inst.deadAt !== st.dead) { inst.deadAt = st.dead; inst.deadPos = [tx, tz]; } x = inst.deadPos[0]; z = inst.deadPos[1]; }
+            if (st.dead) { if (inst.deadAt !== st.dead) { inst.deadAt = st.dead; inst.deadPos = [x + (tx - x) * w, z + (tz - z) * w]; } x = inst.deadPos[0]; z = inst.deadPos[1]; }   // падает там, где стоял — без скачка
             else { x += (tx - x) * w; z += (tz - z) * w; }
             inst.faceYaw = Math.atan2(pi.rawX - x, pi.rawZ - z);
           }
@@ -984,6 +1042,18 @@ export async function buildCast(story, group) {
             inst.climbSt = cs; x = cs.x; z = cs.z; inst.faceYaw = cs.yaw;
             inst.meleeSt = { clip: cs.clip, time: cs.time, dead: cs.landed ? cs.dead : undefined };
             if (cs.landed) { inst.deadAt = cs.dead; inst.deadPos = [x, z]; }
+            // сорвался — крик, удар о склон
+            if (cs.clip === 'Death01') {
+              if (!inst.fallSnd && !jumped) sfx.play('pain', x, cs.y + 1.2, z, 0.8, 0.85);
+              if (cs.landed && !inst.landSnd && !jumped) sfx.play('hit3', x, cs.y, z, 0.9, 0.8);
+              inst.fallSnd = true; inst.landSnd = !!cs.landed;
+            } else { inst.fallSnd = false; inst.landSnd = false; }
+            // лезет — дерево поскрипывает под ногой на каждой перекладине
+            if (cs.climb !== undefined && !jumped) {
+              const step = Math.floor(cs.climb / Math.PI);
+              if (inst.rung !== undefined && step !== inst.rung && Math.random() < 0.5) sfx.play('hit4', x, cs.y, z, 0.18, 1.6, 2);
+              inst.rung = step;
+            }
           }
         }
         inst.rawX = rx0; inst.rawZ = rz0;
@@ -1018,7 +1088,7 @@ export async function buildCast(story, group) {
         } else if (inst.meleeSt?.dead && !spec.y) {
           // павший — неподвижная помеха: живые обходят тело, а не шагают сквозь него. Круг — посередине между
           // ступнями и грудью лежащего
-          const pr = inst.deadProxy ??= { wrapper: { position: new THREE.Vector3() }, vx: 0, vz: 0, pinned: true };
+          const pr = inst.deadProxy ??= { wrapper: { position: new THREE.Vector3() }, vx: 0, vz: 0, pinned: true, dead: true };
           const cb = inst.chestBone, ch = cb && inst.wrapper.visible ? cb.getWorldPosition(_pv) : null;
           pr.wrapper.position.set(ch ? (x + ch.x) / 2 : x, (spec.y || 0) + gy, ch ? (z + ch.z) / 2 : z);
           pr.sx = pr.sz = 0;
@@ -1031,7 +1101,7 @@ export async function buildCast(story, group) {
           let px = x - Math.sin(inst.curYaw) * 0.75, pz = z - Math.cos(inst.curYaw) * 0.75;
           if (sb && inst.wrapper.visible) { sb.getWorldPosition(_pv); px = _pv.x; pz = _pv.z; }
           // выше подошв: мостовая лежит на 11 см выше расчётной земли, и лужа пряталась под камнями
-          pools.push({ x: px, y: inst.wrapper.position.y + 0.13, z: pz, age: t - inst.meleeSt.dead, sx: 1.3, rot: inst.deadPos ? inst.deadPos[0] * 7.3 + inst.deadPos[1] * 3.1 : 0 });
+          pools.push({ x: px, y: inst.wrapper.position.y + 0.13, z: pz, age: t - inst.meleeSt.dead, sx: 1.3, big: 1.25, rot: inst.deadPos ? inst.deadPos[0] * 7.3 + inst.deadPos[1] * 3.1 : 0 });
         }
         if (inst.meleeSt && inst.faceYaw !== undefined) turnTo(inst, inst.faceYaw, dt);
         else if (p.dx !== undefined && (p.moving || p.speed > 0.02)) {
@@ -1177,7 +1247,7 @@ export async function buildCast(story, group) {
                     const la = new THREE.Vector3().copy(dT).addScaledVector(up, 0.08 * d).normalize();
                     aimBone(R.uaR, R.laR, ua); aimBone(R.laR, R.hR, la);
                     if (tc >= 1.75 && inst.shotCyc !== cyc) {
-                      if (!jumped && tc < 2.2 && R.hL) arrows.shoot(R.hL.getWorldPosition(_bp), _tg, t);
+                      if (!jumped && tc < 2.2 && R.hL) { const hp = R.hL.getWorldPosition(_bp); arrows.shoot(hp, _tg, t); sfx.play('bow', hp.x, hp.y, hp.z, 0.6); }
                       inst.shotCyc = cyc;
                     }
                   }
@@ -1232,6 +1302,25 @@ export async function buildCast(story, group) {
     }
     sepDt = jumped ? 99 : dt; separate();
     // брызги крови в момент попадания (только при обычном воспроизведении, не при перемотке)
+    // после перемотки раны строятся заново: все попадания до текущего мига — сразу проступившими
+    if (jumped) {
+      blood.clearWounds(); blood.clearSplats();
+      for (const m of story.melees || []) {
+        if (t < m.t0) continue;
+        const A = actorById.get(m.a), B = actorById.get(m.b); if (!A || !B) continue;
+        const off = m.off || 0, n = Math.min(A.instances.length, B.instances.length - off);
+        for (let i = 0; i < n; i++) {
+          const key = m.a + '|' + i; if (!hitCache.has(key)) hitCache.set(key, hitTimes(m, i));
+          for (const h of hitCache.get(key)) {
+            if (h.t > t) continue;
+            const D = h.side === 'a' ? A.instances[i] : B.instances[i + off], S = h.side === 'a' ? B.instances[i + off] : A.instances[i];
+            if (!D?.wrapper.visible || !S) continue;
+            _hv.subVectors(D.wrapper.position, S.wrapper.position).setY(0).normalize();
+            addWound(D, _hv, h, i, t, false);
+          }
+        }
+      }
+    }
     if (!jumped && dt > 0 && dt < 0.5) for (const m of story.melees || []) {
       if (t < m.t0 || t > m.t1 + 1) continue;
       const A = actorById.get(m.a), B = actorById.get(m.b); if (!A || !B) continue;
@@ -1243,11 +1332,34 @@ export async function buildCast(story, group) {
           const D = h.side === 'a' ? A.instances[i] : B.instances[i + off], S = h.side === 'a' ? B.instances[i + off] : A.instances[i];
           if (!D.wrapper.visible) continue;
           _hv.subVectors(D.wrapper.position, S.wrapper.position).setY(0).normalize();
-          blood.emit(_bp.copy(D.wrapper.position).setY(D.wrapper.position.y + 1.3), _hv, h.fatal ? 26 : 14);
+          blood.emit(_bp.copy(D.wrapper.position).setY(D.wrapper.position.y + 1.3), _hv, h.fatal ? 26 : 14, D.wrapper.position.y + 0.13);
+          addWound(D, _hv, h, i, t, true);
         }
       }
     }
-    blood.update(dt, Math.min(devicePixelRatio, 1.5), pools); pools.length = 0;
+    // звук схваток: свист замаха, звон при блоке, глухой удар при попадании, у павшего — крик
+    if (!jumped && dt > 0 && dt < 0.5) for (const m of story.melees || []) {
+      if (t < m.t0 || t > m.t1 + 1) continue;
+      const A = actorById.get(m.a), B = actorById.get(m.b); if (!A || !B) continue;
+      const off = m.off || 0, n = Math.min(A.instances.length, B.instances.length - off);
+      for (let i = 0; i < n; i++) {
+        const key = 'ev|' + m.a + '|' + m.b + '|' + i; if (!hitCache.has(key)) hitCache.set(key, exchangeEvents(m, i));
+        const D0 = A.instances[i], D1 = B.instances[i + off]; if (!D0?.wrapper.visible) continue;
+        for (const h of hitCache.get(key)) {
+          const D = h.side === 'a' ? D0 : D1, P = D.wrapper.position, y = P.y + 1.3;
+          if (h.swing > t - dt && h.swing <= t) sfx.play(Math.random() < 0.5 ? 'swish' : 'whoosh', P.x, y, P.z, 0.35);
+          if (h.t <= t - dt || h.t > t) continue;
+          if (h.kind === 'block') sfx.play(Math.random() < 0.6 ? 'clash1' : 'clash2', P.x, y, P.z, 0.9);
+          else {
+            sfx.play(['hit1', 'hit2', 'hit3', 'hit4'][(i + Math.floor(h.t)) % 4], P.x, y, P.z, 0.8);
+            if (h.fatal || Math.random() < 0.3) sfx.play('pain', P.x, y + 0.3, P.z, h.fatal ? 0.75 : 0.45, h.fatal ? 0.9 : 1.05);
+          }
+        }
+      }
+    }
+    // фоны от групп: шаги идущей толпы, гул стоящей, копыта (рысь или галоп), фырканье коней
+    soundGroups(t, dt, jumped);
+    blood.update(dt, Math.min(devicePixelRatio, 1.5), pools, t); pools.length = 0;
     if (jumped) arrows.clear();
     arrows.update(t);
     if (castQuality.lite) castQuality.radius = Math.max(18, Math.min(70, castQuality.radius * (shownPeople > castQuality.maxPeople ? 0.93 : 1.02)));
@@ -1350,6 +1462,8 @@ export async function buildCast(story, group) {
           const nx = d > 1e-4 ? dx / d : 1, nz = d > 1e-4 ? dz / d : 0, h = (R - d) / 2;
           const GA = ground[i], GB = ground[j];
           if (GA.pinned && GB.heavy || GB.pinned && GA.heavy) continue;
+          // лежащее тело отодвигает соседа только плавным расхождением: жёсткий толчок давал скачок в миг падения
+          if (GA.dead || GB.dead) continue;
           const pa = GA.pinned || (GA.heavy && !GB.heavy && !GB.pinned), pb = GB.pinned || (GB.heavy && !GA.heavy && !GA.pinned); if (pa && pb) continue;
           const ha = pa ? 0 : pb ? 2 * h : h, hb = pb ? 0 : pa ? 2 * h : h;
           A.x -= nx * ha; A.z -= nz * ha; B.x += nx * hb; B.z += nz * hb;

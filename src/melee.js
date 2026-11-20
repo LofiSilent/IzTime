@@ -15,8 +15,13 @@ function fate(m, pair) {
   const loser = m.loser === 'mix' ? (hash(m.seed, pair, 7) < 0.5 ? 'a' : 'b') : m.loser;
   if (!loser) return { loser: null, k: 1e9 };
   // проигравший защищается в нечётных (если он b) или чётных (если a) обменах; гибнет в 2-м…4-м своём
+  // смерть — обязательно внутри схватки: раньше выпадал обмен уже после её конца, и павшего на эти секунды
+  // «отпускало» в сценарий — он падал, вставал и падал снова
   const first = loser === 'b' ? 0 : 1, n = 1 + Math.floor(hash(m.seed, pair, 3) * 3);
-  return { loser, k: first + 2 * n };
+  const ph = hash(m.seed, pair, 1) * 0.8, maxK = Math.floor((m.t1 - m.t0 - ph - HIT_AT) / P);
+  let k = first + 2 * n;
+  while (k > maxK && k - 2 >= first) k -= 2;
+  return { loser, k };
 }
 
 // Состояние стороны side ('a'|'b') пары pair в момент t. Возвращает клип и время внутри клипа (для точной позы),
@@ -55,6 +60,18 @@ export function hitTimes(m, pair) {
     const def = k % 2 === 0 ? 'b' : 'a';
     const blocks = hash(m.seed, pair, k, 9) < 0.55 && !(F.loser === def && k === F.k);
     if (!blocks) out.push({ t: m.t0 + ph + k * P + HIT_AT, side: def, fatal: F.loser === def && k === F.k });
+    if (F.loser && k >= F.k) break;
+  }
+  return out;
+}
+
+// Все обмены пары: когда клинок доходит до цели и чем кончается — блок (звон) или попадание. Для звука.
+export function exchangeEvents(m, pair) {
+  const ph = hash(m.seed, pair, 1) * 0.8, F = fate(m, pair), out = [];
+  for (let k = 0; m.t0 + ph + k * P < m.t1; k++) {
+    const def = k % 2 === 0 ? 'b' : 'a';
+    const blocks = hash(m.seed, pair, k, 9) < 0.55 && !(F.loser === def && k === F.k);
+    out.push({ t: m.t0 + ph + k * P + HIT_AT, side: def, kind: blocks ? 'block' : 'hit', fatal: F.loser === def && k === F.k, swing: m.t0 + ph + k * P + 0.12 });
     if (F.loser && k >= F.k) break;
   }
   return out;

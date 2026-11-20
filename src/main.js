@@ -6,6 +6,7 @@ import { createVRHud } from './vrhud.js';
 import { Director } from './director.js';
 import { createNature } from './nature.js';
 import { createAmbience } from './ambience.js';
+import { sfx } from './sfx.js';
 import { createVolleys } from './volley.js';
 import { createLadders } from './assault.js';
 import { createSite, buildTerrain } from './terrain.js';
@@ -14,7 +15,7 @@ import { createWorksites } from './worksite.js';
 import { applyPBR } from './pbr.js';
 import { createNightLights } from './nightlights.js';
 import { mountDebugPanel } from './debugpanel.js';
-import { playIn, stopIn } from './audiopool.js';
+import { playIn, stopIn, hasGesture } from './audiopool.js';
 import { createVRInput } from './vrinput.js';
 import { createQuizGame, createQuizDOM, createQuizVR } from './quiz.js';
 import { createSiege, HITS } from './siege.js';
@@ -30,7 +31,8 @@ const world = createWorld(viewport);
 const { scene, camera, renderer, composer } = world;
 const fx = createFX(scene, renderer);
 const ambience = createAmbience();
-['pointerdown', 'keydown'].forEach((ev) => window.addEventListener(ev, () => ambience.start(), { passive: true }));
+let drumT = 0;   // отсчёт до следующего удара боевого барабана
+['pointerdown', 'keydown'].forEach((ev) => window.addEventListener(ev, () => { ambience.start(); sfx.start(); }, { passive: true }));
 
 const camWorld = new THREE.Vector3();
 // камера живёт внутри «оснастки»: в обычном режиме она стоит в нуле, в VR переносит зрителя в точку съёмки
@@ -393,7 +395,7 @@ async function loadStory(id) {
 
   const nature = story.nature && story.groundAt ? createNature(group, story.groundAt, { ...story.nature, quality: castQuality }) : null;
   loadStory.pending = null;   // загрузка завершена: эта сцена — текущая
-  current = { story, group, cast, director: new Director(story.camera), markers, nature, volley: story.volleys ? createVolleys(group, story.volleys) : null, ladders: createLadders(group, story.ladders),
+  current = { story, group, cast, director: new Director(story.camera), markers, nature, volley: story.volleys ? createVolleys(group, story.volleys, (n, x, y, z) => sfx.play(n, x, y, z, n === 'bow' ? 0.5 : 0.8, 1, 6)) : null, ladders: createLadders(group, story.ladders),
     chatter: story.chatter ? createChatter(story, cast, $('bubbles'), camera, viewport, scene) : null,
     works: story.worksites ? createWorksites(group, story.worksites, story.groundAt) : null, terrain: group.getObjectByName('steppe') };
   t = 0; lastChapter = -1; camMode = 'director'; setCamUI(); setWalkUI();
@@ -1006,6 +1008,10 @@ function frame() {
     // атмосфера: тише на паузе и при выключенной озвучке, гул — в сценах с дрожью камеры
     let tension = 0; for (const [a, b] of current.story.shake || []) if (t > a && t < b) tension = Math.min(1, (t - a) / 3, (b - t) / 3);
     ambience.update(inPlayer() && voice.on ? voice.vol * (playing ? 1 : 0.35) : 0, world.state.night, tension, clockTime, playing);
+    // звуки сцены: слушатель — камера; под голосом рассказчика тише
+    sfx.frame(camera, inPlayer() && voice.on ? voice.vol : 0, playing && inPlayer(), !!(voice.audio && !voice.audio.paused && !voice.audio.ended));
+    // боевые барабаны издали, пока идёт штурм (сцены с дрожью камеры)
+    if (playing && tension > 0.5) { drumT -= dt; if (drumT <= 0) { sfx.playFlat('drum', 0.22 * tension, 0.78); drumT = 1.25; } } else drumT = 0;
     if (bannerTimer > 0) { bannerTimer -= dt; if (bannerTimer <= 0) $('chapter-banner').classList.remove('show'); }
   }
   if (inVR()) { if (current) updateVR(dt); renderer.render(scene, camera); }
@@ -1072,7 +1078,13 @@ heroEl.addEventListener('pointermove', (e) => {
   heroEl.style.setProperty('--px', ((e.clientX - r.left) / r.width - 0.5).toFixed(3)); heroEl.style.setProperty('--py', ((e.clientY - r.top) / r.height - 0.5).toFixed(3));
 });
 heroEl.addEventListener('pointerleave', () => { heroEl.style.setProperty('--px', 0); heroEl.style.setProperty('--py', 0); });
+// ссылка прямо на историю (#/otrar?t=95), открытая без единого нажатия: браузер не дал бы ей звучать.
+// Поэтому сначала главное меню, а нажатие «Смотреть» (это и есть действие пользователя) открывает историю
+// со звуком — с того же места, что в ссылке
+let pendingAt = null;
 function openStory(id, at) {
+  if (at === undefined && pendingAt && pendingAt.id === id) at = pendingAt.at;
+  pendingAt = null;
   const h = `#/${id}${at ? `?t=${Math.floor(at)}` : ''}`;
   if (location.hash !== h) history.pushState(null, '', h);
   showPlayer(id, at);
@@ -1092,9 +1104,12 @@ function showHome() {
   window.scrollTo(0, 0);
 }
 $('home-btn').addEventListener('click', () => { history.pushState(null, '', '#/'); showHome(); });
+let firstRoute = true;
 function route() {
   const [id, q] = location.hash.replace(/^#\/?/, '').split('?');
   const at = Number(new URLSearchParams(q || '').get('t')) || 0;
+  const first = firstRoute; firstRoute = false;
+  if (READY.has(id) && first && !hasGesture()) { pendingAt = { id, at }; history.replaceState(null, '', '#/'); showHome(); return; }
   if (READY.has(id)) showPlayer(id, at); else showHome();
 }
 window.addEventListener('popstate', route);

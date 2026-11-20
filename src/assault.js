@@ -86,7 +86,7 @@ export function createLadders(group, ladders) {
 }
 
 // Стрелы: общий набор на сцену. Летят по баллистике, втыкаются и торчат несколько секунд.
-export function createArrows(group, n = 96) {
+export function createArrows(group, n = 96, onLand = null) {
   const part = (g, rgb) => { g = g.index ? g.toNonIndexed() : g; const k = g.attributes.position.count, c = new Float32Array(k * 3);
     for (let i = 0; i < k; i++) c.set(rgb, i * 3); g.setAttribute('color', new THREE.BufferAttribute(c, 3)); g.deleteAttribute('uv'); return g; };
   const shaft = new THREE.CylinderGeometry(0.006, 0.006, 0.78, 5);
@@ -106,7 +106,7 @@ export function createArrows(group, n = 96) {
     shoot(from, to, t) {
       const a = A[head0]; head0 = (head0 + 1) % n;
       const d = from.distanceTo(to), T = Math.max(0.35, d / 55);
-      a.on = true; a.t0 = t; a.T = T; a.p0.copy(from);
+      a.on = true; a.t0 = t; a.T = T; a.p0.copy(from); a.landed = false; a.to = to.clone();
       a.v.subVectors(to, from).divideScalar(T); a.v.y += 0.5 * G * T;
     },
     clear() { for (const a of A) a.on = false; },
@@ -116,6 +116,7 @@ export function createArrows(group, n = 96) {
         if (!a.on || t < a.t0 || t > a.t0 + a.T + 8) { a.on = false; hide(); }
         else {
           const u = Math.min(t - a.t0, a.T);                        // долетела — торчит там, где воткнулась
+          if (u >= a.T && !a.landed) { a.landed = true; onLand?.(a.to); }
           const at = (s, out) => out.set(a.p0.x + a.v.x * s, a.p0.y + a.v.y * s - 0.5 * G * s * s, a.p0.z + a.v.z * s);
           at(u, p); at(u + 0.02, q);
           if (u >= a.T) { at(a.T - 0.02, q); q.subVectors(p, q).add(p); }   // застрявшая: направление последнего мига полёта

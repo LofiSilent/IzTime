@@ -201,12 +201,16 @@ const pingpong = (x0, x1, z, t0, period, total, clip) => {
 };
 // вылазка из цитадели: отряд выходит, бьётся и отступает
 const sortie = (id, t0, x, seed) => ({
-  id, kind: 'character', model: 'defender', pal: 'defender', count: 8, cols: 4, spacing: 1.5, jitter: 0.4, seed, lag: 0.4,
-  path: [[t0, x, -56], [t0 + 5, x, -46, 'Sword_Attack'], [t0 + 14, x, -46], [t0 + 20, x, -56, 'Sword_Idle']], clip: 'Jog_Fwd_Loop', idle: 'Sword_Idle', appear: true, vis: [t0 - 1, t0 + 22],
+  // строй уже и левее середины: справа у ворот цитадели стоит дом, крайних выталкивало то туда, то сюда
+  id, kind: 'character', model: 'defender', pal: 'defender', count: 8, cols: 4, spacing: 1.4, jitter: 0.2, seed, lag: 0.4,
+  path: [[t0, x, -56], [t0 + 5, x, -46, 'Sword_Attack'], [t0 + 14, x, -46], [t0 + 20, x, -56, 'Sword_Idle']], clip: 'Jog_Fwd_Loop', idle: 'Sword_Idle',
+  // стоят в воротах цитадели со своей склейки (раньше «входили» издалека изнутри цитадели и метались между стенами)
+  vis: [t0 - 1, t0 + 22],
 });
 const mongolLine = (id, t0, x, seed, fallers = false) => ({
-  id, kind: 'character', model: 'attacker_h', pal: 'attackerH', count: 8, cols: 4, spacing: 1.6, jitter: 0.4, seed, yaw: Math.PI,
-  path: [[t0, x, -40, 'Sword_Idle'], [t0 + 6, x, -41, 'Sword_Attack'], [t0 + 14, x, -41, fallers ? 'Death01' : 'Hit_Chest'], [t0 + 16, x, -41, 'Sword_Idle']], clip: 'Sword_Idle', idle: 'Sword_Idle',
+  id, kind: 'character', model: 'attacker_h', pal: 'attackerH', count: 8, cols: 4, spacing: 1.4, jitter: 0.2, seed, yaw: Math.PI,
+  // кто падает и когда — решает схватка (melees), а не путь: два источника спорили, и павший вставал
+  path: [[t0, x, -40, 'Sword_Idle'], [t0 + 6, x, -41, 'Sword_Attack'], [t0 + 16, x, -41, 'Sword_Idle']], clip: 'Sword_Idle', idle: 'Sword_Idle',
   // павшие лежат до смены кадра перед следующей вылазкой — новая линия встаёт на то же место, тела не должны под ней оказаться
   // появление подтягивается к ближайшей склейке до него: с t0 − 4 линия вставала на прошлой склейке, прямо поверх идущего боя
   vis: [t0 - 1, fallers ? t0 + 19 : t0 + 22],
@@ -384,9 +388,9 @@ const actors = [
   // ===== месяц в цитадели: отряды по очереди выходят в бой (на экране — условная часть) =====
   { id: 'mongolsCity', kind: 'character', model: 'attacker', pal: 'attacker', count: 24, cols: 3, spacing: 1.6, jitter: 0.3, seed: 107, yaw: Math.PI,
     path: [[0, 0, -26]], clip: 'Sword_Idle', idle: 'Sword_Idle', vis: [815, 930] },
-  sortie('sortie1', 828, 0, 110), mongolLine('mline1', 828, 0, 111),
-  sortie('sortie2', 852, 0, 112), mongolLine('mline2', 852, 0, 113, true),
-  sortie('sortie3', 876, 0, 114), mongolLine('mline3', 876, 0, 115),
+  sortie('sortie1', 828, -1.5, 110), mongolLine('mline1', 828, -1.5, 111),
+  sortie('sortie2', 852, -1.5, 112), mongolLine('mline2', 852, -1.5, 113, true),
+  sortie('sortie3', 876, -1.5, 114), mongolLine('mline3', 876, -1.5, 115),
   // ===== штурм стены цитадели по лестницам (Джувайни: цитадель брали месяц; лестницы — обычный приём осады, реконструкция) =====
   // первые сорвавшиеся, один забрался наверх, остальные ещё лезут; над лестницами — защитники с саблями
   ...[0, 1, 2].map((k) => ({ id: `climb${k}`, kind: 'character', model: 'attacker', pal: 'attacker', count: 3, seed: 200 + k, collide: false,

@@ -140,7 +140,7 @@ const S = {
     contentNote: 'Субтитрлер мен ЖИ-көмекші қазақ тілінде. Белгі карточкалары әзірге орыс тілінде.',
   },
   en: {
-    voiceOn: 'Voice-over: on', voiceOff: 'Voice-over: off', voiceAi: 'The narrator voice is AI-generated (Gemini TTS) from the subtitle text. The voice language follows the interface language.', voiceMissing: 'Voice-over for this language is still being prepared.',
+    voiceOn: 'Voice-over: on', voiceOff: 'Voice-over: off', voiceAi: 'The narrator voice is AI-generated (ElevenLabs) from the subtitle text. The voice language follows the interface language.', voiceMissing: 'Voice-over for this language is still being prepared.',
     ldWalls: 'Raising the walls and towers…', ldPeople: 'Gathering townspeople and troops…', ldMotion: 'Bringing movement to life…', ldBuild: 'Setting the scene…', ldReady: 'The gates are opening',
     didYouKnow: 'Did you know?',
     facts: [
