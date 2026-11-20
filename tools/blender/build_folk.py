@@ -25,13 +25,13 @@ M_, F_ = 1.0, 0.0
 def race(asian): return {"asian": asian, "caucasian": 1 - asian, "african": 0.0}
 TYPES = {
     "citizen_m": dict(g=M_, age=0.55, muscle=0.5, weight=0.55, race=race(0.45), skin="middleage_caucasian_male", tint=(0.9, 0.8, 0.7),
-                      hair="short02", beard=["rehmanpolanski_beard_viking"], hem="calf", head="headcloth"),
+                      hair="short02", beard=["rehmanpolanski_beard_viking"], hem="calf", head="turban", tsize=1.45),
     "citizen_f": dict(g=F_, age=0.45, muscle=0.4, weight=0.5, race=race(0.55), skin="middleage_asian_female", tint=(0.92, 0.84, 0.76),
                       hair=None, beard=[], hem="ankle", head="veil", brow="eyebrow001"),
     "citizen_f2": dict(g=F_, age=0.3, muscle=0.4, weight=0.45, race=race(0.3), skin="young_caucasian_female", tint=(0.88, 0.78, 0.68),
                        hair=None, beard=[], hem="ankle", head="veil", brow="eyebrow001"),
     "porter": dict(g=M_, age=0.35, muscle=0.75, weight=0.5, race=race(0.5), skin="young_asian_male", tint=(0.8, 0.68, 0.58),
-                   hair="short04", beard=["rehmanpolanski_beard_viking"], hem="knee", trousers=True, head="headcloth", props=["sack"]),
+                   hair="short04", beard=["rehmanpolanski_beard_viking"], hem="knee", trousers=True, head="turban", tsize=1.3, props=["sack"]),
     "merchant": dict(g=M_, age=0.6, muscle=0.45, weight=0.75, race=race(0.35), skin="middleage_caucasian_male", tint=(0.85, 0.72, 0.6),
                      hair="short02", beard=["rehmanpolanski_beard_viking", "rehmanpolanski_moustache_viking"], hem="ankle", head="turban", tiraz=True),
     "noble": dict(g=M_, age=0.55, muscle=0.6, weight=0.6, race=race(0.55), skin="middleage_asian_male", tint=(0.86, 0.76, 0.68),
@@ -44,10 +44,10 @@ TYPES = {
                      hair="short02", beard=["rehmanpolanski_beard_viking"], hem="knee", trousers=True, head="helmet", armor="mail_lam",
                      props=["shield", "quiver", "scabbard"]),
     "attacker": dict(g=M_, age=0.35, muscle=0.65, weight=0.5, race=race(0.95), skin="young_asian_male", tint=(0.82, 0.7, 0.58),
-                     hair=None, beard=["rehmanpolanski_moustache_viking"], hem="knee", trousers=True, head="hat_fur", props=["quiver", "scabbard"]),
+                     hair=None, beard=["rehmanpolanski_moustache_viking"], hem="knee", trousers=True, head="hat_fur", props=["quiver", "scabbard", "bowcase"]),
     "attacker_h": dict(g=M_, age=0.45, muscle=0.7, weight=0.55, race=race(0.9), skin="middleage_asian_male", tint=(0.84, 0.72, 0.6),
                        hair=None, beard=["rehmanpolanski_moustache_viking", "rehmanpolanski_beard_viking"], hem="knee", trousers=True, head="mongol_helm",
-                       armor="vest", props=["quiver", "scabbard"]),
+                       armor="vest", props=["quiver", "scabbard", "bowcase"]),
 }
 C = TYPES[KIND]
 
@@ -238,6 +238,14 @@ for m in kim.data.materials:
 
 pel = rig.matrix_world @ rig.data.bones["spine_01"].head_local
 sh_z = (rig.matrix_world @ rig.data.bones["clavicle_l"].head_local).z
+# нижняя рубаха под халатом: в вырезе запаха видна ткань, а не голая грудь (у женщин её закрывает покрывало)
+if C["g"] > 0.5 and C.get("armor") != "vest":
+    us = skin_patch("undershirt", lambda p, n: p.y < 0.03 and sh_z - 0.3 < p.z < sh_z + 0.06 and abs(p.x) < 0.12 and n.y < -0.15, 0.006,
+                    tex_mat("shirt", LINEN, 0.9))
+    bm = bmesh.new(); bm.from_mesh(us.data)                          # ровный край вместо «зубцов»
+    bnd = [v for v in bm.verts if v.is_boundary]
+    for _ in range(12): bmesh.ops.smooth_vert(bm, verts=bnd, factor=0.6, use_axis_x=True, use_axis_y=True, use_axis_z=True)
+    bm.to_mesh(us.data); bm.free()
 cloth_patch(kim, "belt", lambda p: pel.z - 0.01 < p.z < pel.z + 0.05 and abs(p.x) < 0.25, 0.004, flat("belt", (0.24, 0.15, 0.08), 0.7))
 BOOT_Z = 0.44 if HEM > 0 else 0.17                       # под длинным халатом голенища не видны и пробивали бы ткань
 bt = skin_patch("boots_m", lambda p, n: p.z < BOOT_Z, 0.009, LEATHER)
@@ -282,15 +290,43 @@ rx = max(abs(p.x - cx) for p in ring_pts) + 0.014; ry = max(abs(p.y - cy) for p 
 crown_h = top - band_z + 0.02
 H = C["head"]
 covered = H in ("headcloth", "turban", "hat_fur", "helmet", "mongol_helm")
-if H == "headcloth":         # тюбетейка-платок: невысокий купол по голове
-    lathe("headcloth", [(1.0, -0.005), (1.0, 0.02), (0.95, crown_h * 0.45), (0.8, crown_h * 0.75), (0.5, crown_h * 0.95), (0.0, crown_h * 1.02)],
-          cx, cy, rx, ry, band_z, tex_mat("headcloth", LINEN, 0.95))
+if H == "headcloth":         # небольшая намотанная чалма-дастар с концом, свисающим за спину (вместо плоской «шапочки»)
+    T = tex_mat("headcloth", LINEN, 0.95)
+    bm_ = bmesh.new(); uvl = bm_.loops.layers.uv.new("UV"); ROWS, SEG = 22, 56; grid = []
+    for jj in range(ROWS):
+        v = jj / (ROWS - 1); z = band_z - 0.015 + v * crown_h * 1.3
+        dome = math.cos(min(1.0, max(0.0, (v - 0.5) / 0.5)) * math.pi / 2) ** 0.6
+        row = []
+        for ii in range(SEG):
+            th = 2 * math.pi * ii / SEG
+            wrap = 0.08 * max(0.0, math.sin(2 * math.pi * v * 3.0 + th)) ** 0.6 - 0.02
+            f_ = (1.06 + 0.12 * math.sin(math.pi * min(v, 0.75) / 0.75) + wrap * min(1.0, (1 - v) * 1.6)) * dome
+            row.append(bm_.verts.new((cx + math.cos(th) * rx * f_, cy + math.sin(th) * ry * f_, z)))
+        grid.append(row)
+    for jj in range(ROWS - 1):
+        for ii in range(SEG):
+            k2 = (ii + 1) % SEG; fc = bm_.faces.new((grid[jj][ii], grid[jj][k2], grid[jj + 1][k2], grid[jj + 1][ii]))
+            for lp, (uu, vv) in zip(fc.loops, ((ii / SEG, jj / ROWS), ((ii + 1) / SEG, jj / ROWS), ((ii + 1) / SEG, (jj + 1) / ROWS), (ii / SEG, (jj + 1) / ROWS))): lp[uvl].uv = (uu * 4, vv * 2)
+    tp = bm_.verts.new((cx, cy, band_z - 0.015 + crown_h * 1.3 + 0.003))
+    for ii in range(SEG): bm_.faces.new((grid[-1][ii], grid[-1][(ii + 1) % SEG], tp))
+    me = bpy.data.meshes.new("headcloth"); bm_.to_mesh(me); bm_.free()
+    o = bpy.data.objects.new("headcloth", me); bpy.context.collection.objects.link(o); me.materials.append(T)
+    for p_ in me.polygons: p_.use_smooth = True
+    rigged(o, {"head": 1.0})
+    # конец ткани за спиной
+    bm_ = bmesh.new(); W2 = 0.07; L2 = 0.24
+    pts = [Vector((cx + 0.02, cy + ry * 1.05 + 0.01 * u, band_z + 0.01 - L2 * u)) for u in [k / 5 for k in range(6)]]
+    vs = [(bm_.verts.new(p + Vector((-W2 / 2 * (1 - 0.3 * k / 5), 0, 0))), bm_.verts.new(p + Vector((W2 / 2 * (1 - 0.3 * k / 5), 0, 0)))) for k, p in enumerate(pts)]
+    for k in range(5): bm_.faces.new((vs[k][0], vs[k][1], vs[k + 1][1], vs[k + 1][0]))
+    me = bpy.data.meshes.new("headcloth_tail"); bm_.to_mesh(me); bm_.free()
+    o = bpy.data.objects.new("headcloth_tail", me); bpy.context.collection.objects.link(o); me.materials.append(T)
+    rigged(o, {"head": 0.4, "neck_01": 0.6})
 elif H == "turban":          # тюрбан: одна полоса ткани, намотанная по спирали; витки наползают друг на друга
     T = tex_mat("turban", LINEN, 0.95)
     bm_ = bmesh.new(); uvl = bm_.loops.layers.uv.new("UV"); ROWS, SEG = 28, 56; grid = []
     for j in range(ROWS):
         v = j / (ROWS - 1)
-        z = band_z - 0.02 + v * crown_h * 1.7
+        z = band_z - 0.02 + v * crown_h * C.get("tsize", 1.95)
         dome = math.cos(min(1.0, max(0.0, (v - 0.55) / 0.45)) * math.pi / 2) ** 0.55   # округлый верх, без плоской «крышки»
         row = []
         for i in range(SEG):
@@ -298,7 +334,7 @@ elif H == "turban":          # тюрбан: одна полоса ткани, �
             # два слоя витков под углом друг к другу — так ложится намотанная полоса ткани
             wrap = 0.075 * max(math.sin(2 * math.pi * v * 3.2 + th), math.sin(2 * math.pi * v * 3.2 - th * 0.8 + 1.7) * 0.85)
             fold = 0.01 * math.sin(th * 9 + v * 13)
-            f_ = (1.06 + 0.2 * math.sin(math.pi * min(v, 0.85) / 0.85) + (wrap + fold) * min(1.0, (1 - v) * 2.2)) * dome
+            f_ = (1.03 + 0.13 * math.sin(math.pi * min(v, 0.85) / 0.85) + (wrap + fold) * min(1.0, (1 - v) * 2.2)) * dome
             row.append(bm_.verts.new((cx + math.cos(th) * rx * f_, cy + math.sin(th) * ry * f_, z)))
         grid.append(row)
     for j in range(ROWS - 1):
@@ -306,35 +342,84 @@ elif H == "turban":          # тюрбан: одна полоса ткани, �
             k = (i + 1) % SEG
             fc = bm_.faces.new((grid[j][i], grid[j][k], grid[j + 1][k], grid[j + 1][i]))
             for lp, (uu, vv) in zip(fc.loops, ((i / SEG, j / ROWS), ((i + 1) / SEG, j / ROWS), ((i + 1) / SEG, (j + 1) / ROWS), (i / SEG, (j + 1) / ROWS))): lp[uvl].uv = (uu * 4, vv * 3)
-    top = bm_.verts.new((cx, cy, band_z - 0.02 + crown_h * 1.7 + 0.004))
+    top = bm_.verts.new((cx, cy, band_z - 0.02 + crown_h * C.get("tsize", 1.95) + 0.004))
     for i in range(SEG): bm_.faces.new((grid[-1][i], grid[-1][(i + 1) % SEG], top))
     me = bpy.data.meshes.new("turban"); bm_.to_mesh(me); bm_.free()
     o = bpy.data.objects.new("turban", me); bpy.context.collection.objects.link(o); me.materials.append(T)
     for p_ in me.polygons: p_.use_smooth = True
     rigged(o, {"head": 1.0})
-elif H == "hat_fur":         # войлочная шапка с меховой опушкой (знать — выше; монголы — купол пониже)
-    hgt = 1.25 if KIND == "noble" else 0.95
-    lathe("hat", [(1.0, 0.0), (1.0, crown_h * 0.3), (0.95, crown_h * 0.75 * hgt), (0.7, crown_h * 1.05 * hgt), (0.35, crown_h * 1.22 * hgt), (0.0, crown_h * 1.26 * hgt)],
-          cx, cy, rx * 0.99, ry * 0.99, band_z, tex_mat("hat", os.path.join(GTEX, "felt_col.png"), 0.95))
-    o = prim("torus", (cx, cy, band_z + 0.008), (rx * 1.02, ry * 1.02, 1.3), major_radius=1.0, minor_radius=0.02)
-    piece(o, "head", tex_mat("fur", os.path.join(GTEX, "fur_col.png"), 1.0))
-    if KIND != "noble":      # науши
-        for sx in (-1, 1):
-            o = prim("sphere", (cx + sx * rx * 0.98, cy + ry * 0.05, band_z - 0.05), (0.014, 0.026, 0.04))
-            piece(o, "head", bpy.data.materials["fur"])
+elif H == "hat_fur" and KIND == "noble":   # знать: высокий войлочный колпак с отворотом
+    FELT = tex_mat("hat", os.path.join(GTEX, "felt_col.png"), 0.95)
+    lathe("hat", [(1.0, 0.0), (1.0, crown_h * 0.35), (0.96, crown_h * 0.8), (0.82, crown_h * 1.2), (0.55, crown_h * 1.45), (0.2, crown_h * 1.55), (0.0, crown_h * 1.57)],
+          cx, cy, rx * 0.99, ry * 0.99, band_z, FELT)
+    lathe("hat_brim", [(1.0, -0.004), (1.07, 0.0), (1.12, 0.03), (1.12, 0.055), (1.06, 0.06)], cx, cy, rx * 0.99, ry * 0.99, band_z, tex_mat("fur", os.path.join(GTEX, "fur_col.png"), 1.0))
+elif H == "hat_fur":         # монгольская шапка по миниатюрам: округлая тулья с шариком наверху, поля загнуты вверх
+    FELT = tex_mat("hat", os.path.join(GTEX, "felt_col.png"), 0.95)
+    lathe("hat", [(1.0, 0.0), (1.0, crown_h * 0.3), (0.95, crown_h * 0.7), (0.78, crown_h * 1.0), (0.48, crown_h * 1.15), (0.0, crown_h * 1.2)],
+          cx, cy, rx * 0.99, ry * 0.99, band_z, FELT)
+    lathe("hat_brim", [(1.0, -0.006), (1.1, 0.0), (1.16, 0.03), (1.15, 0.05), (1.08, 0.052)], cx, cy, rx * 0.99, ry * 0.99, band_z, tex_mat("fur", os.path.join(GTEX, "fur_col.png"), 1.0))
+    o = prim("sphere", (cx, cy, band_z + crown_h * 1.2 + 0.012), (0.014, 0.014, 0.014)); piece(o, "head", flat("helm_band", (0.55, 0.42, 0.2), 0.35, 0.85))
+    # волосы петлями за ушами (как у монголов на миниатюрах)
+    HAIR = flat("hair", (0.05, 0.04, 0.035), 0.6)
+    for sx in (-1, 1):     # коса, сложенная петлёй за ухом: гладкий жгут с перехватами, как на миниатюрах
+        c0 = Vector((cx + sx * rx * 0.93, cy + ry * 0.55, band_z - 0.085))
+        bm_ = bmesh.new(); prev = None; first = None; M = 28
+        for k in range(M + 1):
+            t = 2 * math.pi * k / M
+            c = c0 + Vector((sx * 0.004 * math.cos(t), 0.022 * math.sin(t), 0.03 * math.cos(t)))
+            tg = Vector((-sx * 0.004 * math.sin(t), 0.022 * math.cos(t), -0.03 * math.sin(t))).normalized()
+            n1 = tg.cross(Vector((1, 0, 0))).normalized(); n2 = tg.cross(n1).normalized()
+            r = 0.0075 * (0.85 + 0.15 * math.cos(t * 7))                 # перехваты плетения
+            ring = [bm_.verts.new(c + (n1 * math.cos(a) + n2 * math.sin(a)) * r) for a in [2 * math.pi * q / 6 for q in range(6)]]
+            if prev:
+                for q in range(6): bm_.faces.new((prev[q], prev[(q + 1) % 6], ring[(q + 1) % 6], ring[q]))
+            prev = ring
+        me = bpy.data.meshes.new("hair_loop"); bm_.to_mesh(me); bm_.free()
+        o = bpy.data.objects.new("hair_loop", me); bpy.context.collection.objects.link(o); me.materials.append(HAIR)
+        for p_ in me.polygons: p_.use_smooth = True
+        rigged(o, {"head": 1.0})
 elif H == "helmet":          # кипчакский сфероконический шлем со шпилем и кольчужная бармица
     ST = tex_mat("helmet", os.path.join(GTEX, "steel_col.png"), 0.35, 0.8)
     # по размеру головы: обод плотно над бровями, бармица короткая и почти без раструба (раньше — «ведро» до плеч)
-    lathe("helmet", [(1.0, -0.005), (1.0, 0.02), (0.95, 0.05), (0.84, 0.085), (0.65, 0.12), (0.42, 0.15), (0.2, 0.18), (0.08, 0.21), (0.04, 0.25), (0.0, 0.28)],
-          cx, cy, rx, ry, band_z, ST)
-    curtain("aventail", cx, cy, rx * 0.97, ry * 0.97, band_z - 0.004, 0.1, 0.16, tex_mat("mail", os.path.join(GTEX, "mail_col.png"), 0.55, 0.45), arc=220)
-elif H == "mongol_helm":     # монгольский шлем: низкий купол, красная кисть, пластинчатый назатыльник
+    hh = crown_h * 1.15 + 0.04      # высота шлема от головы: прежний был на 2–3 см шире и выше головы
+    lathe("helmet", [(1.0, -0.005), (1.0, 0.02), (0.96, hh * 0.25), (0.86, hh * 0.45), (0.68, hh * 0.62), (0.45, hh * 0.76), (0.24, hh * 0.88), (0.1, hh * 0.95), (0.0, hh)],
+          cx, cy, rx * 0.97, ry * 0.97, band_z, ST)
+    lathe("helm_spike", [(1.0, 0.0), (0.6, 0.02), (0.2, 0.05), (0.0, 0.07)], cx, cy, 0.01, 0.01, band_z + hh - 0.006, ST)
+    curtain("aventail", cx, cy, rx * 0.96, ry * 0.96, band_z - 0.004, 0.09, 0.22, tex_mat("mail", os.path.join(GTEX, "mail_col.png"), 0.55, 0.45), arc=200)
+    # коса из-под шлема по спине (как на кипчакских изваяниях)
+    HAIR = flat("hair", (0.05, 0.04, 0.035), 0.6)
+    nk = rig.matrix_world @ rig.data.bones["neck_01"].head_local
+    for k in range(9):
+        o = prim("sphere", (cx, cy + ry * 0.95 + 0.01 * k, band_z - 0.07 - 0.032 * k), (0.016 - 0.0008 * k, 0.014, 0.02)); piece(o, "neck_01" if k < 3 else "spine_03", HAIR)
+elif H == "mongol_helm":     # по миниатюрам альбомов Дица: округлая чаша с венцом, шпиль с красным султаном, бармица до плеч
     ST = tex_mat("helm", os.path.join(GTEX, "steel_col.png"), 0.4, 0.75)
-    lathe("helm", [(1.0, -0.005), (1.0, 0.025), (0.94, 0.07), (0.82, 0.11), (0.6, 0.145), (0.32, 0.17), (0.12, 0.185), (0.04, 0.2), (0.0, 0.205)],
-          cx, cy, rx, ry, band_z, ST)
-    o = prim("cone", (cx, cy, band_z + 0.25), (0.022, 0.022, 0.05), radius1=1, radius2=0.1, depth=1)
-    piece(o, "head", flat("tassel", (0.6, 0.1, 0.08), 0.9))
-    curtain("neckguard", cx, cy, rx * 0.97, ry * 0.97, band_z - 0.003, 0.09, 0.15, tex_mat("helm_rim", os.path.join(GTEX, "lamellar_col.png"), 0.6, 0.4), arc=200, rows=3)
+    hh = crown_h * 0.9 + 0.03                                        # высота чаши над венцом — по голове, без «пули»
+    lathe("helm", [(1.0, -0.006), (1.0, 0.022), (0.985, 0.05), (0.95, hh * 0.45), (0.86, hh * 0.65), (0.7, hh * 0.82), (0.48, hh * 0.94), (0.22, hh * 0.99), (0.0, hh)],
+          cx, cy, rx * 0.99, ry * 0.99, band_z, ST)
+    lathe("helm_band", [(1.015, -0.009), (1.03, -0.002), (1.03, 0.02), (1.015, 0.028)], cx, cy, rx * 0.99, ry * 0.99, band_z, flat("helm_band", (0.55, 0.42, 0.2), 0.35, 0.85))
+    tip = band_z + hh
+    lathe("helm_spike", [(1.0, 0.0), (0.8, 0.01), (0.4, 0.028), (0.15, 0.048), (0.0, 0.06)], cx, cy, 0.014, 0.014, tip - 0.006, ST)
+    # султан: пучок красного конского волоса из шпиля, отходит назад и свисает (раньше — конус, висевший над шлемом)
+    PLM = flat("tassel", (0.45, 0.06, 0.05), 1.0)
+    base = Vector((cx, cy, tip + 0.05))
+    bm_ = bmesh.new()
+    for k in range(30):                                              # пряди: вверх из втулки, затем дугой назад и вниз
+        a = 2 * math.pi * k / 30 + 0.3 * math.sin(k * 2.3); spread = Vector((math.sin(a) * 0.55, math.cos(a) * 0.4, 0))
+        L = 0.1 + 0.05 * ((k * 7) % 5) / 4
+        prev = None
+        for j in range(7):
+            u = j / 6
+            c = base + Vector((0, 0, 0.03 * math.sin(u * math.pi * 0.8))) + (Vector((0, 1, 0)) * 0.8 + spread) * L * u + Vector((0, 0, -L * 0.75 * u * u))
+            r = 0.0065 * (1 - 0.75 * u) + 0.002
+            ring = [bm_.verts.new(c + Vector((math.cos(t) * r, 0, math.sin(t) * r))) for t in (0, 2.1, 4.2)]
+            if prev:
+                for q in range(3): bm_.faces.new((prev[q], prev[(q + 1) % 3], ring[(q + 1) % 3], ring[q]))
+            prev = ring
+    me = bpy.data.meshes.new("plume"); bm_.to_mesh(me); bm_.free()
+    o = bpy.data.objects.new("plume", me); bpy.context.collection.objects.link(o); me.materials.append(PLM)
+    for p_ in me.polygons: p_.use_smooth = True
+    rigged(o, {"head": 1.0})
+    curtain("neckguard", cx, cy, rx * 0.98, ry * 0.98, band_z - 0.004, 0.12, 0.42, tex_mat("helm_rim", os.path.join(GTEX, "mail_col.png"), 0.6, 0.4), arc=240, rows=4)
 elif H == "veil":            # покрывало: платок по голове и накидка до плеч, лицо открыто
     SC = tex_mat("scarf", LINEN, 0.95)
     lathe("scarf", [(1.04, 0.0), (1.05, crown_h * 0.35), (0.96, crown_h * 0.68), (0.78, crown_h * 0.9), (0.5, crown_h * 1.02), (0.22, crown_h * 1.06), (0.0, crown_h * 1.07)],
@@ -364,14 +449,47 @@ if covered and hair:         # волосы под головным убором
 # ---------- доспех ----------
 if C.get("armor"):
     name = "vest" if C["armor"] == "vest" else "lamellar"
-    LAM = tex_mat(name, os.path.join(GTEX, "lamellar_col.png"), 0.5, 0.5)
-    cl = cloth_patch(kim, "cuirass", lambda p: pel.z - 0.16 < p.z < sh_z + 0.03 and abs(p.x) < 0.2, 0.014, LAM)
+    LAM = tex_mat(name, os.path.join(GTEX, "mongol_lamellar_col.png" if C["armor"] == "vest" else "lamellar_col.png"), 0.45, 0.6)
+    # монгольский доспех (по миниатюрам) — пластинчатый халат до колен; кипчакский — короткий, до бёдер
+    lo = 0.52 if C["armor"] == "vest" else pel.z - 0.16
+    wd = 0.34 if C["armor"] == "vest" else 0.24
+    cl = cloth_patch(kim, "cuirass", lambda p: lo < p.z < sh_z + 0.03 and abs(p.x) < wd, 0.014, LAM)
     ri = {g.index: g.name for g in cl.vertex_groups}
     bm_ = bmesh.new(); bm_.from_mesh(cl.data); dl = bm_.verts.layers.deform.active
     drop = [v for v in bm_.verts if dl and sum(w for g2, w in v[dl].items() if ri.get(g2, "").startswith(("upperarm", "lowerarm", "hand"))) > 0.35]
     bmesh.ops.delete(bm_, geom=drop, context="VERTS"); bm_.to_mesh(cl.data); bm_.free()
+    if C["armor"] == "vest":   # доспех застёгнут: под вырезом халата — пластины, а не голая грудь
+        skin_patch("chestguard", lambda p, n: p.y < 0.02 and sh_z - 0.3 < p.z < sh_z + 0.02 and abs(p.x) < 0.13 and n.y < -0.2, 0.03, LAM)
 
-# ---------- снаряжение ----------
+# ---------- снаряжение: формы по миниатюрам и находкам ----------
+LEATH = flat("gear_leather", (0.22, 0.13, 0.07), 0.6)
+DLEATH = flat("gear_dark", (0.1, 0.07, 0.05), 0.55)
+FIT = flat("gear_fit", (0.6, 0.46, 0.2), 0.35, 0.85)
+STEEL = flat("gear_steel", (0.55, 0.56, 0.58), 0.3, 0.9)
+WOOD = flat("gear_wood", (0.36, 0.23, 0.12), 0.7)
+FEATH = flat("fletch", (0.22, 0.2, 0.18), 0.9)
+def sweep(name, pts, wid, thk, side_ref, mat, weights):
+    """Брусок переменного сечения вдоль ломаной (ножны, клинок, налучье). wid/thk — функции от доли длины."""
+    bm_ = bmesh.new(); rings = []; n = len(pts)
+    for i, p in enumerate(pts):
+        t = (pts[min(i + 1, n - 1)] - pts[max(i - 1, 0)]).normalized()
+        sv = t.cross(side_ref).normalized(); uv_ = sv.cross(t).normalized()
+        u = i / (n - 1); w, h = wid(u) / 2, thk(u) / 2
+        rings.append([bm_.verts.new(p + sv * a + uv_ * b) for a, b in ((w, h), (-w, h), (-w, -h), (w, -h))])
+    for k in range(n - 1):
+        for q in range(4): bm_.faces.new((rings[k][q], rings[k][(q + 1) % 4], rings[k + 1][(q + 1) % 4], rings[k + 1][q]))
+    bm_.faces.new(rings[0][::-1]); bm_.faces.new(rings[-1])
+    me = bpy.data.meshes.new(name); bm_.to_mesh(me); bm_.free()
+    o = bpy.data.objects.new(name, me); bpy.context.collection.objects.link(o); me.materials.append(mat)
+    for p_ in me.polygons: p_.use_smooth = True
+    rigged(o, weights); return o
+def rod(name, a, b, r, mat, weights, r2=None):
+    d = b - a; o = prim("cyl", (a + b) / 2, (r, r, d.length), rot=Vector((0, 0, 1)).rotation_difference(d.normalized()).to_euler(), radius=1, depth=1)
+    if r2 is not None:   # сужение к концу
+        for v in o.data.vertices:
+            if v.co.dot(d) > 0: v.co = v.co * 1.0
+    o.data.materials.clear(); o.data.materials.append(mat); rigged(o, weights); return o
+HIPW = lambda s_: {"pelvis": 0.65, f"thigh_{s_}": 0.35}
 for pr in C.get("props", []):
     pp = rig.matrix_world @ rig.data.bones["pelvis"].head_local
     if pr == "shield":       # круглый щит на левом предплечье
@@ -381,18 +499,54 @@ for pr in C.get("props", []):
             d = Vector((0, v.co.y, v.co.z)).length; v.co.x += 0.04 * (1 - min(1, d / 0.27) ** 2) * (1 if v.co.x > 0 else 0)
         piece(o, "lowerarm_l", flat("shield", (0.7, 0.3, 0.2), 0.7))
         o = prim("sphere", (mid.x + 0.11, mid.y, mid.z), (0.03, 0.06, 0.06)); piece(o, "lowerarm_l", flat("boss", (0.75, 0.6, 0.3), 0.35, 0.85))
-    elif pr == "quiver":     # колчан на правом боку
-        o = prim("cube", (pp.x - 0.22, pp.y + 0.12, pp.z - 0.02), (0.07, 0.1, 0.42), rot=(math.radians(-14), 0, math.radians(8)))
-        piece(o, "pelvis", flat("quiver", (0.35, 0.22, 0.13), 0.7))
-        for k in range(4):
-            o = prim("cyl", (pp.x - 0.22 + (k - 1.5) * 0.02, pp.y + 0.1, pp.z + 0.25), (0.006, 0.006, 0.12), radius=1, depth=1)
-            piece(o, "pelvis", flat("fletch", (0.9, 0.87, 0.78), 0.9))
-    elif pr == "scabbard":   # сабля в ножнах на левом боку
-        o = prim("cube", (pp.x + 0.2, pp.y + 0.02, pp.z - 0.12), (0.03, 0.035, 0.75), rot=(0, math.radians(-12), 0))
-        piece(o, "pelvis", flat("scabbard", (0.17, 0.11, 0.07), 0.6))
-    elif pr == "sack":       # мешок на спине
+    elif pr == "quiver":     # колчан на правом бедре: открытый сверху, стрелы оперением вверх
+        base = Vector((pp.x - 0.21, pp.y + 0.05, pp.z - 0.42)); top_ = base + Vector((0.02, 0.1, 0.5))
+        ax = (top_ - base).normalized()
+        sweep("quiver", [base + ax * (0.5 * k / 6) for k in range(7)], lambda u: 0.075 + 0.035 * u, lambda u: 0.05 + 0.02 * u, Vector((1, 0, 0)), LEATH, HIPW("r"))
+        sweep("quiver_rim", [top_ - ax * 0.02, top_ + ax * 0.006], lambda u: 0.118, lambda u: 0.076, Vector((1, 0, 0)), FIT, HIPW("r"))
+        for k in range(7):
+            off = Vector(((k % 3 - 1) * 0.022, ((k // 3) - 1) * 0.016, 0))
+            a0 = top_ + off - ax * 0.05; a1 = top_ + off + ax * 0.15
+            rod("arrow", a0, a1, 0.0035, WOOD, HIPW("r"))
+            for fk in range(2):   # оперение: две тёмные лопасти крест-накрест
+                o = prim("cube", a1 - ax * 0.045, (0.0015 if fk else 0.016, 0.016 if fk else 0.0015, 0.07), rot=Vector((0, 0, 1)).rotation_difference(ax).to_euler())
+                piece(o, "pelvis", FEATH)
+    elif pr == "scabbard":   # изогнутая сабля в ножнах на левом боку, рукоять вперёд-вверх
+        st = Vector((pp.x + 0.2, pp.y - 0.05, pp.z + 0.02))
+        down = Vector((0.05, 0.3, -1)).normalized(); bend = Vector((0, 1, 0.3)).normalized()
+        pts = [st + down * (0.74 * k / 10) + bend * (0.06 * (k / 10) ** 2) for k in range(11)]
+        sweep("scabbard", pts, lambda u: 0.042 - 0.012 * u, lambda u: 0.019, Vector((1, 0, 0)), DLEATH, HIPW("l"))
+        for u in (0.05, 0.35, 0.97): sweep("scab_fit", [pts[int(u * 10)] - down * 0.012, pts[int(u * 10)] + down * 0.012], lambda q: 0.047, lambda q: 0.024, Vector((1, 0, 0)), FIT, HIPW("l"))
+        g0 = st - down * 0.012; g1 = g0 - down * 0.12 + Vector((0, -0.02, 0))
+        sweep("sabre_guard", [g0 - Vector((0, 0, 0.004)), g0 + Vector((0, 0, 0.004))], lambda q: 0.075, lambda q: 0.03, Vector((1, 0, 0)), FIT, HIPW("l"))
+        rod("sabre_grip", g0, g1, 0.013, DLEATH, HIPW("l"))
+        o = prim("sphere", g1, (0.017, 0.017, 0.017)); piece(o, "pelvis", FIT)
+    elif pr == "bowcase":    # налучье (саадак) на левом бедре по миниатюрам: задний край прямой, передний выгнут по луку,
+        # сверху торчит верхнее плечо лука с загнутым «рогом»
+        top_ = Vector((pp.x + 0.225, pp.y + 0.08, pp.z - 0.02)); ax = Vector((0.03, 0.34, -1)).normalized()
+        fwd = Vector((0, -1, 0.34)).normalized()                       # к переднему краю (перпендикуляр оси в боковой плоскости)
+        Lc, K = 0.6, 14
+        wfun = lambda u: 0.05 + 0.2 * math.sin(math.pi * min(1.0, 0.15 + u * 1.15)) ** 0.8 * (1 - u * 0.75)
+        wmax = 0.25
+        pts = [top_ + ax * (Lc * k / K) + fwd * (wfun(k / K) / 2 - 0.03) for k in range(K + 1)]   # задний край — прямая линия оси
+        CASE = flat("gear_case", (0.42, 0.18, 0.1), 0.6)
+        sweep("bowcase", pts, wfun, lambda u: 0.034 - 0.014 * u, Vector((1, 0, 0)), CASE, HIPW("l"))
+        # окантовка по переднему краю
+        sweep("bowcase_trim", [p + fwd * (wfun(k / K) / 2) for k, p in enumerate(pts)], lambda u: 0.012, lambda u: 0.038 - 0.014 * u, Vector((1, 0, 0)), FIT, HIPW("l"))
+        for k in range(3):
+            o = prim("sphere", pts[2 + k * 4] + Vector((0.02, 0, 0)), (0.006, 0.016, 0.016)); piece(o, "pelvis", FIT)
+        # плечо лука: из горловины вверх-назад, на конце загнутый вперёд «рог»
+        b0 = top_ + fwd * 0.07
+        limb = [b0 + Vector((0, 0.03 * u, 0.3 * u)) + Vector((0, 0.06 * u * u, 0)) for u in [k / 6 for k in range(7)]]
+        ear = [limb[-1] + Vector((0, -0.05 * u, 0.06 * u - 0.02 * u * u)) for u in [k / 4 for k in range(1, 5)]]
+        sweep("bow_limb", limb + ear, lambda u: 0.022 - 0.01 * u, lambda u: 0.016 - 0.006 * u, Vector((1, 0, 0)), flat("gear_bow", (0.3, 0.17, 0.08), 0.55), HIPW("l"))
+    elif pr == "sack":       # мешок на спине: пузатый, перехвачен у горловины верёвкой
         s3 = rig.matrix_world @ rig.data.bones["spine_03"].head_local
-        o = prim("sphere", (s3.x, s3.y + 0.24, s3.z - 0.05), (0.26, 0.17, 0.3)); piece(o, "spine_03", flat("sack", (0.72, 0.62, 0.42), 1.0))
+        SK = tex_mat("sack", LINEN, 0.95)
+        prof = [(0.0, -0.22), (0.55, -0.2), (0.85, -0.12), (1.0, 0.0), (0.95, 0.1), (0.7, 0.17), (0.35, 0.21), (0.28, 0.23), (0.45, 0.27), (0.0, 0.29)]
+        o = lathe("sack", [(f_, z_) for f_, z_ in prof], s3.x, s3.y + 0.21, 0.19, 0.13, s3.z - 0.02, SK, N=24)
+        o.vertex_groups.clear(); rigged(o, {"spine_03": 1.0})
+        rod("sack_rope", Vector((s3.x - 0.12, s3.y + 0.05, s3.z + 0.18)), Vector((s3.x + 0.12, s3.y + 0.05, s3.z + 0.18)), 0.008, LEATH, {"spine_03": 1.0})
 print("BUILT", KIND)
 
 if PREVIEW:
@@ -415,6 +569,58 @@ if EXPORT:
             TargetService.bake_targets(o)
             if o.data.shape_keys:
                 for kb in list(o.data.shape_keys.key_blocks): o.shape_key_remove(kb)
+    # ---------- лицо: разные черты, моргание, губы (формы MakeHuman, CC0) ----------
+    # В каждой модели — три формы лица (нос, скулы, подбородок, разрез глаз) и формы «моргнуть» и «открыть рот».
+    # В игре каждая фигура получает свою смесь форм — двух одинаковых лиц нет; глаза моргают, говорящий шевелит губами.
+    FACE = not LOD and C.get("faces", True)
+    if FACE:
+        import bl_ext.user_default.mpfb as _mp
+        TROOT = os.path.join(os.path.dirname(_mp.__file__), "data", "targets")
+        eth = "asian" if C["race"]["asian"] >= 0.5 else "caucasian"
+        def mixkey(name, parts):
+            ks = []
+            for rel, w in parts:
+                k = TargetService.load_target(body, os.path.join(TROOT, rel), weight=w, name="t_" + os.path.basename(rel)); ks.append(k)
+            body.shape_key_add(name=name, from_mix=True)
+            for k in ks: body.shape_key_remove(k)
+            body.data.shape_keys.key_blocks[name].value = 0.0
+        if not body.data.shape_keys: body.shape_key_add(name="Basis")
+        mixkey("face_a", [("nose/nose-hump-incr.target.gz", 0.7), ("nose/nose-scale-horiz-incr.target.gz", 0.5), ("chin/chin-width-incr.target.gz", 0.6),
+                          ("head/head-square.target.gz", 0.5), ("cheek/l-cheek-bones-incr.target.gz", 0.6), ("cheek/r-cheek-bones-incr.target.gz", 0.6)])
+        mixkey("face_b", [("nose/nose-scale-vert-incr.target.gz", 0.6), ("nose/nose-point-down.target.gz", 0.5), ("chin/chin-prominent-incr.target.gz", 0.6),
+                          ("head/head-oval.target.gz", 0.6), ("cheek/l-cheek-volume-decr.target.gz", 0.6), ("cheek/r-cheek-volume-decr.target.gz", 0.6)])
+        mixkey("face_c", [("nose/nose-flaring-incr.target.gz", 0.7), ("nose/nose-scale-depth-decr.target.gz", 0.5), ("chin/chin-height-decr.target.gz", 0.5),
+                          ("head/head-round.target.gz", 0.6), ("head/head-fat-incr.target.gz", 0.4), ("eyes/l-eye-height2-decr.target.gz", 0.5), ("eyes/r-eye-height2-decr.target.gz", 0.5)])
+        mixkey("blink", [(f"expression/units/{eth}/eye-left-closure.target.gz", 1.0), (f"expression/units/{eth}/eye-right-closure.target.gz", 1.0)])
+        mixkey("mouth", [(f"expression/units/{eth}/mouth-open.target.gz", 0.55)])
+        FACE_KEYS = ["face_a", "face_b", "face_c", "blink", "mouth"]
+        # скрытое под одеждой тело (маски MPFB) удаляем вершинами: с формами модификаторы применить нельзя
+        masks = [m for m in body.modifiers if m.type == "MASK"]
+        gone = set()
+        for m in masks:
+            vg = body.vertex_groups.get(m.vertex_group)
+            if not vg: continue
+            inside = {v.index for v in body.data.vertices if any(g.group == vg.index and g.weight > 0.5 for g in v.groups)}
+            # маска с «инверсией» прячет свою группу; без инверсии — оставляет только её (так MPFB прячет вспомогательную сетку)
+            gone |= inside if m.invert_vertex_group else {v.index for v in body.data.vertices} - inside
+        for m in masks: body.modifiers.remove(m)
+        bm = bmesh.new(); bm.from_mesh(body.data)
+        bm.verts.ensure_lookup_table(); bmesh.ops.delete(bm, geom=[bm.verts[i] for i in gone], context="VERTS"); bm.to_mesh(body.data); bm.free()
+        print("FACE keys on body; removed hidden verts", len(gone))
+        # брови, ресницы, борода и усы повторяют лицо: формы переносим привязкой к поверхности тела
+        for o in [o for o in bpy.data.objects if o.type == "MESH" and o is not body and any(k in o.name.lower() for k in ("eyebrow", "eyelash", "beard", "moustache"))]:
+            bpy.context.view_layer.objects.active = o
+            sd = o.modifiers.new("sd", "SURFACE_DEFORM"); sd.target = body
+            while o.modifiers[0].name != "sd": o.modifiers.move(o.modifiers.find("sd"), 0)
+            with bpy.context.temp_override(object=o, active_object=o): bpy.ops.object.surfacedeform_bind(modifier="sd")
+            if not o.data.shape_keys: o.shape_key_add(name="Basis")
+            for kn in FACE_KEYS:
+                body.data.shape_keys.key_blocks[kn].value = 1.0
+                with bpy.context.temp_override(object=o, active_object=o): bpy.ops.object.modifier_apply_as_shapekey(keep_modifier=True, modifier="sd")
+                o.data.shape_keys.key_blocks[-1].name = kn
+                body.data.shape_keys.key_blocks[kn].value = 0.0
+            o.modifiers.remove(o.modifiers["sd"])
+            print("FACE keys ->", o.name)
     # бюджет как у прежних моделей толпы (~26 тыс. треугольников): тело и халат упрощаем
     def tris(o): return sum(len(p.vertices) - 2 for p in o.data.polygons)
     if LOD:   # мелочь вдали не видна
@@ -426,7 +632,7 @@ if EXPORT:
     meshes = [o for o in bpy.data.objects if o.type == "MESH"]
     total = sum(tris(o) for o in meshes); budget = 3500 if LOD else 24000
     if total > budget:
-        big = [o for o in meshes if tris(o) > (200 if LOD else 3000)]; rest = total - sum(tris(o) for o in big)
+        big = [o for o in meshes if tris(o) > (200 if LOD else 3000) and not o.data.shape_keys]; rest = total - sum(tris(o) for o in big)
         ratio = max(0.04 if LOD else 0.2, (budget - rest) / max(1, sum(tris(o) for o in big)))
         for o in big:
             d = o.modifiers.new("dec", "DECIMATE"); d.ratio = ratio
@@ -450,7 +656,7 @@ if EXPORT:
             if img.size[0] > 256: img.scale(256, 256)
         print("LOD tris", tris(body), "materials", len(body.data.materials))
     out = os.path.join(OUT, KIND + ("_lod.glb" if LOD else ".glb"))
-    bpy.ops.export_scene.gltf(filepath=out, export_format="GLB", export_apply=True, export_skins=True, export_animations=False, export_morph=False,
+    bpy.ops.export_scene.gltf(filepath=out, export_format="GLB", export_apply=True, export_skins=True, export_animations=False, export_morph=not LOD, export_morph_normal=False,
                               export_image_format="WEBP", export_image_quality=82,
                               export_draco_mesh_compression_enable=True, export_draco_mesh_compression_level=6)
     print("EXPORTED", out, os.path.getsize(out))

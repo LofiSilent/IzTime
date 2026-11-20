@@ -42,8 +42,9 @@ const pick = (r, arr) => arr[Math.floor(r() * arr.length)];
 // Палитры: имя материала в .glb -> варианты цвета. Всё — художественная реконструкция.
 export const PAL = {
   citizen: {
+    shirt: [0xd8ccb4, 0xc8b89a, 0xb8a888], 
     tunic: [0xeadfc8, 0x6a8a9a, 0x8f9a6a, 0xa8553a, 0x5f7a4f, 0x7a4f6a, 0xc08a3a, 0x4d6a8c],
-    trousers: [0x8a7a5c, 0x6b5a3c, 0x7a6a52, 0x5a4a3a], headcloth: [0xb8472f, 0xe9dfc6, 0x3d6a8c, 0x7a8a4a, 0xcdbf9d],
+    trousers: [0x8a7a5c, 0x6b5a3c, 0x7a6a52, 0x5a4a3a], headcloth: [0xb8472f, 0xe9dfc6, 0x3d6a8c, 0x7a8a4a, 0xcdbf9d], turban: [0xe9dfc6, 0xcdbf9d, 0xb8472f, 0x3d6a8c, 0x7a8a4a],
     belt: [0x6b4a2b, 0x8a6a3a], hair: [0x2b1d12, 0x3a2616, 0x1a120c, 0x5a3a20], skin: [0xffffff, 0xf3dcc4, 0xe4c2a2, 0xd2a888],
   },
   citizenF: {
@@ -51,22 +52,27 @@ export const PAL = {
     hair: [0x1f140c, 0x2b1d12, 0x4a2c18], belt: [0xc79a42, 0x8a6a3a], skin: [0xffffff, 0xf3dcc4, 0xe4c2a2, 0xd2a888],
   },
   merchant: {
+    shirt: [0xe0d6c0, 0xc8b89a], 
     tunic: [0x2d7a5a, 0x7a2d3a, 0x2d5a8a, 0x8a6a2d, 0x5a2d7a], turban: [0xe9dfc6, 0xb8472f, 0x3d6a8c],
     trousers: [0x6b5a3c, 0x4a3a2a], hair: [0x1a120c, 0x2b1d12], skin: [0xffffff, 0xe8c9a8, 0xd2a888, 0xb98c68],
   },
   defender: {
+    shirt: [0x8a7a62, 0x6a5a48], 
     tunic: [0x4d6fa8, 0x3d5a8a, 0x5a7aa8, 0x6a7a8a], helmet: [0x8b8f96, 0x7d8189, 0x9a9ea5], shield: [0xb0452f, 0xc79a42, 0x4d6fa8, 0x8a2f2f],
     trousers: [0x3a3d4a, 0x4a4a52], hair: [0x2b1d12, 0x1a120c], skin: [0xffffff, 0xf3dcc4, 0xe4c2a2],
   },
   attacker: {
+    shirt: [0x6a5a48, 0x5a4a3a, 0x7a6a52], 
     tunic: [0x8c2f2a, 0x6a2a24, 0x7a3a2a, 0x9a4a2a], hat: [0x8c2f2a, 0x5a3b2a, 0x3b3b44], fur: [0x6b4c32, 0x4a3426, 0x8a6a4a],
     trousers: [0x3b2a22, 0x2b2118], hair: [0x120d0a, 0x1a120c], skin: [0xffffff, 0xe8c9a8, 0xd2a888, 0xb98c68],
   },
   attackerH: {
-    tunic: [0x5a3b2a, 0x3b3b44, 0x6a3a2a, 0x2f3a44], vest: [0x6b6f76, 0x5a5d64, 0x7a6a4a], helm: [0x7d8189, 0x6a6e75, 0x8a7a52],
+    shirt: [0x6a5a48, 0x5a4a3a], 
+    // по миниатюрам альбомов Дица (приглушённо): пластины — светлая сталь, голубые и розоватые шнуры; халаты розовые, синие, охристые
+    tunic: [0xa8645a, 0x5e7390, 0xa8844a, 0x7a7a50, 0x8a5a6a], vest: [0xa4adb8, 0x96a2b2, 0xaea29c, 0xa29a88], helm: [0xd4d8de, 0xc6cbd2], helm_rim: [0xa6aeb8, 0x8f9aa8],
     trousers: [0x2b2118, 0x3b2a22], hair: [0x1a120c, 0x2b1d12], skin: [0xffffff, 0xf3dcc4, 0xd2a888],
   },
-  porter: { tunic: [0x6f7a5a, 0x7a6a4a, 0x5a6a7a], headcloth: [0xcdbf9d, 0xb8a47a], trousers: [0x6b5a3c], skin: [0xffffff, 0xd2a888, 0xb98c68] },
+  porter: { shirt: [0xb8a888, 0xa89878],  tunic: [0x6f7a5a, 0x7a6a4a, 0x5a6a7a], headcloth: [0xcdbf9d, 0xb8a47a], turban: [0xcdbf9d, 0xb8a47a, 0xe0d4b8], trousers: [0x6b5a3c], skin: [0xffffff, 0xd2a888, 0xb98c68] },
   // --- «Қазақ хандығы»: цвета условные, нужны, чтобы различать фигуры; портретов ханов не сохранилось ---
   nomad: { tunic: [0x7a5a3a, 0x5a6a4a, 0x4a5a7a, 0x8a6a3a, 0x6a3a2a, 0x3f5a52], hat: [0x5a3b2a, 0x3b3b44, 0x6a4a2a], fur: [0x6b4c32, 0x4a3426, 0x8a6a4a] },
   sarbaz: { tunic: [0x4a5a7a, 0x5a4a3a, 0x3f4f5f], helm: [0x7d8189, 0x6b6f76], vest: [0x6b6f76, 0x5a5e66] },
@@ -362,6 +368,30 @@ function clusterLOD(geo, cells = 40) {
   return lod;
 }
 
+// Лицо: у новых моделей есть формы «face_a/b/c» (черты), «blink» и «mouth». Каждой фигуре — своя смесь черт
+// (двух одинаковых лиц нет), глаза моргают раз в 2–6 с, говорящий шевелит губами.
+function setupFace(inst, obj, r) {
+  const ms = [];
+  obj.traverse((o) => { if (o.isMesh && o.morphTargetDictionary && 'blink' in o.morphTargetDictionary) ms.push(o); });
+  if (!ms.length) return;
+  const w = [r(), r(), r()], k = (0.7 + 0.6 * r()) / Math.max(0.4, w[0] + w[1] + w[2]);
+  for (const m of ms) {
+    const d = m.morphTargetDictionary;
+    ['face_a', 'face_b', 'face_c'].forEach((n, i) => { if (n in d) m.morphTargetInfluences[d[n]] = Math.min(1, w[i] * k); });
+  }
+  inst.face = { ms, blinkT: 0.5 + r() * 4, ph: -1, mt: r() * 10 };
+}
+function updateFace(inst, dt) {
+  const F = inst.face;
+  if (!F || dt <= 0) return;
+  F.blinkT -= dt;
+  if (F.blinkT <= 0) { F.ph = 0; F.blinkT = 2 + Math.random() * 4.5; }
+  let b = 0;
+  if (F.ph >= 0) { F.ph += dt; const u = F.ph / 0.17; b = u < 1 ? Math.sin(u * Math.PI) : 0; if (u >= 1) F.ph = -1; }
+  let mo = 0;
+  if (inst.talking > 0) { inst.talking -= dt; F.mt += dt; mo = 0.15 + 0.6 * Math.abs(Math.sin(F.mt * 10.5)) * (0.55 + 0.45 * Math.sin(F.mt * 3.3)); }
+  for (const m of F.ms) { const d = m.morphTargetDictionary; m.morphTargetInfluences[d.blink] = b; if ('mouth' in d) m.morphTargetInfluences[d.mouth] = mo; }
+}
 function ownMaterials(obj) {
   const mats = [];
   obj.traverse((o) => {
@@ -623,6 +653,7 @@ export async function buildCast(story, group) {
         if (RETARGET.has(spec.model)) { inst.rtModel = spec.model; inst.rtSrcScene = src.scene; obj.traverse((o) => { if (!inst.rtMesh && o.isSkinnedMesh) inst.rtMesh = o; }); }
         recolor(obj, PAL[spec.pal], r);
         inst.mats = ownMaterials(obj);
+        setupFace(inst, obj, r);
         if (lodSrc && inst.rtMesh) attachFarLOD(inst, obj, lodSrc);
         shadows(obj);
         obj.traverse((o) => { if (o.isMesh) o.frustumCulled = true; });
@@ -901,6 +932,7 @@ export async function buildCast(story, group) {
           }
           const d2 = camPos.distanceToSquared(inst.wrapper.position);
           detailLOD(inst, d2);
+          if (inst.face && d2 < 30 * 30) updateFace(inst, dt);
           inst.skip += dt;
           const every = d2 > 150 * 150 ? 0.2 : d2 > 90 * 90 ? 0.066 : d2 > 50 * 50 ? 0.033 : 0;   // реже 15 кадров/с на средней дистанции движение выглядело как мелкие подёргивания
           if (inst.skip >= every) {

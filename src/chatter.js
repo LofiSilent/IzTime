@@ -89,6 +89,7 @@ export function createChatter(story, cast, box, camera, viewport, scene) {
             const d = i.wrapper.position.distanceTo(camPos);
             if (d < dist) { dist = d; best = i; }
           }
+          g.best = best;
           if (best && dist < NEAR) {
             head.copy(best.wrapper.position); head.y += (g.lift ?? 2.05) * best.wrapper.scale.y;
             (g.headPos ||= new THREE.Vector3()).copy(head);
@@ -112,6 +113,7 @@ export function createChatter(story, cast, box, camera, viewport, scene) {
         g.el.style.opacity = fall(g.pos[2], NEAR).toFixed(2);
         if (g.sprite) { g.sprite.position.copy(g.headPos); g.sprite.material.transparent = true; g.sprite.material.opacity = fall(g.pos[2], NEAR); g.el.style.display = vr ? 'none' : ''; }
         if (playing) g.until -= dt;
+        if (g.best) g.best.talking = 0.25;   // говорящий шевелит губами, пока видна его реплика
         if (g.until <= 0) { hide(g); g.next = 1.6 + Math.random() * 3.2; }
       } else if (playing) {
         g.next -= dt;
