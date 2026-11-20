@@ -48,6 +48,16 @@ TYPES = {
     "attacker_h": dict(g=M_, age=0.45, muscle=0.7, weight=0.55, race=race(0.9), skin="middleage_asian_male", tint=(0.84, 0.72, 0.6),
                        hair=None, beard=["rehmanpolanski_moustache_viking", "rehmanpolanski_beard_viking"], hem="knee", trousers=True, head="mongol_helm",
                        armor="vest", props=["quiver", "scabbard", "bowcase"]),
+    # ГЕРОИ (облик — реконструкция; прижизненных изображений нет)
+    # Карача-хаджиб — придворный чин хорезмшаха: высокий шарбуш с золотой бляхой спереди (как у сановников на керамике
+    # и миниатюрах сельджукско-хорезмийского времени), богатый халат с тиразом, пояс с бляхами, сабля
+    "karacha": dict(g=M_, age=0.68, muscle=0.55, weight=0.62, race=race(0.55), skin="middleage_asian_male", tint=(0.86, 0.76, 0.68),
+                    hair="short02", beard=["rehmanpolanski_beard_viking", "rehmanpolanski_moustache_viking"], hem="ankle", head="sharbush",
+                    tiraz=True, plaques=True, props=["scabbard"]),
+    # Чагатай и Угэдэй — сыновья Чингиз-хана в походе: доспех до колен с позолотой, шлем с золотым венцом и султаном
+    "prince": dict(g=M_, age=0.5, muscle=0.62, weight=0.55, race=race(0.92), skin="middleage_asian_male", tint=(0.86, 0.75, 0.64),
+                   hair=None, beard=["rehmanpolanski_moustache_viking", "rehmanpolanski_beard_viking"], hem="knee", trousers=True, head="mongol_helm",
+                   armor="vest", plaques=True, cape=True, props=["quiver", "scabbard", "bowcase"]),
 }
 C = TYPES[KIND]
 
@@ -289,7 +299,7 @@ cx = sum(p.x for p in ring_pts) / len(ring_pts); cy = sum(p.y for p in ring_pts)
 rx = max(abs(p.x - cx) for p in ring_pts) + 0.014; ry = max(abs(p.y - cy) for p in ring_pts) + 0.014
 crown_h = top - band_z + 0.02
 H = C["head"]
-covered = H in ("headcloth", "turban", "hat_fur", "helmet", "mongol_helm")
+covered = H in ("headcloth", "turban", "hat_fur", "helmet", "mongol_helm", "sharbush")
 if H == "headcloth":         # небольшая намотанная чалма-дастар с концом, свисающим за спину (вместо плоской «шапочки»)
     T = tex_mat("headcloth", LINEN, 0.95)
     bm_ = bmesh.new(); uvl = bm_.loops.layers.uv.new("UV"); ROWS, SEG = 22, 56; grid = []
@@ -378,6 +388,19 @@ elif H == "hat_fur":         # монгольская шапка по миниа
         o = bpy.data.objects.new("hair_loop", me); bpy.context.collection.objects.link(o); me.materials.append(HAIR)
         for p_ in me.polygons: p_.use_smooth = True
         rigged(o, {"head": 1.0})
+elif H == "sharbush":       # шарбуш: высокая шапка с меховой опушкой, спереди — треугольная золотая бляха
+    FELT = tex_mat("hat", os.path.join(GTEX, "felt_col.png"), 0.95)
+    lathe("hat", [(1.0, 0.0), (1.0, crown_h * 0.4), (0.98, crown_h * 0.9), (0.92, crown_h * 1.45), (0.8, crown_h * 1.85), (0.55, crown_h * 2.05), (0.0, crown_h * 2.12)],
+          cx, cy, rx * 1.0, ry * 1.0, band_z, FELT)
+    lathe("hat_brim", [(1.0, -0.006), (1.09, 0.0), (1.12, 0.03), (1.1, 0.055), (1.03, 0.06)], cx, cy, rx, ry, band_z, tex_mat("fur", os.path.join(GTEX, "fur_col.png"), 1.0))
+    GOLDP = flat("plaque", (0.8, 0.62, 0.25), 0.3, 0.9)
+    fy = cy - ry * 1.02                                                  # перёд шапки (лицо смотрит в −Y)
+    bm_ = bmesh.new(); tri = [bm_.verts.new(v) for v in ((cx - 0.045, fy - 0.004, band_z + 0.05), (cx + 0.045, fy - 0.004, band_z + 0.05), (cx, fy + 0.012, band_z + crown_h * 1.6))]
+    bm_.faces.new(tri); me = bpy.data.meshes.new("sharbush_plate"); bm_.to_mesh(me); bm_.free()
+    o = bpy.data.objects.new("sharbush_plate", me); bpy.context.collection.objects.link(o); me.materials.append(GOLDP)
+    o.modifiers.new("solid", "SOLIDIFY").thickness = 0.004
+    rigged(o, {"head": 1.0})
+    o = prim("sphere", (cx, fy - 0.006, band_z + crown_h * 0.9), (0.012, 0.006, 0.012)); piece(o, "head", flat("gem", (0.5, 0.05, 0.08), 0.2, 0.2))
 elif H == "helmet":          # кипчакский сфероконический шлем со шпилем и кольчужная бармица
     ST = tex_mat("helmet", os.path.join(GTEX, "steel_col.png"), 0.35, 0.8)
     # по размеру головы: обод плотно над бровями, бармица короткая и почти без раструба (раньше — «ведро» до плеч)
@@ -460,6 +483,20 @@ if C.get("armor"):
     bmesh.ops.delete(bm_, geom=drop, context="VERTS"); bm_.to_mesh(cl.data); bm_.free()
     if C["armor"] == "vest":   # доспех застёгнут: под вырезом халата — пластины, а не голая грудь
         skin_patch("chestguard", lambda p, n: p.y < 0.02 and sh_z - 0.3 < p.z < sh_z + 0.02 and abs(p.x) < 0.13 and n.y < -0.2, 0.03, LAM)
+
+if C.get("cape"):            # знак сана: шёлковый плащ на плечах и спине, до колен, поверх доспеха
+    neck = rig.matrix_world @ rig.data.bones["neck_01"].head_local
+    def capef(p, n):
+        if p.z > neck.z + 0.02 or p.z < 0.5: return False
+        if p.y > 0.0: return abs(p.x) < 0.3                                         # спина
+        return p.z > sh_z - 0.08 and abs(p.x) > 0.06 and abs(p.x) < 0.3              # плечи спереди
+    cp = skin_patch("cape", capef, 0.075, tex_mat("cape", os.path.join(GTEX, "kaftan_col.png"), 0.6))
+    bm = bmesh.new(); bm.from_mesh(cp.data)
+    for _ in range(4): bmesh.ops.smooth_vert(bm, verts=bm.verts, factor=0.5, use_axis_x=True, use_axis_y=True, use_axis_z=True)
+    bnd = [v for v in bm.verts if v.is_boundary]
+    for _ in range(10): bmesh.ops.smooth_vert(bm, verts=bnd, factor=0.6, use_axis_x=True, use_axis_y=True, use_axis_z=True)
+    bm.to_mesh(cp.data); bm.free()
+    for p_ in cp.data.polygons: p_.use_smooth = True
 
 # ---------- снаряжение: формы по миниатюрам и находкам ----------
 LEATH = flat("gear_leather", (0.22, 0.13, 0.07), 0.6)

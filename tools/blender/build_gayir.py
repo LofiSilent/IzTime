@@ -437,6 +437,38 @@ if "export" in args:
             TargetService.bake_targets(o)
             if o.data.shape_keys:
                 for kb in list(o.data.shape_keys.key_blocks): o.shape_key_remove(kb)
+    # моргание и губы (формы MakeHuman, CC0): в игре Гайр-хан моргает и шевелит губами, когда говорит
+    import bmesh, bl_ext.user_default.mpfb as _mp
+    TROOT = os.path.join(os.path.dirname(_mp.__file__), "data", "targets", "expression", "units", "asian")
+    body.shape_key_add(name="Basis")
+    def mixkey(name, parts):
+        ks = [TargetService.load_target(body, os.path.join(TROOT, rel), weight=w, name="t_" + rel) for rel, w in parts]
+        body.shape_key_add(name=name, from_mix=True)
+        for k in ks: body.shape_key_remove(k)
+        body.data.shape_keys.key_blocks[name].value = 0.0
+    mixkey("blink", [("eye-left-closure.target.gz", 1.0), ("eye-right-closure.target.gz", 1.0)])
+    mixkey("mouth", [("mouth-open.target.gz", 0.55)])
+    masks = [m for m in body.modifiers if m.type == "MASK"]; gone = set()
+    for m in masks:
+        vg = body.vertex_groups.get(m.vertex_group)
+        if not vg: continue
+        inside = {v.index for v in body.data.vertices if any(g.group == vg.index and g.weight > 0.5 for g in v.groups)}
+        gone |= inside if m.invert_vertex_group else {v.index for v in body.data.vertices} - inside
+    for m in masks: body.modifiers.remove(m)
+    bm = bmesh.new(); bm.from_mesh(body.data); bm.verts.ensure_lookup_table()
+    bmesh.ops.delete(bm, geom=[bm.verts[i] for i in gone], context="VERTS"); bm.to_mesh(body.data); bm.free()
+    for o in [o for o in bpy.data.objects if o.type == "MESH" and o is not body and any(k in o.name.lower() for k in ("eyebrow", "eyelash", "beard", "moustache"))]:
+        sd = o.modifiers.new("sd", "SURFACE_DEFORM"); sd.target = body
+        while o.modifiers[0].name != "sd": o.modifiers.move(o.modifiers.find("sd"), 0)
+        with bpy.context.temp_override(object=o, active_object=o): bpy.ops.object.surfacedeform_bind(modifier="sd")
+        if not o.data.shape_keys: o.shape_key_add(name="Basis")
+        for kn in ("blink", "mouth"):
+            body.data.shape_keys.key_blocks[kn].value = 1.0
+            with bpy.context.temp_override(object=o, active_object=o): bpy.ops.object.modifier_apply_as_shapekey(keep_modifier=True, modifier="sd")
+            o.data.shape_keys.key_blocks[-1].name = kn
+            body.data.shape_keys.key_blocks[kn].value = 0.0
+        o.modifiers.remove(o.modifiers["sd"])
+    print("FACE keys: blink, mouth")
     # имена костей как у нашей библиотеки анимаций (Head, root)
     for b in rig.data.bones:
         if b.name == "head": b.name = "Head"
@@ -448,7 +480,7 @@ if "export" in args:
     rig.name = "Armature"
     out_glb = os.path.join(OUT, "gayir_war.glb" if WAR else "gayir_roof.glb" if ROOF else "gayir.glb")
     bpy.ops.export_scene.gltf(filepath=out_glb, export_format="GLB", export_apply=True, export_skins=True,
-                              export_animations=False, export_morph=False, export_image_format="WEBP", export_image_quality=85,
+                              export_animations=False, export_morph=True, export_morph_normal=False, export_image_format="WEBP", export_image_quality=85,
                               export_draco_mesh_compression_enable=True, export_draco_mesh_compression_level=6)
     print("EXPORTED", out_glb, os.path.getsize(out_glb))
 print("DONE")

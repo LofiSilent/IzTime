@@ -276,7 +276,7 @@ const actors = [
     path: [[236, 1.0, 12], [276, 1.0, -46]], clip: 'Walk_Loop', idle: 'Idle_Loop', appear: true, vanish: true },
   { id: 'gayirPlaza', kind: 'character', model: 'gayir', pal: 'gayir', count: 1, seed: 1, faceTo: [1.0, 7.6],
     path: [[0, -0.9, 8.8]], clip: 'Idle_Talking_Loop', idle: 'Idle_Talking_Loop', vis: [250, 266] },
-  { id: 'karachaPlaza', kind: 'character', model: 'defender', pal: 'karacha', count: 1, seed: 2, faceTo: [-0.9, 8.8],
+  { id: 'karachaPlaza', kind: 'character', model: 'karacha', pal: 'karacha', count: 1, seed: 2, faceTo: [-0.9, 8.8],
     path: [[0, 1.0, 7.6]], clip: 'Idle_Talking_Loop', idle: 'Idle_Talking_Loop', vis: [250, 266] },
 
   // ===== конница идёт на скаку впереди пеших колонн (облик коней и всадников — реконструкция) =====
@@ -296,9 +296,9 @@ const actors = [
   ...clusters.map(([cx, cz], ci) => ({ id: `campFire${ci}`, kind: 'character', model: ci % 2 ? 'attacker' : 'attacker_h', pal: ci % 2 ? 'attacker' : 'attackerH',
     count: 5, scatter: 2.6, seed: 80 + ci, faceTo: [cx, cz + 2], path: [[0, cx, cz + 2]], clip: ci % 2 ? 'Crouch_Idle_Loop' : 'Idle_Talking_Loop', idle: ci % 2 ? 'Crouch_Idle_Loop' : 'Idle_Talking_Loop', vis: [364, 700] })),
   // царевичи Чагатай и Угэдэй (облик — допущение)
-  { id: 'princes', kind: 'character', model: 'noble', pal: 'prince', count: 2, cols: 2, spacing: 2.4, jitter: 0, seed: 88, faceTo: [0, 455],
+  { id: 'princes', kind: 'character', model: 'prince', pal: 'prince', count: 2, cols: 2, spacing: 2.4, jitter: 0, seed: 88, faceTo: [0, 455],
     path: [[0, 0, 462.5]], clip: 'Idle_Talking_Loop', idle: 'Idle_Talking_Loop', vis: [350, 440] },
-  { id: 'princesJudge', kind: 'character', model: 'noble', pal: 'prince', count: 2, cols: 2, spacing: 2.4, jitter: 0, seed: 88, faceTo: [0, 455],
+  { id: 'princesJudge', kind: 'character', model: 'prince', pal: 'prince', count: 2, cols: 2, spacing: 2.4, jitter: 0, seed: 88, faceTo: [0, 455],
     path: [[0, 0, 462.5]], clip: 'Idle_Loop', idle: 'Idle_Loop', vis: [700, 745] },
   { id: 'tentGuards', kind: 'character', model: 'attacker_h', pal: 'attackerH', count: 6, cols: 6, spacing: 3.2, jitter: 0.3, seed: 89, faceTo: [0, 456],
     path: [[0, 0, 465.5]], clip: 'Sword_Idle', idle: 'Sword_Idle', vis: [700, 745] },
@@ -320,13 +320,13 @@ const actors = [
   // ===== совет: Карача предлагает сдать город, Гайр-хан отказывает =====
   { id: 'gayirCouncil', kind: 'character', model: 'gayir', pal: 'gayir', count: 1, seed: 1, faceTo: [1.0, 7.6],
     path: [[0, -0.9, 8.8]], clip: 'Idle_Talking_Loop', idle: 'Idle_Talking_Loop', vis: [558, 616] },
-  { id: 'karachaCouncil', kind: 'character', model: 'defender', pal: 'karacha', count: 1, seed: 2, faceTo: [-0.9, 8.8],
+  { id: 'karachaCouncil', kind: 'character', model: 'karacha', pal: 'karacha', count: 1, seed: 2, faceTo: [-0.9, 8.8],
     path: [[0, 1.0, 7.6, 'Idle_Talking_Loop'], [603, 1.0, 7.6], [614, 4, -6]], clip: 'Walk_Loop', idle: 'Idle_Talking_Loop', vis: [558, 616] },
   { id: 'officers', kind: 'character', model: 'defender', pal: 'defender', count: 4, scatter: 2.0, seed: 4, faceTo: [0, 8.2],
     path: [[0, 0, 11.5]], clip: 'Idle_Loop', idle: 'Idle_Loop', vis: [558, 630] },
 
   // ===== ночь: Карача уходит через ворота Суфи-хане, монголы входят через них же =====
-  { id: 'karachaOut', kind: 'character', model: 'defender', pal: 'karacha', count: 1, seed: 2,
+  { id: 'karachaOut', kind: 'character', model: 'karacha', pal: 'karacha', count: 1, seed: 2,
     path: [[630, 0, 0], [652, 0, 66, 'Idle_Loop'], [700, 0, 66]], clip: 'Walk_Loop', idle: 'Idle_Loop', appear: true, vis: [630, 700] },
   { id: 'karachaTroops', kind: 'character', model: 'defender', pal: 'karachaT', count: 24, cols: 4, spacing: 1.4, jitter: 0.3, seed: 46, lag: 0.4,
     path: [[632, 0, -8], [656, 0, 60, 'Idle_Loop'], [700, 0, 60]], clip: 'Walk_Loop', idle: 'Idle_Loop', appear: true, vis: [632, 700] },
@@ -347,7 +347,7 @@ const actors = [
     path: [[658, 0, 110], [680, 0, 26], [698, 0, -8, 'Sword_Idle'], [745, 0, -8]], clip: 'Jog_Fwd_Loop', idle: 'Sword_Idle', appear: true, vis: [658, 815] },
 
   // ===== суд над Карачой у ставки (казнь не показывается) =====
-  { id: 'karachaJudged', kind: 'character', model: 'defender', pal: 'karacha', count: 1, seed: 2, faceTo: [0, 468],
+  { id: 'karachaJudged', kind: 'character', model: 'karacha', pal: 'karacha', count: 1, seed: 2, faceTo: [0, 468],
     path: [[0, 0, 457]], clip: 'Crouch_Idle_Loop', idle: 'Crouch_Idle_Loop', vis: [700, 745] },
   { id: 'karachaOfficers', kind: 'character', model: 'defender', pal: 'karachaT', count: 4, cols: 4, spacing: 1.3, jitter: 0.1, seed: 49, faceTo: [0, 468],
     path: [[0, 0, 454.5]], clip: 'Crouch_Idle_Loop', idle: 'Crouch_Idle_Loop', vis: [700, 745] },

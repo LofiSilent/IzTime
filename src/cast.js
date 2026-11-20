@@ -96,10 +96,11 @@ export const PAL = {
   elder: { tunic: [0x3d5a7a, 0x5a3a2a, 0x4a5a3a], headcloth: [0xe9dfc6, 0xcdbf9d], skin: [0xffffff, 0xe4c2a2] },
   // отдельные действующие лица (одежда — реконструкция)
   gayir: { tunic: [0x1f4a3a], hat: [0x5a1f2a], hair: [0x1a120c], skin: [0xf3dcc4] },
-  karacha: { tunic: [0x7a2a2a], helmet: [0xb08a3a], shield: [0x7a2a2a], trousers: [0x3a2a2a], hair: [0x1a120c], skin: [0xe4c2a2] },
+  // Карача-хаджиб: придворный халат цвета марены с золотым тиразом, тёмно-красный шарбуш (модель karacha)
+  karacha: { tunic: [0x6a1f22], hat: [0x4a1418], fur: [0x5a4232], shirt: [0xd8ccb4], trousers: [0x3a2a2a], hair: [0x1a120c], skin: [0xe4c2a2] },
   karachaT: { tunic: [0x8a3a2a, 0x7a2a2a, 0x9a4a3a], helmet: [0x8b8f96, 0x7d8189], shield: [0x7a2a2a, 0xc79a42], trousers: [0x3a2a2a], hair: [0x1a120c], skin: [0xffffff, 0xe4c2a2] },
-  // царевичи — в длинных халатах и меховых шапках (модель noble; облик — реконструкция)
-  prince: { tunic: [0x1f2f5a, 0x4a1f2a], hat: [0x3a2a1c], trousers: [0x2b2118], belt: [0xc79a42], hair: [0x120d0a], skin: [0xe8c9a8] },
+  // Чагатай и Угэдэй (модель prince): доспех с позолотой, позолоченный шлем; халаты — синий и тёмно-красный шёлк
+  prince: { cape: [0x1a2a5a, 0x5a1a22], tunic: [0x1f2f5a, 0x4a1f2a], vest: [0xd8c08a, 0xcdb27a], helm: [0xe0c27a, 0xd6b46c], helm_rim: [0xb8a888], trousers: [0x2b2118], hair: [0x120d0a], skin: [0xe8c9a8, 0xd8b896] },
   plunder: { tunic: [0x8c2f2a, 0x6a2a24, 0x5a3b2a], headcloth: [0x3b3b44, 0x5a3b2a], trousers: [0x3b2a22], skin: [0xe8c9a8, 0xd2a888] },
 };
 
@@ -579,7 +580,9 @@ function dropDoubleBrows(obj) {
 // модели, собранные на скелете MPFB (имена костей те же, исходная поза другая)
 const RETARGET = new Set(['gayir', 'gayir_war', 'gayir_roof',
   // горожане и воины (tools/blender/build_folk.py)
-  'citizen_m', 'citizen_f', 'citizen_f2', 'porter', 'merchant', 'noble', 'elder', 'defender', 'attacker', 'attacker_h']);
+  'citizen_m', 'citizen_f', 'citizen_f2', 'porter', 'merchant', 'noble', 'elder', 'defender', 'attacker', 'attacker_h',
+  // герои: Карача-хаджиб и царевичи Чагатай и Угэдэй
+  'karacha', 'prince']);
 
 export async function buildCast(story, group) {
   const animGltf = await loadGLB('/models/anim/UAL1_Standard.glb');
