@@ -10,6 +10,7 @@ export const LANGS = [
 
 const S = {
   ru: {
+    checksOn: 'Остановки «Проверь сцену»: вкл', checksOff: 'Остановки «Проверь сцену»: выкл',
     voiceOn: 'Озвучка: вкл', voiceOff: 'Озвучка: выкл', voiceAi: 'Голос рассказчика синтезирован ИИ (ElevenLabs) по тексту субтитров. Язык голоса — язык интерфейса.', voiceMissing: 'Для этого языка озвучка ещё готовится.',
     ldWalls: 'Возводим стены и башни…', ldPeople: 'Собираем жителей и войско…', ldMotion: 'Оживляем движения…', ldBuild: 'Расставляем сцену…', ldReady: 'Ворота открываются',
     didYouKnow: 'Знаете ли вы?',
@@ -75,6 +76,7 @@ const S = {
     contentNote: '',
   },
   kk: {
+    checksOn: '«Көріністі тексер» аялдамалары: қосулы', checksOff: '«Көріністі тексер» аялдамалары: өшірулі',
     voiceOn: 'Дыбыстау: қосулы', voiceOff: 'Дыбыстау: өшірулі', voiceAi: 'Баяндаушы дауысы субтитр мәтіні бойынша ЖИ (ElevenLabs) арқылы жасалған. Дауыс тілі — интерфейс тілі.', voiceMissing: 'Бұл тілдің дыбыстауы әлі дайындалуда.',
     ldWalls: 'Қабырғалар мен мұнаралар тұрғызылуда…', ldPeople: 'Тұрғындар мен әскер жиналуда…', ldMotion: 'Қозғалыстар жандануда…', ldBuild: 'Көрініс дайындалуда…', ldReady: 'Қақпа ашылып жатыр',
     didYouKnow: 'Білесіз бе?',
@@ -140,6 +142,7 @@ const S = {
     contentNote: 'Субтитрлер мен ЖИ-көмекші қазақ тілінде. Белгі карточкалары әзірге орыс тілінде.',
   },
   en: {
+    checksOn: '“Check the scene” stops: on', checksOff: '“Check the scene” stops: off',
     voiceOn: 'Voice-over: on', voiceOff: 'Voice-over: off', voiceAi: 'The narrator voice is AI-generated (ElevenLabs) from the subtitle text. The voice language follows the interface language.', voiceMissing: 'Voice-over for this language is still being prepared.',
     ldWalls: 'Raising the walls and towers…', ldPeople: 'Gathering townspeople and troops…', ldMotion: 'Bringing movement to life…', ldBuild: 'Setting the scene…', ldReady: 'The gates are opening',
     didYouKnow: 'Did you know?',

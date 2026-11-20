@@ -443,6 +443,8 @@ export const otrar = {
   chatterDir: 'otrar-v3',
   chatter: otrarChatter,
   quiz: otrarQuiz,
+  // «Проверь сцену»: остановки в истории — моменты вопросов викторины «можно ли верить» (по одному на каждые 3–4 минуты, все четыре вида меток)
+  checks: [60, 220, 640, 940, 1010],
   hotspotI18n: otrarHotspotI18n,
   // степь вокруг: кусты и трава вне города, лагеря и дороги
   nature: {

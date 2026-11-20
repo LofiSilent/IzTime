@@ -11,7 +11,8 @@ const T = {
 // ---------- ход игры ----------
 // Игра «Летописец»: 10 вопросов из пула, у каждого — свой кадр истории. Очки: 100 за ответ + бонус за скорость,
 // серия верных ответов умножает очки (до ×2). Раз за игру можно открыть «свиток» — он убирает два неверных ответа.
-const BADGE = ['fact', 'version', 'reconstruction', 'assumption'];
+export const BADGE = ['fact', 'version', 'reconstruction', 'assumption'];
+export const badgeNames = (L) => (T[L] || T.ru).badges;
 export function createQuizGame(data) {
   const on = {};   // on.answer(ok, s) — после каждого ответа (сцена осады)
   const s = { qs: [], i: 0, score: 0, points: 0, streak: 0, best: 0, picked: [], answered: null, done: false, hint: 1, hinted: null, t0: 0, gain: 0, mult: 1 };

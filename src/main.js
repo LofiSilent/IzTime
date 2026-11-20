@@ -16,6 +16,7 @@ import { applyPBR } from './pbr.js';
 import { createNightLights } from './nightlights.js';
 import { mountDebugPanel } from './debugpanel.js';
 import { playIn, stopIn, hasGesture } from './audiopool.js';
+import { createChecks } from './checks.js';
 import { createVRInput } from './vrinput.js';
 import { createQuizGame, createQuizDOM, createQuizVR } from './quiz.js';
 import { createSiege, HITS } from './siege.js';
@@ -398,6 +399,8 @@ async function loadStory(id) {
   current = { story, group, cast, director: new Director(story.camera), markers, nature, volley: story.volleys ? createVolleys(group, story.volleys, (n, x, y, z) => sfx.play(n, x, y, z, n === 'bow' ? 0.5 : 0.8, 1, 6)) : null, ladders: createLadders(group, story.ladders),
     chatter: story.chatter ? createChatter(story, cast, $('bubbles'), camera, viewport, scene) : null,
     works: story.worksites ? createWorksites(group, story.worksites, story.groundAt) : null, terrain: group.getObjectByName('steppe') };
+  current.checks = createChecks(story, { stage: $('stage'), lang: getLang, pause: () => setPlaying(false), resume: () => setPlaying(true),
+    enabled: () => checksOn && camMode !== 'free' && !inVR(), toast: (m) => toast(m, { ms: 4200, icon: '✓' }) });
   t = 0; lastChapter = -1; camMode = 'director'; setCamUI(); setWalkUI();
   $('story-title').textContent = storyText(story.id, 'title') || story.title;
   tick(0, true);
@@ -895,6 +898,11 @@ function setVoiceUI() {
   $('voice-state').textContent = tr(k); $('voice-toggle').classList.toggle('on', voice.on);
   $('voice-vol').value = String(voice.vol);
 }
+// остановки «Проверь сцену» — можно выключить в «Как читать сцену»
+let checksOn = store('iztime.checks') !== 'off';
+function setChecksUI() { $('checks-state').textContent = tr(checksOn ? 'checksOn' : 'checksOff'); $('checks-toggle').classList.toggle('on', checksOn); }
+$('checks-toggle').addEventListener('click', () => { checksOn = !checksOn; store('iztime.checks', checksOn ? 'on' : 'off'); setChecksUI(); if (!checksOn) current?.checks?.hide(); });
+setChecksUI(); onLang(setChecksUI);
 $('voice-toggle').addEventListener('click', () => {
   voice.on = !voice.on; store('iztime.voice', voice.on ? 'on' : 'off'); setVoiceUI(); toast(tr(voice.on ? 'voiceOn' : 'voiceOff'), { ms: 1300 });
   if (!voice.on) voiceStop(); else if (current) { lastCue = undefined; updateSubs(true, true); }
@@ -977,6 +985,7 @@ function tick(dt, force = false) {
   current.works?.update(t);
   updateChapter();
   updateSubs();
+  current.checks?.update(t, playing, !!voiceCue);
   current.nature?.update(force ? 0 : dt * speed, world.state, camWorld);
   s.nightLights?.update(world.state.night, camWorld, clockTime, renderer);
   $('time-label').textContent = `${fmt(t)} / ${fmt(s.duration)}`;
@@ -1098,6 +1107,7 @@ async function showPlayer(id, at) {
 }
 function showHome() {
   app.className = 'mode-home';
+  current?.checks?.hide();
   voiceStop();
   if (current) setPlaying(false);
   closeCard();
