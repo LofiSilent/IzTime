@@ -320,6 +320,8 @@ function fixCharMaterials(root) {
     for (const m of [].concat(o.material)) {
       if (m.userData.charFixed) continue;
       m.userData.charFixed = true;
+      // мешок носильщика: светлая текстура давала белый шар на спине — мешковина без текстуры
+      if (m.name === 'sack') { m.map = null; m.color.setHex(0x9a8459); }
       if (HAIRY.test(m.name) || HAIRY.test(o.name)) {
         m.transparent = false; m.alphaTest = 0.4; m.alphaToCoverage = true; m.depthWrite = true;
       } else {

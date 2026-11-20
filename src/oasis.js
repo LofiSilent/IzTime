@@ -319,3 +319,28 @@ export function createOasis(group, groundAt, { lite = false } = {}) {
   };
   return { noGrass, canals };
 }
+
+// Деревья во дворах города: места и высоты — из otrar_meta.json (tools/blender/build_otrar_city.py, TREES),
+// сами деревья — те же, что в оазисе: ствол с ветвями и крона из пучков листвы. Раньше — гранёные шары, запечённые в модель.
+// list: [[x, y земли, z, высота дерева, 'poplar' | 'round'], ...]
+export function plantCityTrees(group, list, { lite = false } = {}) {
+  const H = { poplar: 13, round: 7.5 };                           // высота дерева treeParts при масштабе 1
+  const barkMat = new THREE.MeshStandardMaterial({ color: 0x5a4632, roughness: 1 });
+  const leafMat = new THREE.MeshStandardMaterial({ map: leafTexture(), alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.9 });
+  const TINT = [0xffffff, 0xf2f5e6, 0xe4ead2, 0xfff2cc, 0xffe9b0];   // осень 1219 г.: часть крон желтеет
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), pv = new THREE.Vector3(), col = new THREE.Color();
+  let seed = 5; const rnd = () => ((seed = (seed * 9301 + 49297) % 233280) / 233280);   // одинаково при каждом заходе
+  for (const kind of ['poplar', 'round']) {
+    const items = list.filter((t) => t[4] === kind);
+    if (!items.length) continue;
+    const parts = treeParts(kind);
+    const w = new THREE.InstancedMesh(parts.wood, barkMat, items.length), l = new THREE.InstancedMesh(parts.leaves, leafMat, items.length);
+    items.forEach(([x, y, z, h], i) => {
+      const s = h / H[kind];
+      pv.set(x, y - 0.05, z); q.setFromAxisAngle(UPY, rnd() * 6.28); sc.set(s * (0.9 + rnd() * 0.2), s, s * (0.9 + rnd() * 0.2));
+      m4.compose(pv, q, sc); w.setMatrixAt(i, m4); l.setMatrixAt(i, m4);
+      l.setColorAt(i, col.setHex(TINT[Math.floor(rnd() * TINT.length)]).multiplyScalar(0.85 + rnd() * 0.2));
+    });
+    for (const m of [w, l]) { m.castShadow = !lite; m.receiveShadow = true; group.add(m); }
+  }
+}

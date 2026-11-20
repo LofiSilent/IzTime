@@ -10,7 +10,9 @@ import { sfx } from './sfx.js';
 import { createVolleys } from './volley.js';
 import { createLadders } from './assault.js';
 import { createSite, buildTerrain } from './terrain.js';
-import { createOasis } from './oasis.js';
+import { createOasis, plantCityTrees } from './oasis.js';
+// обожжённая неглазурованная глина (хумы Отрара — красно-бурые), солома, мешковина, дыни
+const RECOLOR = { terracotta: 0x9a5c3c, pot: 0x9a5c3c, sheaf: 0xb08f4a, sackcloth: 0x9f8960, melon: 0xbfa95a };
 import { createChatter } from './chatter.js';
 import { createWorksites } from './worksite.js';
 import { applyPBR } from './pbr.js';
@@ -316,6 +318,9 @@ async function loadStory(id) {
       o.castShadow = true; o.receiveShadow = true;
       const m = o.material;
       if (m.name === 'ground') groundMat = m;
+      // однотонные материалы быта: Blender пишет их цвет без перевода в линейное пространство — на экране они выходили
+      // бледными, почти белыми (хумы «розовые яйца», снопы белые). Здесь — точный цвет по образцам
+      const rc = RECOLOR[m.name]; if (rc && !m.userData.recolored) { m.color.setHex(rc); m.userData.recolored = true; }
       // мелкий рельеф кладки и штукатурки по той же текстуре (швы, неровности) — без лишних файлов
       if (m.map && !m.userData.pbr && !m.userData.bumped && !/awn|cloth/.test(m.name)) { m.bumpMap = m.map; m.bumpScale = /brick|adobe|cobble/.test(m.name) ? 1.6 : 0.8; m.userData.bumped = true; m.needsUpdate = true; }
     });
@@ -331,6 +336,7 @@ async function loadStory(id) {
         terrainMesh = buildTerrain(site, groundMat); group.add(terrainMesh);
         if (token !== loadStory.token) return;
         story.nightLights = createNightLights(group, e, meta.lights || []);   // свет в окнах, факелы, жаровни
+        if (meta.trees?.length) plantCityTrees(group, meta.trees, { lite: castQuality.lite });   // деревья дворов — листвой, как в оазисе
       }
     }
   } else if (story.buildEnv) {

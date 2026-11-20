@@ -23,6 +23,72 @@ cmat("leaf", 0x6a7434, 1.0)
 cmat("leaf2", 0x9c8a3c, 1.0)      # осень 1219 г.: часть листвы желтеет
 cmat("bark", 0x4a3a2a, 1.0)
 cmat("water", 0x5f5a47, 0.18)   # мутная вода арыков (как в оазисе)
+cmat("terracotta", 0xa86f4c, 0.85)   # неглазурованная керамика Отрара — красно-бурая обожжённая глина
+cmat("sackcloth", 0xb39d74, 1.0)     # мешковина
+cmat("sheaf", 0xc6a65e, 1.0)         # солома снопа — ровный цвет: полосатая текстура на торцах давала «зебру»
+cmat("melon", 0xcdb867, 0.7)         # продолговатые среднеазиатские дыни
+
+
+def tex_carpet(n, field, border, line, motif):
+    """Ковёр: поле с решёткой ромбов, кайма и узкие полосы по краю (ворсовые ковры Средней Азии — облик условный)."""
+    ys, xs = np.mgrid[0:n, 0:n]
+    u, v = xs / n, ys / n
+    img = np.broadcast_to(col(field), (n, n, 3)).copy()
+    e = np.minimum(np.minimum(u, 1 - u), np.minimum(v, 1 - v))
+    img = np.where((e < 0.14)[..., None], col(border)[None, None, :], img)
+    img = np.where(((e > 0.035) & (e < 0.05) | (e > 0.125) & (e < 0.14))[..., None], col(line)[None, None, :], img)
+    du, dv = (u * 6) % 1 - 0.5, (v * 4) % 1 - 0.5                         # гёли-ромбы на поле
+    gul = (np.abs(du) + np.abs(dv) < 0.32) & (np.abs(du) + np.abs(dv) > 0.2) & (e > 0.16)
+    img = np.where(gul[..., None], col(motif)[None, None, :], img)
+    dot = (np.abs(du) + np.abs(dv) < 0.08) & (e > 0.16)
+    img = np.where(dot[..., None], col(line)[None, None, :], img)
+    return img * (0.86 + 0.2 * fbm(n, 5))[..., None]
+
+
+tmat("carpet_a", tex_carpet(256, 0x8a2f24, 0x2c2f4a, 0xd8c9a6, 0x2c2f4a), 1.0, 1.7, cull=False)
+tmat("carpet_b", tex_carpet(256, 0x3a3550, 0x7c2a22, 0xcfbf98, 0xb07a3a), 1.0, 1.7, cull=False)
+TREES = []   # деревья дворов: строятся в браузере листвой, как в оазисе (src/oasis.js); здесь — только места
+
+
+def lathe(name, prof, loc, mat, segs=14, rot=(0, 0, 0), scale=(1, 1, 1)):
+    """Тело вращения по профилю [(радиус, высота)] снизу вверх: кувшины, хумы, мешки."""
+    import bmesh
+    def build(bm):
+        rings = []
+        for r, z in prof:
+            if r < 1e-4:
+                rings.append([bm.verts.new((0, 0, z))])
+            else:
+                rings.append([bm.verts.new((math.cos(a) * r, math.sin(a) * r, z)) for a in (k / segs * math.tau for k in range(segs))])
+        for A, B in zip(rings, rings[1:]):
+            if len(A) == 1 and len(B) == 1: continue
+            for k in range(segs):
+                j = (k + 1) % segs
+                if len(A) == 1: bm.faces.new((A[0], B[k], B[j]))
+                elif len(B) == 1: bm.faces.new((A[k], A[j], B[0]))
+                else: bm.faces.new((A[k], A[j], B[j], B[k]))
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    o = _make(name, build, loc, rot, scale, smooth=True)
+    return reg(o, mat, name, "cyl")
+
+
+# хум — большой зерновой кувшин: узкое дно, широкие плечи, короткое горло с венчиком (по находкам Отрара; высота ~1 м)
+KHUM = [(0, 0), (0.15, 0), (0.24, 0.1), (0.38, 0.38), (0.42, 0.55), (0.38, 0.75), (0.24, 0.9), (0.15, 0.95), (0.15, 1.0), (0.19, 1.02), (0.17, 1.06), (0, 1.0)]
+JUG = [(0, 0), (0.09, 0), (0.15, 0.08), (0.2, 0.25), (0.17, 0.4), (0.08, 0.5), (0.07, 0.6), (0.1, 0.63), (0.08, 0.66), (0, 0.6)]
+SACK = [(0, 0), (0.24, 0.01), (0.31, 0.12), (0.32, 0.36), (0.27, 0.52), (0.12, 0.62), (0.06, 0.66), (0.09, 0.71), (0.11, 0.76), (0, 0.78)]
+
+
+def khum(x, y, z, s=1.0, sunk=0.0):
+    lathe("khum", [(r * s, h * s) for r, h in KHUM], (x, y, z - sunk), "terracotta", 16)
+
+
+def jug(x, y, z, s=1.0):
+    lathe("jug", [(r * s, h * s) for r, h in JUG], (x, y, z), "terracotta", 12)
+
+
+def sack(x, y, z, s=1.0, yaw=0.0):
+    lathe("sack", [(r * s, h * s) for r, h in SACK], (x, y, z), "sackcloth", 12, rot=(jr.uniform(-0.12, 0.12), jr.uniform(-0.12, 0.12), yaw), scale=(1.0, 0.82, 0.92))
+
 
 def smoothstep(a, b, x):
     k = max(0.0, min(1.0, (x - a) / (b - a))); return k * k * (3 - 2 * k)
@@ -469,32 +535,31 @@ def blob(name, r, loc, mat, scale=(1, 1, 1)):
     return reg(o, mat, name, "cyl")
 
 def tree(x, y, s=1.0, kind=None):
-    """Дерево во дворе: тополь (узкий) или карагач (раскидистый). Порода и число деревьев — допущение."""
+    """Дерево во дворе: тополь (узкий) или карагач (раскидистый). Порода и число деревьев — допущение.
+    Само дерево строится в браузере (листва пучками, как в оазисе); здесь — место, размер и препятствие."""
     kind = kind or rnd.choice(["poplar", "elm", "elm"])
     h = (rnd.uniform(5.5, 8.5) if kind == "poplar" else rnd.uniform(3.6, 5.2)) * s
-    cyl("trunk", 0.16 * s, h * 0.55, (x, y, h * 0.275), "bark", 8)
-    leaf = "leaf2" if rnd.random() < 0.35 else "leaf"
-    if kind == "poplar":
-        for k in range(3):
-            blob("crown", 0.9 * s, (x + rnd.uniform(-0.2, 0.2), y + rnd.uniform(-0.2, 0.2), h * (0.5 + k * 0.17)), leaf, (1, 1, 2.0))
-    else:
-        for k in range(4):
-            a = k / 4 * math.tau + rnd.uniform(0, 1)
-            blob("crown", rnd.uniform(1.1, 1.6) * s, (x + math.cos(a) * 0.9 * s, y + math.sin(a) * 0.9 * s, h * 0.72 + rnd.uniform(-0.3, 0.4)), leaf, (1, 1, 0.75))
-        blob("crown", 1.5 * s, (x, y, h * 0.86), leaf, (1, 1, 0.7))
+    TREES.append([x, y, 0.0, h, "poplar" if kind == "poplar" else "round"])
     ob_c(x, y, 0.25, 0, h)
 
 def roof_clutter(x, y, w, d, h):
-    """Быт на плоской крыше: снопы, сохнущий ковёр, кувшины, хворост."""
+    """Быт на плоской крыше: снопы, ковёр на просушке (перекинут через парапет), кувшины, хворост."""
     r = rnd.random()
     if r < 0.3:
-        for k in range(rnd.randint(2, 4)):
-            cyl("sheaf", 0.22, 0.7, (x + rnd.uniform(-w / 3, w / 3), y + rnd.uniform(-d / 3, d / 3), h + 0.35), "straw", 10, rot=(math.radians(rnd.uniform(-70, 70)), math.radians(90), 0))
+        for k in range(rnd.randint(2, 4)):   # снопы: связка соломы, перетянутая жгутом, лежит на крыше
+            sx, sy, yaw = x + rnd.uniform(-w / 3, w / 3), y + rnd.uniform(-d / 3, d / 3), rnd.uniform(0, math.pi)
+            L = rnd.uniform(0.8, 1.0)
+            cyl("sheaf", 0.17, L, (sx, sy, h + 0.17), "sheaf", 10, rot=(0, math.pi / 2, yaw))
+            cyl("sheaf_tie", 0.18, 0.06, (sx, sy, h + 0.17), "rope", 10, rot=(0, math.pi / 2, yaw))
     elif r < 0.5:
-        box("carpet", (min(w * 0.7, 1.8), min(d * 0.6, 1.2), 0.03), (x, y, h + 0.035), rnd.choice(["awn_a", "awn_b", "cloth_r", "cloth_g"]), rot=(0, 0, rnd.uniform(0, 0.4)))
+        # ковёр сушится: лежит на крыше у края и свисает через парапет на улицу
+        cw = min(w * 0.6, 1.6); m = rnd.choice(["carpet_a", "carpet_b"]); cx_ = x + rnd.uniform(-w / 6, w / 6)
+        box("carpet", (cw, 0.9, 0.02), (cx_, y - d / 2 + 0.75, h + 0.02), m)
+        box("carpet", (cw, 0.3, 0.02), (cx_, y - d / 2 + 0.12, h + 0.31), m)
+        box("carpet", (cw, 0.02, 1.0), (cx_, y - d / 2 - 0.04, h + 0.3 - 0.5), m)
     elif r < 0.65:
         for k in range(rnd.randint(1, 3)):
-            blob("roof_pot", 0.22, (x + rnd.uniform(-w / 3, w / 3), y + rnd.uniform(-d / 3, d / 3), h + 0.25), "pot", (1, 1, 1.2))
+            jug(x + rnd.uniform(-w / 3, w / 3), y + rnd.uniform(-d / 3, d / 3), h, rnd.uniform(0.8, 1.1))
     elif r < 0.8:
         for k in range(5):
             cyl("brushwood", 0.05, 1.4, (x + rnd.uniform(-0.3, 0.3), y + rnd.uniform(-d / 4, d / 4), h + 0.08 + k * 0.06), "wood_d", 6, rot=(0, math.radians(90), rnd.uniform(0, 3)))
@@ -572,7 +637,7 @@ def house_detail(i, x, y):
     if rnd.random() < 0.4:   # кувшины-хумы у входа
         s_ = -1 if x > 0 else 1
         for k in range(rnd.randint(1, 3)):
-            sphere("khum", 0.28, (x + s_ * (w / 2 + 0.35), y + 0.9 + k * 0.5, 0.32), "pot", (1, 1, 1.25))
+            khum(x + s_ * (w / 2 + 0.45), y + 0.9 + k * 0.85, 0.0, rnd.uniform(0.75, 0.95))
 
 def lowball(name, r, loc, mat, scale=(1, 1, 1)):
     """Лёгкая сфера для мелочи (кувшины, мешки): ~80 треугольников вместо 440."""
@@ -609,10 +674,10 @@ def house_life(hx, hy, w, d, h, doorx, yard):
     side = 1 if doorx < hx else -1
     if r < 0.35:
         for k in range(jr.randint(1, 3)):
-            lowball("khum", 0.24, (doorx + side * (0.75 + k * 0.42), y0 - 0.35, 0.3), "pot", (1, 1, 1.3))
+            khum(doorx + side * (0.85 + k * 0.7), y0 - 0.42, 0.0, jr.uniform(0.6, 0.8))
     elif r < 0.55:
-        lowball("sack", 0.3, (doorx + side * 0.85, y0 - 0.35, 0.22), "straw", (1, 0.8, 0.75))
-        lowball("sack", 0.26, (doorx + side * 1.3, y0 - 0.33, 0.2), "rope", (1, 0.85, 0.7))
+        sack(doorx + side * 0.9, y0 - 0.38, 0.0, 1.0, jr.uniform(0, 3))
+        sack(doorx + side * 1.45, y0 - 0.36, 0.0, 0.85, jr.uniform(0, 3))
     elif r < 0.7:
         cyl("basket", 0.24, 0.32, (doorx + side * 0.85, y0 - 0.35, 0.16), "rope", 10, True)
     if not yard:
@@ -631,7 +696,7 @@ def house_life(hx, hy, w, d, h, doorx, yard):
             box("laundry", (0.55, 0.012, 0.7), (p0[0] - 0.55 - k * 0.8, py, 1.38), jr.choice(["cloth_r", "cloth_g", "awn_a", "awn_b"]))
     if jr.random() < 0.35:   # кувшины-хумы
         for k in range(jr.randint(2, 3)):
-            lowball("khum", 0.3, (yx0 + 0.2 + k * 0.5, yy0 + 0.9, 0.36), "pot", (1, 1, 1.25))
+            khum(yx0 + 0.3 + k * 0.8, yy0 + 0.9, 0.0, jr.uniform(0.8, 1.0), jr.uniform(0.0, 0.35))   # хумы часто вкапывали в землю
     if jr.random() < 0.15:   # корыто
         box("trough", (1.1, 0.38, 0.32), (yx0 - 1.0, yy0 + 0.2, 0.16), "wood")
 
@@ -720,7 +785,10 @@ def build_town():
         box("stall_table", (1.8, 0.8, 0.8), (x, y, 0.4), "wood")
         ob_box(x, y, 2.1, 1.5, 0, 0, 2.3)
         for k in range(4):
-            sphere("goods", 0.17, (x - 0.7 + k * 0.45, y + rnd.uniform(-0.15, 0.15), 0.98), rnd.choice(["pot", "rope", "cloth_r", "cloth_g"]), (1, 1, 0.9))
+            gx, gy, kind = x - 0.7 + k * 0.45, y + rnd.uniform(-0.15, 0.15), rnd.choice(["jug", "cloth", "melon", "jug"])
+            if kind == "jug": jug(gx, gy, 0.8, rnd.uniform(0.5, 0.7))
+            elif kind == "cloth": cyl("goods_cloth", 0.08, 0.38, (gx, gy, 0.88), rnd.choice(["cloth_r", "cloth_g", "carpet_a"]), 10, rot=(math.pi / 2, 0, rnd.uniform(-0.3, 0.3)))
+            else: sphere("goods_melon", 0.12, (gx, gy, 0.92), "melon", (1.7, 1, 1))
 
     stall(-4.6, -7.0, "awn_a"); stall(4.6, -7.0, "awn_b"); stall(-4.6, -10.0, "awn_b"); stall(4.6, -10.2, "awn_a")
     # огни площади и улицы: факелы на столбах, жаровни у ворот изнутри (вид и число — допущение)
@@ -777,8 +845,9 @@ def build_town():
     ob_box(bx, by, 5.2, 5.2, 0, 0, 6)
 
 
-_ko = len(OBST); _lo = len(LIGHTS)
+_ko = len(OBST); _lo = len(LIGHTS); _to = len(TREES)
 lifted(build_town, PH)
+for T_ in TREES[_to:]: T_[2] += PH
 for L_ in LIGHTS[_lo:]: L_[2] += PH
 for ob in OBST[_ko:]:
     ob["y0"] += PH; ob["y1"] += PH; ob.pop("lift", None)
@@ -816,10 +885,11 @@ def build_houses():
                 if not skip and step_ok and (near or rnd.random() < (0.6 if keep_old else 0.9)):
                     px, py = x + rnd.uniform(-0.45, 0.45), y + rnd.uniform(-0.45, 0.45)
                     if not near and not keep_old: px, py = x, y   # участки ровными рядами — стены соседей смыкаются
-                    k0 = len(CREATED); ko = len(OBST); lo = len(LIGHTS)
+                    k0 = len(CREATED); ko = len(OBST); lo = len(LIGHTS); to = len(TREES)
                     (house_detail if near else house_simple if keep_old else house_dense)(n, px, py)
                     gz = PH + CH if dc < -2 else PH
                     for L_ in LIGHTS[lo:]: L_[2] += gz
+                    for T_ in TREES[to:]: T_[2] += gz
                     for ob in OBST[ko:]:
                         ob["y0"] += gz; ob["y1"] += gz; ob.pop("lift", None)
                     for o in CREATED[k0:]:
@@ -839,10 +909,11 @@ def build_houses():
             continue
         if sdist(OUT, cx, cy) < 70:
             continue
-        k0 = len(CREATED); ko = len(OBST); lo = len(LIGHTS)
+        k0 = len(CREATED); ko = len(OBST); lo = len(LIGHTS); to = len(TREES)
         house_simple(10000 + m, cx, cy); m += 1
         gz = relief(cx, -cy)
         for L_ in LIGHTS[lo:]: L_[2] += gz
+        for T_ in TREES[to:]: T_[2] += gz
         for o in CREATED[k0:]:
             o.location.z += gz
         for ob in OBST[ko:]:
@@ -883,6 +954,8 @@ meta = {
     "citadel": [[round(x, 2), round(-y, 2)] for x, y in CIT[::2]],
     "obstacles": OBST,
     "lights": [[round(x, 2), round(z, 2), round(-y, 2), k] for x, y, z, k in LIGHTS],
+    # деревья дворов в координатах three: x, высота земли, z, высота дерева (м), порода
+    "trees": [[round(x, 2), round(z, 2), round(-y, 2), round(h, 2), k] for x, y, z, h, k in TREES],
 }
 with open(os.path.join(os.path.dirname(out_path), "otrar_meta.json"), "w") as f:
     json.dump(meta, f, ensure_ascii=False, separators=(",", ":"))
