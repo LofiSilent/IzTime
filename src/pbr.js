@@ -7,11 +7,11 @@ const MAP = {
   // стены города и дома — сырцовый кирпич на глиняном растворе (размер фото — как у реального образца)
   // сырцовые дома и стены были обмазаны глиной: мелкая кладка кирпича вдали мельтешила и выглядела «наложенной»
   // На фото раскопок Отрара сырец и глиняная обмазка светлые, песочно-бежевые, почти без рыжины:
-  // фото глины приглушено по насыщенности (sat) и высветлено
-  adobe_a: { set: 'clay_saman', tint: 0xf6ead6, bright: 1.45, sat: 0.5, tile: 3, size: 2.4, n: 0.7, wear: 0.8 },
-  adobe_b: { set: 'clay_saman', tint: 0xf0e2c8, bright: 1.4, sat: 0.5, tile: 3, size: 2.0, n: 0.7, wear: 0.8 },
+  // фото глины приглушено по насыщенности (sat) и высветлено; фото глины рыжее, пахса на снимках Отрара и Саурана — серо-бежевая (sat ≈ 0.3)
+  adobe_a: { set: 'clay_saman', tint: 0xf4ecda, bright: 1.45, sat: 0.28, tile: 3, size: 2.4, n: 0.7, wear: 0.8 },
+  adobe_b: { set: 'clay_saman', tint: 0xefe4cc, bright: 1.38, sat: 0.32, tile: 3, size: 2.0, n: 0.7, wear: 0.8 },
   // пояса, откосы рва, парапеты, ограды дворов — глиняная обмазка
-  adobe_d: { set: 'clay_saman', tint: 0xeee2cc, bright: 1.3, sat: 0.45, tile: 3, size: 2.0, n: 0.8, wear: 0.8 },
+  adobe_d: { set: 'clay_saman', tint: 0xece2cc, bright: 1.3, sat: 0.3, tile: 3, size: 2.0, n: 0.8, wear: 0.8 },
   // оштукатуренные дома — глиняная штукатурка (без красного кирпича)
   plaster: { set: 'patterned_clay_plaster', tint: 0xf4ead8, bright: 1.2, sat: 0.55, tile: 3.5, size: 2.0, n: 0.8, wear: 0.9 },
   plaster_w: { set: 'patterned_clay_plaster', tint: 0xeee0c8, bright: 1.2, sat: 0.55, tile: 3.5, size: 2.0, n: 0.8, wear: 0.9 },

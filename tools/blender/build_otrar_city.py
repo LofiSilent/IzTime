@@ -12,7 +12,7 @@
 Запуск: Blender --background --python tools/blender/build_otrar_city.py -- public/models/otrar_city.glb
 Координаты Blender: x вправо, y на север (three z = -y). Ворота в южной стене на y = -14.
 """
-import sys, os, math
+import sys, os, math, random
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import *
 from common import _make
@@ -22,7 +22,7 @@ import json
 cmat("leaf", 0x6a7434, 1.0)
 cmat("leaf2", 0x9c8a3c, 1.0)      # осень 1219 г.: часть листвы желтеет
 cmat("bark", 0x4a3a2a, 1.0)
-cmat("water", 0x40565e, 0.18)
+cmat("water", 0x5f5a47, 0.18)   # мутная вода арыков (как в оазисе)
 
 def smoothstep(a, b, x):
     k = max(0.0, min(1.0, (x - a) / (b - a))); return k * k * (3 - 2 * k)
@@ -164,6 +164,28 @@ def merlon(x, y, z, ang=0.0, plain=False):
     UVMODE[o.name] = "box"   # кирпич ложится так же, как на брусок: цилиндрическая развёртка искажала рельеф (рябь)
 
 
+def merlon_clay(x, y, z, ang, mat="adobe_a"):
+    """Зубец пахсовой стены: невысокий брусок со скруглённым верхом (как на восстановленных стенах Отрара и Саурана)."""
+    box("merlon", (1.0, 0.7, 0.75), (x, y, z + 0.375), mat, rot=(0, 0, ang))
+    o = cyl("merlon_top", 0.497, 0.686, (x, y, z + 0.75), mat, 12, rot=(math.pi / 2, 0, ang))
+    UVMODE[o.name] = "box"
+
+
+def along(pts, step, closed, start=0.0):
+    """Точки через равные промежутки вдоль ломаной: (x, y, угол участка, нормаль наружу)."""
+    segs = list(zip(pts, pts[1:] + (pts[:1] if closed else [])))
+    out, t = [], start
+    for (x0, y0), (x1, y1) in segs:
+        L = math.hypot(x1 - x0, y1 - y0)
+        if L < 1e-6: continue
+        while t <= L:
+            k = t / L
+            out.append((x0 + (x1 - x0) * k, y0 + (y1 - y0) * k, math.atan2(y1 - y0, x1 - x0), ((y1 - y0) / L, -(x1 - x0) / L)))
+            t += step
+        t -= L
+    return out
+
+
 def arch_win(name, px, py, z0, w, h, depth, ang, mat="dark"):
     """Проём с полукруглым верхом (окно, ниша): прямоугольник + полуцилиндр сверху. z0 — низ проёма."""
     hb = h - w / 2
@@ -172,9 +194,10 @@ def arch_win(name, px, py, z0, w, h, depth, ang, mat="dark"):
     UVMODE[o.name] = "box"
 
 
-def ribbon(name, pts, z0, z1, thick, mat, closed):
+def ribbon(name, pts, z0, z1, thick, mat, closed, bat_out=0.0, bat_in=0.0):
     """Сплошная стена вдоль ломаной: внешняя и внутренняя грани, верх, торцы. Нормали контура
-    усреднены, поэтому соседние участки не перекрываются и не мерцают."""
+    усреднены, поэтому соседние участки не перекрываются и не мерцают.
+    bat_out / bat_in — насколько низ стены шире верха снаружи и изнутри (наклон пахсовой стены)."""
     import bmesh
     n = len(pts)
     ns = []
@@ -185,9 +208,9 @@ def ribbon(name, pts, z0, z1, thick, mat, closed):
         ns.append((ty / L, -tx / L))
     bm = bmesh.new()
     h = thick / 2
-    ob = [bm.verts.new((p[0] + q[0] * h, p[1] + q[1] * h, z0)) for p, q in zip(pts, ns)]
+    ob = [bm.verts.new((p[0] + q[0] * (h + bat_out), p[1] + q[1] * (h + bat_out), z0)) for p, q in zip(pts, ns)]
     ot = [bm.verts.new((p[0] + q[0] * h, p[1] + q[1] * h, z1)) for p, q in zip(pts, ns)]
-    ib = [bm.verts.new((p[0] - q[0] * h, p[1] - q[1] * h, z0)) for p, q in zip(pts, ns)]
+    ib = [bm.verts.new((p[0] - q[0] * (h + bat_in), p[1] - q[1] * (h + bat_in), z0)) for p, q in zip(pts, ns)]
     it = [bm.verts.new((p[0] - q[0] * h, p[1] - q[1] * h, z1)) for p, q in zip(pts, ns)]
     m = n if closed else n - 1
     for i in range(m):
@@ -204,7 +227,8 @@ def ribbon(name, pts, z0, z1, thick, mat, closed):
     return reg(o, mat, name, "box")
 
 
-def wall_ring(poly, base, height, thick, skip=None, step_tower=42.0, mat="adobe_a", tower_r=3.0, tower_from=None):
+def wall_ring(poly, base, height, thick, skip=None, step_tower=42.0, mat="adobe_a", tower_r=3.0, tower_from=None,
+              bat_out=0.0, bat_in=0.0, merlon_skip=None, peg_rows=()):
     # участки подряд без пропусков — одна лента
     n = len(poly)
     keep = [not (skip and skip((poly[i][0] + poly[(i + 1) % n][0]) / 2, (poly[i][1] + poly[(i + 1) % n][1]) / 2)) for i in range(n)]
@@ -223,25 +247,27 @@ def wall_ring(poly, base, height, thick, skip=None, step_tower=42.0, mat="adobe_
                 runs.append((cur, False)); cur = []
         if cur: runs.append((cur, False))
     for pts, closed in runs:
-        ribbon("wall", pts, base, base + height, thick, mat, closed)
-        # карниз чуть ниже верха стены: грани не совпадают с гранями стены
-        ribbon("wall_cornice", pts, base + height - 0.34, base + height - 0.06, thick + 0.3, "adobe_d", closed)
-        # пилястры-контрфорсы снаружи через каждые ~9 м
-        acc = 0.0
+        # пахсовая стена: заметно шире внизу, без карнизов и пилястр (по фото стен Отрара и Саурана)
+        ribbon("wall", pts, base, base + height, thick, mat, closed, bat_out, bat_in)
+        top = base + height
+        # зубцы по внешнему краю — за ними остаётся проход для стражи
+        for (mx, my, ang, (nx, ny)) in along(pts, 1.9, closed, 0.9):
+            if merlon_skip and merlon_skip(mx, my): continue
+            off = thick / 2 - 0.36
+            merlon_clay(mx + nx * off, my + ny * off, top, ang, mat)
+        # концы деревянных связей в теле стены торчат рядами (так на стенах Саурана; ДОПУЩЕНИЕ для Отрара)
+        for zr in peg_rows:
+            z = base + zr
+            f = 1 - zr / height
+            for (mx, my, ang, (nx, ny)) in along(pts, 2.3, closed, 1.1 + zr * 0.37):
+                off = thick / 2 + bat_out * f + 0.12
+                box("wall_peg", (0.14, 0.42, 0.14), (mx + nx * off, my + ny * off, z), "wood_d", rot=(0, 0, ang))
         for i in range(len(pts) - 1):
             (x0, y0), (x1, y1) = pts[i], pts[i + 1]
-            L = math.hypot(x1 - x0, y1 - y0); acc += L
-            if acc > 9.0:
-                acc = 0.0
-                ang = math.atan2(y1 - y0, x1 - x0); nx, ny = (y1 - y0) / (L or 1), -(x1 - x0) / (L or 1)
-                bx, by = (x0 + x1) / 2 + nx * (thick / 2 + 0.25), (y0 + y1) / 2 + ny * (thick / 2 + 0.25)
-                box("buttress", (1.1, 0.5, height - 1.2), (bx, by, base + (height - 1.2) / 2), "adobe_d", rot=(0, 0, ang))
-        for i in range(len(pts) - 1):
-            (x0, y0), (x1, y1) = pts[i], pts[i + 1]
-            OBST.append({"t": "seg", "a": [round(x0, 2), round(-y0, 2)], "b": [round(x1, 2), round(-y1, 2)], "r": round(thick / 2 + 0.25, 2), "y0": round(base, 2), "y1": round(base + height, 2)})
+            OBST.append({"t": "seg", "a": [round(x0, 2), round(-y0, 2)], "b": [round(x1, 2), round(-y1, 2)], "r": round(thick / 2 + 0.25 + bat_in * 0.7, 2), "y0": round(base, 2), "y1": round(base + height, 2)})
         if closed:
             (x0, y0), (x1, y1) = pts[-1], pts[0]
-            OBST.append({"t": "seg", "a": [round(x0, 2), round(-y0, 2)], "b": [round(x1, 2), round(-y1, 2)], "r": round(thick / 2 + 0.25, 2), "y0": round(base, 2), "y1": round(base + height, 2)})
+            OBST.append({"t": "seg", "a": [round(x0, 2), round(-y0, 2)], "b": [round(x1, 2), round(-y1, 2)], "r": round(thick / 2 + 0.25 + bat_in * 0.7, 2), "y0": round(base, 2), "y1": round(base + height, 2)})
     acc = 0.0
     for i in range(n):
         if not keep[i]: continue
@@ -252,29 +278,25 @@ def wall_ring(poly, base, height, thick, skip=None, step_tower=42.0, mat="adobe_
             acc = 0.0
             tb = tower_from if tower_from is not None else base
             th = base + height + 3.0 - tb
-            cyl("tower", tower_r, th, (mx, my, tb + th / 2), mat, 24, True)
-            cyl("tower_cap", tower_r + 0.2, 0.4, (mx, my, tb + th + 0.2), "adobe_d", 24, True)
-            for k in range(12):
-                a = k / 12 * math.tau
-                merlon(mx + math.cos(a) * tower_r, my + math.sin(a) * tower_r, tb + th + 0.4, a + math.pi / 2, plain=True)
+            # башня — усечённый конус из той же глины: внизу шире, как стена
+            cone("tower", tower_r + 0.9, tower_r, th, (mx, my, tb + th / 2), mat, 28, True)
+            for k in range(11):
+                a = k / 11 * math.tau
+                merlon_clay(mx + math.cos(a) * (tower_r - 0.3), my + math.sin(a) * (tower_r - 0.3), tb + th, a + math.pi / 2, mat)
             # бойницы башни
             for k in range(3):
                 a = k / 3 * math.tau + 0.4
-                box("slit_v", (0.22, 0.4, 0.9), (mx + math.cos(a) * tower_r, my + math.sin(a) * tower_r, base + height - 1.5), "dark", rot=(0, 0, a + math.pi / 2))
-            OBST.append({"t": "c", "p": [round(mx, 2), round(-my, 2)], "r": tower_r + 0.3, "y0": round(tb, 2), "y1": round(tb + th + 1.0, 2)})
+                zs = base + height - 1.5; rr = tower_r + 0.9 * (1 - (zs - tb) / th) - 0.12   # радиус конуса на этой высоте
+                box("slit_v", (0.22, 0.4, 0.9), (mx + math.cos(a) * rr, my + math.sin(a) * rr, zs), "dark", rot=(0, 0, a + math.pi / 2))
+            OBST.append({"t": "c", "p": [round(mx, 2), round(-my, 2)], "r": tower_r + 0.6, "y0": round(tb, 2), "y1": round(tb + th + 1.0, 2)})
 
 near_gate = lambda x, y: abs(x) < 7.6 and y < 0   # стена заходит внутрь башен ворот — без зазора
-wall_ring(OUT, PH - DD, H + DD, T, skip=near_gate, tower_from=PH - DD)
-# зубцы с остроконечным верхом у ворот, далее простые
-for i, (x, y) in enumerate(OUT):
-    if near_gate(x, y) or i % 1:
-        continue
-    j = (i + 1) % len(OUT); ang = math.atan2(OUT[j][1] - y, OUT[j][0] - x)
-    if abs(x) < 70 and y < 10:
-        merlon(x, y, PH + H, ang)
-    elif i % 2 == 0:
-        box("merlon", (0.9, 0.95, 0.8), (x, y, PH + H + 0.4), "adobe_a", rot=(0, 0, ang))
-wall_ring(CIT, PH + CH, 6.0, 2.4, step_tower=36.0, tower_r=2.6)
+wall_ring(OUT, PH - DD, H + DD, T, skip=near_gate, tower_from=PH - DD, bat_out=1.1, bat_in=0.35, peg_rows=(DD + 2.2, DD + 5.6))
+# у цитадели не ставим зубцы там, где штурмующие перелезают по лестницам (src/stories/otrar.js, ladders)
+LADDER_X = (9.7, 15.0, 21.0)
+cit_gap = lambda x, y: y < 70 and any(abs(x - lx) < 1.3 for lx in LADDER_X)
+wall_ring(CIT, PH + CH, 6.0, 2.4, step_tower=36.0, tower_r=2.6, tower_from=PH + CH - 3.5, bat_out=0.45,   # башни стоят на откосе: широкий низ не висит над склоном
+          bat_in=0.2, merlon_skip=cit_gap, peg_rows=(2.4,))
 
 # ---------- всё, что ниже, строится от z=0 и поднимается на нужную отметку ----------
 def lifted(fn, dz):
@@ -644,9 +666,51 @@ def house_simple(i, x, y):
         cyl("tandyr", 0.4, 0.5, (x + 0.8, y + d / 2 + 0.6, 0.25), "pot", 12, True)
 
 
+def house_dense(i, x, y):
+    """Усадьба на участке 7.6 × 7.6 м почти впритык к соседним: дом у улицы, пристройка в глубине,
+    дворик за глухой глинобитной стеной. По раскопкам Саурана и Отрара XIV–XVI вв. кварталы — сплошная застройка
+    с внутренними двориками (для 1219 г. — РЕКОНСТРУКЦИЯ)."""
+    P = 7.6
+    w, d = rnd.uniform(4.4, 6.0), rnd.uniform(3.6, 4.6)
+    h = rnd.uniform(2.5, 3.4)
+    mat = rnd.choice(["adobe_a", "adobe_b", "plaster_w", "adobe_a"])
+    hx, hy = x - P / 2 + w / 2 + 0.1, y - P / 2 + d / 2 + 0.1
+    adobe(f"h{i}", (w, d, h), (hx, hy, h / 2), mat)
+    ob_box(hx, hy, w, d, 0, 0, h)
+    if rnd.random() < 0.4: roof_clutter(hx, hy, w, d, h)
+    doorx = hx + rnd.uniform(-w / 4, w / 4)
+    box("h_door", (0.75, 0.06, 1.4), (doorx, hy - d / 2 - 0.01, 0.7), "wood_d")
+    if jr.random() < 0.5:
+        box("h_win", (0.45, 0.06, 0.4), (hx + w * 0.3, hy - d / 2 - 0.01, h * 0.62), "glow_win" if jr.random() < 0.55 else "dark")
+    adobe("h_parapet", (w, 0.2, 0.3), (hx, hy - d / 2 + 0.1, h + 0.15), "adobe_d", bev=0.0, batter=0.0, jit=0.03, rings=())
+    # пристройка (кладовая, хлев) в глубине участка
+    w2, d2, h2 = rnd.uniform(2.2, 3.2), rnd.uniform(2.2, 2.8), rnd.uniform(2.1, 2.7)
+    ax, ay = x + P / 2 - w2 / 2 - 0.1, y + P / 2 - d2 / 2 - 0.1
+    adobe("h_annex", (w2, d2, h2), (ax, ay, h2 / 2), rnd.choice(["adobe_a", "adobe_b"]))
+    ob_box(ax, ay, w2, d2, 0, 0, h2)
+    # глухие стены двора по краям участка: соседние участки смыкаются в сплошной квартал
+    yh = 2.1
+    wl = [((x, y + P / 2 - 0.2), (P, 0.4)),                                            # задняя
+          ((x + P / 2 - 0.2, y), (0.4, P))]                                            # боковая
+    top = hy + d / 2
+    if y + P / 2 - top > 0.5:
+        L = y + P / 2 - top; wl.append(((x - P / 2 + 0.2, top + L / 2), (0.4, L)))     # от дома до задней стены
+    right = hx + w / 2
+    if x + P / 2 - right > 0.5:
+        L = x + P / 2 - right; wl.append(((right + L / 2, y - P / 2 + 0.2), (L, 0.4)))   # уличная стена двора
+    for (cx_, cy_), (sx_, sy_) in wl:
+        adobe("yard_wall", (sx_, sy_, yh), (cx_, cy_, yh / 2), "adobe_d", bev=0.0, batter=0.04, jit=0.03, rings=())
+        ob_box(cx_, cy_, sx_, sy_, 0, 0, yh)
+    house_life(hx, hy, w, d, h, doorx, True)
+    if rnd.random() < (0.22 if TREES_ON else 0): tree(x + 0.6, y + 0.9, rnd.uniform(0.8, 1.05))
+    if rnd.random() < 0.3:
+        cyl("tandyr", 0.4, 0.5, (x - 0.6, y + 1.6, 0.25), "pot", 12, True)
+
+
 def build_town():
-    box("road_in", (3.4, 66, 0.1), (0, 19, 0.06), "cobble")
-    box("plaza", (11, 7, 0.1), (0, -8.5, 0.1), "cobble")
+    # улица и площадь — утоптанная земля: мощёных улиц на раскопах Отрара и Саурана нет
+    box("road_in", (3.4, 66, 0.1), (0, 19, 0.06), "packed")
+    box("plaza", (11, 7, 0.1), (0, -8.5, 0.1), "packed")
     # ---------- рынок, бочки, колодец ----------
     def stall(x, y, mat):
         for dx in (-1.0, 1.0):
@@ -725,25 +789,35 @@ for sgn in (-1, 1):
     OBST.append({"t": "b", "p": [sgn * 3.0, 14.0], "h": [0.75, 2.4], "a": 0, "y0": PH, "y1": PH + 11.0})
 
 def build_houses():
+    global rnd
+    rnd0 = rnd
     n = 0
     x = -339.0
     while x <= 341.0:
         y = -8.0
         while y <= 430.0:
+            # у каждой клетки свой генератор: правка одних кварталов не сдвигает остальные
+            ix, iy = int(round((x + 339) / 4)), int(round((y + 8) / 4))
+            rnd = random.Random(ix * 100003 + iy * 7919 + 11)
             d = sdist(OUT, x, y)
             if d < -6:
                 dc = sdist(CIT, x, y)
                 near = abs(x) < 40 and y < 40
+                # главная улица, площадь и бой у ворот цитадели: прежняя редкая застройка — там ходят толпы
+                keep_old = abs(x) < 45 and y < 75
                 step_ok = near or (int((x + 339) / 4) % 2 == 0 and int((y + 12) / 4) % 2 == 0)
                 skip = abs(x) < 3.4 or (abs(x) < 7.4 and -12 <= y <= -5) or (abs(x) < 12 and y < -6) or -14 < dc < 12.5   # откос цитадели — 9 м наружу + полдома: раньше дома застревали в склоне и стене
                 if abs(x - 0) < 16 and abs(y - 95) < 13:
                     skip = True
                 if not near and int((y + 12) / 4) % 7 == 6:
                     skip = True
-                if not skip and step_ok and (near or rnd.random() < 0.6):
+                if not keep_old and int((x + 339) / 4) % 8 == 0:   # проулки с юга на север
+                    skip = True
+                if not skip and step_ok and (near or rnd.random() < (0.6 if keep_old else 0.9)):
                     px, py = x + rnd.uniform(-0.45, 0.45), y + rnd.uniform(-0.45, 0.45)
+                    if not near and not keep_old: px, py = x, y   # участки ровными рядами — стены соседей смыкаются
                     k0 = len(CREATED); ko = len(OBST); lo = len(LIGHTS)
-                    (house_detail if near else house_simple)(n, px, py)
+                    (house_detail if near else house_simple if keep_old else house_dense)(n, px, py)
                     gz = PH + CH if dc < -2 else PH
                     for L_ in LIGHTS[lo:]: L_[2] += gz
                     for ob in OBST[ko:]:
@@ -753,6 +827,7 @@ def build_houses():
                     n += 1
             y += 4.0
         x += 4.0
+    rnd = rnd0
     print("HOUSES", n)
     # рабад (посад) за пределами рва: условно, к востоку, западу и северу
     m = 0

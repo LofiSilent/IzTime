@@ -277,7 +277,9 @@ export function createWorld(viewport) {
     const L = (f) => lerp(a[f], b[f], k);
     const mixc = (f, out) => out.copy(tmpA.set(a[f])).lerp(tmpB.set(b[f]), k);
     const az = THREE.MathUtils.degToRad(L('az')), el = THREE.MathUtils.degToRad(L('el'));
-    const dir = new THREE.Vector3(Math.cos(el) * Math.sin(az), Math.sin(el), Math.cos(el) * Math.cos(az));
+    // az — компасный азимут: 0 север, 90 восток, 180 юг, 270 запад (север сцены — минус z).
+    // Раньше знак по z был обратным: полуденное солнце стояло на севере, и южная стена с воротами весь день была в тени.
+    const dir = new THREE.Vector3(Math.cos(el) * Math.sin(az), Math.sin(el), -Math.cos(el) * Math.cos(az));
     const sd = shadowR + 180;
     sun.position.set(center[0] + dir.x * sd, center[1] + dir.y * sd, center[2] + dir.z * sd);
     sun.target.position.set(center[0], center[1], center[2]);
