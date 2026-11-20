@@ -8,9 +8,12 @@ const rand = (a, b) => a + Math.random() * (b - a);
 
 // ветер: добавляем покачивание верхушек в стандартный материал
 function windMaterial(color, strength, uniforms, vertexColors = false) {
-  const m = new THREE.MeshStandardMaterial({ color, roughness: 1, flatShading: !vertexColors, vertexColors });
+  // двусторонний: травинка — одна пластинка (вдвое меньше треугольников); нормаль у обеих сторон смотрит вверх,
+  // иначе изнанка освещалась бы «снизу» и чернела
+  const m = new THREE.MeshStandardMaterial({ color, roughness: 1, flatShading: !vertexColors, vertexColors, side: vertexColors ? THREE.DoubleSide : THREE.FrontSide });
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uTime = uniforms.uTime;
+    if (vertexColors) sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n  normal = normalize(vNormal);');
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nuniform float uTime;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
@@ -46,8 +49,7 @@ function bladeGeometry({ blades, segs, hMin, hMax, spread, width, lean, dark = 0
       const L = [x - px * wv, y, z - pz * wv], R = [x + px * wv, y, z + pz * wv];
       if (prev) {
         const [L0, R0, c0] = prev;
-        push(L0, c0); push(R0, c0); push(R, c); push(L0, c0); push(R, c); push(L, c);
-        push(R0, c0); push(L0, c0); push(L, c); push(R0, c0); push(L, c); push(R, c);
+        push(L0, c0); push(R0, c0); push(R, c); push(L0, c0); push(R, c); push(L, c);   // одна сторона: материал двусторонний
       }
       prev = [L, R, c];
     }
@@ -63,6 +65,45 @@ function bladeGeometry({ blades, segs, hMin, hMax, spread, width, lean, dark = 0
 const grassGeometry = (near = false) => bladeGeometry({ blades: near ? 16 : 9, segs: near ? 2 : 1, hMin: 0.14, hMax: 0.45, spread: 0.18, width: 0.012, lean: 0.55, dark: 0.45, light: 1.05 });
 // полынь: низкая серебристая подушка из коротких веточек
 const wormwoodGeometry = () => bladeGeometry({ blades: 34, segs: 2, hMin: 0.18, hMax: 0.42, spread: 0.32, width: 0.02, lean: 0.9, dark: 0.55, light: 1.1 });
+// сухой ветвистый кустик (полынь, солянки поздней осенью): тонкие одревесневшие стебли расходятся веером
+// и ветвятся; на фото степи Отырарского района таких кустиков — бо́льшая часть покрова
+function twigGeometry(seed = 1, lod = 0) {
+  let sd = seed * 97 + 13; const rnd = () => ((sd = (sd * 9301 + 49297) % 233280) / 233280);
+  const pos = [], colr = [];
+  const seg = (a, b, w, c0, c1) => {
+    const dx = b[0] - a[0], dz = b[2] - a[2], l = Math.hypot(dx, dz) || 1, px = -dz / l * w, pz = dx / l * w;
+    const L0 = [a[0] - px, a[1], a[2] - pz], R0 = [a[0] + px, a[1], a[2] + pz], L1 = [b[0] - px * 0.6, b[1], b[2] - pz * 0.6], R1 = [b[0] + px * 0.6, b[1], b[2] + pz * 0.6];
+    for (const [p, c] of [[L0, c0], [R0, c0], [R1, c1], [L0, c0], [R1, c1], [L1, c1]]) { pos.push(...p); colr.push(...c); }   // одна пластинка: материал двусторонний
+  };
+  const branch = (p, dir, len, w, depth) => {
+    const n = lod ? 2 : 3, pts = [p];
+    let d = dir.slice();
+    for (let k = 1; k <= n; k++) {
+      d = [d[0] + (rnd() - 0.5) * 0.5, d[1] - 0.08, d[2] + (rnd() - 0.5) * 0.5];
+      const l = Math.hypot(...d); d = d.map((v) => v / l);
+      const q = pts[k - 1]; pts.push([q[0] + d[0] * len / n, q[1] + d[1] * len / n, q[2] + d[2] * len / n]);
+    }
+    for (let k = 0; k < n; k++) {
+      const t0 = k / n, t1 = (k + 1) / n, c0 = 0.5 + 0.4 * t0, c1 = 0.5 + 0.4 * t1;
+      seg(pts[k], pts[k + 1], w * (1 - t0 * 0.7), [c0, c0 * 0.95, c0 * 0.9], [c1, c1 * 0.95, c1 * 0.9]);
+      if (depth > 0 && !lod && rnd() < 0.7) {                           // боковые веточки (у дальних — нет)
+        const sideDir = [d[0] + (rnd() - 0.5) * 1.6, 0.5 + rnd() * 0.5, d[2] + (rnd() - 0.5) * 1.6];
+        branch(pts[k + 1], sideDir, len * (0.35 + rnd() * 0.25), w * 0.6, depth - 1);
+      }
+    }
+  };
+  const stems = lod ? 4 : 5 + Math.floor(rnd() * 3);
+  for (let i = 0; i < stems; i++) {
+    const a = rnd() * 6.283, spread = 0.25 + rnd() * 0.55;
+    branch([Math.cos(a) * 0.03, 0, Math.sin(a) * 0.03], [Math.cos(a) * spread, 1, Math.sin(a) * spread], 0.35 + rnd() * 0.4, 0.008, 1);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(colr, 3));
+  const nrm = new Float32Array(pos.length); for (let i = 0; i < nrm.length; i += 3) nrm[i + 1] = 1;
+  g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
+  return g;
+}
 // ковыль: тонкие стебли с шелковистыми светлыми метёлками на концах
 const plumeGeometry = () => bladeGeometry({ blades: 10, segs: 3, hMin: 0.55, hMax: 0.95, spread: 0.12, width: 0.008, lean: 0.8, dark: 0.55, light: 1.0, tipCol: [1.25, 1.22, 1.12] });
 // саксаул: корявые ветви и редкая зелень (чешуйчатые побеги) на концах
@@ -141,7 +182,8 @@ export function createNature(scene, groundAt, opts = {}) {
   const grassN = 12000;
   const zones = opts.grassZones || [];
   const grass = new THREE.InstancedMesh(grassGeometry(false), windMaterial(0xffffff, 0.22, uniforms, true), grassN);
-  const gpal = [0xc2b47a, 0xb3ad6e, 0xd0bf86, 0xa9a866, 0xbcae72, 0x9fa262];
+  // злаки поздней осенью (по фото Отырарского района): соломенные, рыжевато-бурые, серые; зелёные — редкие
+  const gpal = [0xc8b07c, 0xb89a68, 0xa88a5e, 0xc2a678, 0x9a8a6a, 0xb7a27a, 0xa49470, 0x9da070];
   let n = 0;
   for (let k = 0; k < grassN * 4 && n < grassN; k++) {
     const a = Math.random() * Math.PI * 2, r = Math.pow(Math.random(), 0.7) * 700 + 15;
@@ -241,49 +283,80 @@ export function createNature(scene, groundAt, opts = {}) {
   const NEAR_R = 85, MID_R = 260;
   const L = opts.quality?.lite ? 0.33 : 1;
   const mk = (geo, mat, n, shadow) => { const m = new THREE.InstancedMesh(geo, mat, n); m.receiveShadow = true; m.castShadow = shadow; m.frustumCulled = false; m.count = 0; group.add(m); return m; };
-  const nearTuft = mk(grassGeometry(true), windMaterial(0xffffff, 0.26, uniforms, true), Math.floor(24000 * L), false);
+  const nearTuft = mk(grassGeometry(true), windMaterial(0xffffff, 0.26, uniforms, true), Math.floor(30000 * L), false);
   const nearWorm = mk(wormwoodGeometry(), windMaterial(0xffffff, 0.05, uniforms, true), Math.floor(2600 * L), true);
-  const nearPlume = mk(plumeGeometry(), windMaterial(0xd9d2b4, 0.42, uniforms, true), Math.floor(6000 * L), false);
+  const nearPlume = mk(plumeGeometry(), windMaterial(0xc9bfa4, 0.42, uniforms, true), Math.floor(2500 * L), false);   // метёлки ковыля к осени облетают — их мало
+  const twigMat = windMaterial(0xffffff, 0.03, uniforms, true); twigMat.side = THREE.DoubleSide;
+  const nearTwig = [1, 2, 3].map((k) => mk(twigGeometry(k), twigMat, Math.floor(3500 * L), false));
+  const midTwig = mk(twigGeometry(4, 1), twigMat, Math.floor(7000 * L), false);
   const midTuft = mk(grassGeometry(false), windMaterial(0xffffff, 0.2, uniforms, true), Math.floor(16000 * L), false);
-  const midWorm = mk(wormwoodGeometry(), windMaterial(0xffffff, 0.04, uniforms, true), Math.floor(4000 * L), false);
+  const midWorm = mk(bladeGeometry({ blades: 12, segs: 1, hMin: 0.18, hMax: 0.42, spread: 0.32, width: 0.03, lean: 0.9, dark: 0.55, light: 1.1 }), windMaterial(0xffffff, 0.04, uniforms, true), Math.floor(4000 * L), false);   // полынь вдали — проще
   const hash = (i, j, s) => { const v = Math.sin(i * 127.1 + j * 311.7 + s * 74.7) * 43758.5453; return v - Math.floor(v); };
   // пятна густоты: шум в двух масштабах (раньше — синусы, и трава лежала узором, как по линейке)
   const vnz = (x, y) => { const ix = Math.floor(x), iy = Math.floor(y); let fx = x - ix, fy = y - iy; fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy);
     const a = hash(ix, iy, 0), b = hash(ix + 1, iy, 0), c = hash(ix, iy + 1, 0), d = hash(ix + 1, iy + 1, 0); return a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy; };
   const patch = (x, z) => Math.min(1, Math.max(0, (vnz(x * 0.07, z * 0.07) * 0.65 + vnz(x * 0.31 + 5, z * 0.31 + 9) * 0.35 - 0.3) * 1.7));
   const WORM = [0xa8ad8c, 0x9aa085, 0xb4b493, 0x8f9878, 0x9da38a];
-  // lay: растения одного вида в кольце [r0, r1] вокруг (cx, cz); вероятность падает к краю кольца — края нет
-  const lay = (mesh, cx, cz, r0, r1, fade, cell, seed, pal, sMin, sMax) => {
-    let c = 0; const max = mesh.instanceMatrix.count;
+  // сухие кустики: серо-бурые, рыжеватые (солянки краснеют к осени), соломенные
+  const TWIG = [0x8a7a66, 0x9a6a4e, 0xa07858, 0x7c6e60, 0xb08a62, 0x8e5e48];
+  // Пересчёт растений идёт по частям (несколько миллисекунд за кадр) в запасные буферы, а на экран попадает
+  // целиком, когда готов: при движении камеры не бывает ни рывка, ни недорисованных кусков.
+  // Растения в кольце [r0, r1] вокруг (cx, cz); вероятность падает к краям кольца — края не видно.
+  function* layGen(mesh, cx, cz, r0, r1, fade, cell, seed, pal, sMin, sMax, out) {
+    let c = 0, n = 0; const max = mesh.instanceMatrix.count;
     const r = Math.ceil(r1 / cell), i0 = Math.floor(cx / cell), j0 = Math.floor(cz / cell);
     for (let di = -r; di <= r && c < max; di++) for (let dj = -r; dj <= r && c < max; dj++) {
+      if (++n % 1500 === 0) yield;
       const i = i0 + di, j = j0 + dj;
       const x = (i + hash(i, j, seed)) * cell, z = (j + hash(j, i, seed + 1)) * cell;
       const dd = Math.hypot(x - cx, z - cz); if (dd > r1 || dd < r0 - fade) continue;
-      // плавно: к внешнему краю реже, а у внутреннего — реже, чтобы пояса перетекали друг в друга
       const fo = dd > r1 - fade ? (r1 - dd) / fade : 1, fi = r0 > 0 && dd < r0 ? 1 - (r0 - dd) / fade : 1;
       if (hash(i, j, seed + 6) > Math.min(fo, fi)) continue;
-      if (hash(i, j, seed + 2) > 0.2 + patch(x, z) * 0.8) continue;   // пятнами: скопления и проплешины
+      if (hash(i, j, seed + 2) > 0.45 + patch(x, z) * 0.55) continue;   // пятнами, но покров почти сплошной (как на фото): проплешины редки
       if (!ok(x, z)) continue;
-      const s = (sMin + (sMax - sMin) * hash(i, j, seed + 7));         // размер — свой у каждого места, при пересчёте не прыгает
+      const s = sMin + (sMax - sMin) * hash(i, j, seed + 7);           // размер — свой у каждого места, при пересчёте не прыгает
       pv.set(x, groundAt(x, z) - 0.02, z); q.setFromAxisAngle(yAx, hash(i, j, seed + 3) * 6.28); sc.set(s, s * (0.8 + hash(j, i, seed + 4) * 0.6), s);
-      mesh.setMatrixAt(c, m4.compose(pv, q, sc)); mesh.setColorAt(c, col.setHex(pal[(((i * 7 + j) % pal.length) + pal.length) % pal.length])   /* у отрицательных клеток остаток отрицательный — без поправки цвет пропадал и трава чернела */.multiplyScalar(0.85 + hash(i, j, seed + 5) * 0.3)); c++;
+      m4.compose(pv, q, sc).toArray(out.mat, c * 16);
+      // у отрицательных клеток остаток отрицательный — без поправки цвет пропадал и трава чернела
+      col.setHex(pal[(((i * 7 + j) % pal.length) + pal.length) % pal.length]).multiplyScalar(0.85 + hash(i, j, seed + 5) * 0.3).toArray(out.col, c * 3);
+      c++;
     }
-    mesh.count = c; mesh.instanceMatrix.needsUpdate = true; if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-  };
-  let nearAt = null, midAt = null;
-  function fillNear(cx, cz) {
-    const k = Math.sqrt(L);
-    lay(nearTuft, cx, cz, 0, NEAR_R, 50, 0.62 / k, 11, gpal, 0.55, 1.2);
-    lay(nearWorm, cx, cz, 0, NEAR_R, 40, 1.9 / k, 31, WORM, 0.55, 1.35);
-    lay(nearPlume, cx, cz, 0, NEAR_R, 50, 1.4 / k, 23, [0xffffff], 0.6, 1.05);
-    nearAt = [cx, cz];
+    out.count = c;
   }
-  function fillMid(cx, cz) {
-    const k = Math.sqrt(L);
-    lay(midTuft, cx, cz, NEAR_R - 20, MID_R, 90, 2.1 / k, 41, gpal, 0.8, 1.6);
-    lay(midWorm, cx, cz, NEAR_R - 20, MID_R, 90, 4.2 / k, 51, WORM, 0.8, 1.6);
-    midAt = [cx, cz];
+  const staging = new Map();
+  const stage = (mesh) => { let o = staging.get(mesh); if (!o) { o = { mat: new Float32Array(mesh.instanceMatrix.count * 16), col: new Float32Array(mesh.instanceMatrix.count * 3), count: 0 }; staging.set(mesh, o); } return o; };
+  const apply = (mesh) => {
+    const o = staging.get(mesh);
+    if (!mesh.instanceColor) mesh.setColorAt(0, col.setHex(0xffffff));
+    mesh.instanceMatrix.array.set(o.mat.subarray(0, o.count * 16)); mesh.instanceColor.array.set(o.col.subarray(0, o.count * 3));
+    mesh.count = o.count; mesh.instanceMatrix.needsUpdate = true; mesh.instanceColor.needsUpdate = true;
+  };
+  // задание: все слои пояса считаются по кусочкам и применяются разом
+  function* job(layers) {
+    for (const l of layers) yield* layGen(...l, stage(l[0]));
+    for (const l of layers) apply(l[0]);
+  }
+  let nearAt = null, midAt = null, nearJob = null, midJob = null;
+  const nearLayers = (cx, cz) => { const k = Math.sqrt(L); return [
+    [nearTuft, cx, cz, 0, 62, 35, 0.56 / k, 11, gpal, 0.6, 1.35],
+    [nearWorm, cx, cz, 0, NEAR_R, 40, 1.9 / k, 31, WORM, 0.55, 1.35],
+    [nearPlume, cx, cz, 0, NEAR_R, 50, 2.2 / k, 23, [0xffffff], 0.6, 1.05],
+    ...nearTwig.map((m, n) => [m, cx, cz, 0, NEAR_R, 45, 1.25 / k, 61 + n * 7, TWIG, 0.7, 1.6])]; };
+  const midLayers = (cx, cz) => { const k = Math.sqrt(L); return [
+    [midTuft, cx, cz, 45, MID_R, 90, 2.1 / k, 41, gpal, 0.8, 1.6],
+    [midWorm, cx, cz, NEAR_R - 20, MID_R, 90, 4.2 / k, 51, WORM, 0.8, 1.6],
+    [midTwig, cx, cz, NEAR_R - 20, MID_R, 90, 2.6 / k, 71, TWIG, 0.9, 1.8]]; };
+  const runAll = (g) => { while (!g.next().done); };
+  function fillNear(cx, cz, now = false) { nearAt = [cx, cz]; nearJob = job(nearLayers(cx, cz)); if (now) { runAll(nearJob); nearJob = null; } }
+  function fillMid(cx, cz, now = false) { midAt = [cx, cz]; midJob = job(midLayers(cx, cz)); if (now) { runAll(midJob); midJob = null; } }
+  // не больше ~4 мс за кадр
+  // после склейки кадра (камера прыгнула) — несколько кадров с бо́льшим бюджетом: трава догоняет почти сразу,
+  // а картинка не замирает, как при пересчёте за один раз
+  let burst = 0;
+  function stepJobs() {
+    const t0 = performance.now(), B = burst > 0 ? 14 : 4; if (burst > 0) burst--;
+    while (nearJob && performance.now() - t0 < B) if (nearJob.next().done) nearJob = null;
+    while (midJob && performance.now() - t0 < B) if (midJob.next().done) midJob = null;
   }
   const yAx = new THREE.Vector3(0, 1, 0);
 
@@ -352,11 +425,13 @@ export function createNature(scene, groundAt, opts = {}) {
     if (camPos) {
       const low = camPos.y - groundAt(camPos.x, camPos.z) < 30;
       nearTuft.visible = nearPlume.visible = low;
-      if (low && (!nearAt || Math.hypot(camPos.x - nearAt[0], camPos.z - nearAt[1]) > 4)) fillNear(camPos.x, camPos.z);
+      // большой скачок камеры (склейка, перемотка) — считаем сразу целиком, иначе — по частям в фоне
+      if (low) { const dn = nearAt ? Math.hypot(camPos.x - nearAt[0], camPos.z - nearAt[1]) : 1e9; if (dn > 45) { fillNear(camPos.x, camPos.z); burst = 4; } else if (dn > 4 && !nearJob) fillNear(camPos.x, camPos.z); }   // пока считается прежний — новый не начинаем
       // средний пояс видно и с высоты птичьего полёта; пересчёт реже — он крупнее
       const mid = camPos.y - groundAt(camPos.x, camPos.z) < 90;
-      midTuft.visible = midWorm.visible = mid;
-      if (mid && (!midAt || Math.hypot(camPos.x - midAt[0], camPos.z - midAt[1]) > 14)) fillMid(camPos.x, camPos.z);
+      midTuft.visible = midWorm.visible = midTwig.visible = mid;
+      if (mid) { const dm = midAt ? Math.hypot(camPos.x - midAt[0], camPos.z - midAt[1]) : 1e9; if (dm > 150) { fillMid(camPos.x, camPos.z); burst = 4; } else if (dm > 14 && !midJob) fillMid(camPos.x, camPos.z); }
+      stepJobs();
     }
     // пылинки: следуют за камерой, медленно плывут, видны днём
     moteMat.opacity = 0.55 * day;

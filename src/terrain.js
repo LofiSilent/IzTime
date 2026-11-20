@@ -193,13 +193,13 @@ function steppeMaterial(src) {
       vec3 t1 = texture2D(map, wp / ${GROUND_SIZE.toFixed(2)}).rgb, t2 = texture2D(map, wp / ${(GROUND_SIZE * 4.3).toFixed(2)} + 0.31).rgb;
       vec3 crack = mix(t1, t2, 0.45);
       vec3 s1 = texture2D(uSoil, wp / 3.0).rgb, s2 = texture2D(uSoil, wp / 11.0 + 0.17).rgb;
-      vec3 soilc = mix(s1, s2, 0.5) * vec3(1.02, 0.97, 0.88);
+      vec3 soilc = mix(s1, s2, 0.5) * vec3(0.9, 0.86, 0.8);                 // серо-бурый суглинок (по фото Отырарского района), не светлый песок
       float takyr = smoothstep(0.7, 0.8, fbm(wp * 0.012 + 11.0));           // пятна такыра (редко)
       vec3 base = mix(soilc, crack, takyr);
       float big = fbm(wp * 0.0065), mid = fbm(wp * 0.031 + 7.0), fine = fbm(wp * 0.21);
       // покров: мелкая трава и полынь вдали, где отдельных растений уже не видно — тёмно-оливковые крапинки
       float cover = (smoothstep(0.4, 0.7, fbm(wp * 0.9 + 3.0)) * 0.6 + smoothstep(0.45, 0.7, fbm(wp * 0.08 + 5.0)) * 0.6) * (1.0 - takyr);
-      vec3 dry = vec3(0.80, 0.70, 0.47), sage = vec3(0.55, 0.57, 0.38), dirt = vec3(0.56, 0.45, 0.31), salt = vec3(0.86, 0.83, 0.74);
+      vec3 dry = vec3(0.70, 0.62, 0.48), sage = vec3(0.56, 0.56, 0.46), dirt = vec3(0.48, 0.41, 0.33), salt = vec3(0.82, 0.8, 0.74);
       vec3 tint = mix(dry, sage, smoothstep(0.42, 0.7, big));
       tint = mix(tint, dirt, smoothstep(0.62, 0.8, mid) * 0.55);
       tint = mix(tint, salt, smoothstep(0.82, 0.9, fbm(wp * 0.004 + 3.0)) * 0.3);
@@ -210,8 +210,19 @@ function steppeMaterial(src) {
       float camD = length(vWP - cameraPosition);
       float veg = smoothstep(0.32, 0.62, vn(wp * 0.07) * 0.65 + vn(wp * 0.31 + vec2(5.0, 9.0)) * 0.35);
       float far = smoothstep(25.0, 140.0, camD);
-      col = mix(col, col * vec3(0.8, 0.83, 0.62), veg * far * 0.75);
-      col *= 1.0 - 0.08 * far * smoothstep(0.5, 0.9, fbm(wp * 0.6 + 2.0));          // мелкие тени от кустиков
+      // осенняя степь издали: соломенные и рыжевато-бурые пятна, местами серые подушки полыни
+      vec3 vegc = mix(vec3(0.86, 0.72, 0.52), vec3(0.78, 0.58, 0.44), smoothstep(0.4, 0.75, vn(wp * 0.05 + 7.0)));
+      vegc = mix(vegc, vec3(0.74, 0.76, 0.68), smoothstep(0.6, 0.85, vn(wp * 0.11 + 3.0)) * 0.6);
+      col = mix(col, col * vegc * 1.1, veg * far * 0.8);
+      col *= 1.0 - 0.1 * far * smoothstep(0.5, 0.9, fbm(wp * 0.6 + 2.0));           // мелкие тени от кустиков
+      // вблизи — сухой опад: тёмные веточки и стебельки, вытянутые в разные стороны
+      float nearL = 1.0 - smoothstep(6.0, 35.0, camD);
+      if (nearL > 0.01) {
+        float a1 = vn(wp * 0.9) * 6.283;
+        vec2 dl = vec2(cos(a1), sin(a1));
+        float stick = smoothstep(0.74, 0.86, vn(vec2(dot(wp, dl) * 14.0, dot(wp, vec2(-dl.y, dl.x)) * 1.4)));
+        col = mix(col, col * vec3(0.55, 0.5, 0.45), stick * nearL * 0.7);
+      }
       // оазис: поля полосами вокруг города (src/oasis.js) — цвет участка поверх почвы, степные пятна под ним гаснут
       float ow = oasisW(wp);
       if (ow > 0.001) {
@@ -222,7 +233,7 @@ function steppeMaterial(src) {
       }
       diffuseColor.rgb *= col;`);
   };
-  m.customProgramCacheKey = () => 'steppe-v7-veg';
+  m.customProgramCacheKey = () => 'steppe-v8-autumn';
   m.needsUpdate = true;
   return m;
 }
