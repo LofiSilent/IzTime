@@ -206,7 +206,10 @@ const sortie = (id, t0, x, seed) => ({
 });
 const mongolLine = (id, t0, x, seed, fallers = false) => ({
   id, kind: 'character', model: 'attacker_h', pal: 'attackerH', count: 8, cols: 4, spacing: 1.6, jitter: 0.4, seed, yaw: Math.PI,
-  path: [[t0, x, -40, 'Sword_Idle'], [t0 + 6, x, -41, 'Sword_Attack'], [t0 + 14, x, -41, fallers ? 'Death01' : 'Hit_Chest'], [t0 + 16, x, -41, 'Sword_Idle']], clip: 'Sword_Idle', idle: 'Sword_Idle', vis: [t0 - 4, t0 + 22],
+  path: [[t0, x, -40, 'Sword_Idle'], [t0 + 6, x, -41, 'Sword_Attack'], [t0 + 14, x, -41, fallers ? 'Death01' : 'Hit_Chest'], [t0 + 16, x, -41, 'Sword_Idle']], clip: 'Sword_Idle', idle: 'Sword_Idle',
+  // павшие лежат до смены кадра перед следующей вылазкой — новая линия встаёт на то же место, тела не должны под ней оказаться
+  // появление подтягивается к ближайшей склейке до него: с t0 − 4 линия вставала на прошлой склейке, прямо поверх идущего боя
+  vis: [t0 - 1, fallers ? t0 + 19 : t0 + 22],
 });
 
 // ---------- персонажи ----------
@@ -342,7 +345,7 @@ const actors = [
   { id: 'doorShut', kind: 'character', model: 'citizen_f2', pal: 'citizenF', count: 3, scatter: 4, seed: 175, faceTo: [0, 4],
     path: [[0, -6, 0]], clip: 'Interact', idle: 'Interact', vis: [672, 690] },
   { id: 'guardsRun', kind: 'character', model: 'defender', pal: 'defender', count: 8, cols: 2, spacing: 1.4, jitter: 0.3, seed: 176, lag: 0.3,
-    path: [[668, 0, -40], [678, 0, -8, 'Sword_Idle'], [684, 0, -8, 'Sword_Attack'], [700, 0, -8]], clip: 'Sprint_Loop', idle: 'Sword_Idle', appear: true, vis: [667, 700] },
+    path: [[668, 0, -40], [678, 0, -8, 'Sword_Idle'], [684, 0, -8, 'Sword_Attack'], [700, 0, -8]], clip: 'Sprint_Loop', idle: 'Sword_Idle', appear: true, vis: [667, 745] },
   { id: 'mongolsEnter', kind: 'character', model: 'attacker', pal: 'attacker', count: 28, cols: 4, spacing: 1.3, jitter: 0.3, seed: 48, lag: 0.5,
     path: [[658, 0, 110], [680, 0, 26], [698, 0, -8, 'Sword_Idle'], [745, 0, -8]], clip: 'Jog_Fwd_Loop', idle: 'Sword_Idle', appear: true, vis: [658, 815] },
 
@@ -423,6 +426,16 @@ export const otrar = {
     // где камера бывает близко к земле — трава гуще: подход к воротам, лагерь, поле изгнания
     grassZones: [[-120, 120, 28, 160], [-170, 170, 380, 560], [-60, 60, 120, 260]],
   },
+  // Схватки один на один (src/melee.js): вылазки гарнизона против монгольских рядов (Джувайни: «отряды по 50 человек
+  // по очереди выходили в бой»), стража у ворот в ночь сдачи, последние товарищи Гайр-хана на крыше. Кто падает — условно.
+  melees: [
+    { t0: 833, t1: 842, a: 'sortie1', b: 'mline1', loser: 'mix', seed: 11 },
+    { t0: 857, t1: 866, a: 'sortie2', b: 'mline2', loser: 'b', seed: 12 },
+    { t0: 881, t1: 890, a: 'sortie3', b: 'mline3', loser: 'mix', seed: 13 },
+    { t0: 694, t1: 703, a: 'guardsRun', b: 'mongolsEnter', loser: 'a', seed: 14 },
+    { t0: 940, t1: 946, a: 'friendA', b: 'roofMongols', loser: 'a', seed: 15 },
+    { t0: 941, t1: 950, a: 'friendB', b: 'roofMongols', off: 1, loser: 'a', seed: 16 },
+  ],
   // перестрелки («днём — перестрелки») и кирпичи с крыши дворца — условная реконструкция; высоты абсолютные
   volleys: [
     // дневные перестрелки у стены: осаждающие бьют из-за щитов, со стены отвечают

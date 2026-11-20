@@ -4,6 +4,9 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { clone as cloneSkinned, retargetClip } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { makeSabre, makeBow } from './weapons.js';
+import { duelState, hitTimes } from './melee.js';
+import { createBlood } from './blood.js';
 
 const loader = new GLTFLoader();
 // модель города сжата Draco (в ~5 раз меньше); декодер лежит в public/draco
@@ -27,6 +30,7 @@ export function storyAssets(story) {
   const urls = new Set();
   if (story.env) urls.add(story.env);
   urls.add('/models/anim/UAL1_Standard.glb');
+  urls.add('/models/anim/UAL2_Standard.glb');
   if (story.props?.length) urls.add('/models/props.glb');
   for (const a of story.actors || []) if (a.kind === 'character' || a.kind === 'rider') urls.add(`/models/characters/${a.model}.glb`);
   for (const a of story.actors || []) if (a.kind === 'character' && FAR_LOD.has(a.model)) urls.add(`/models/characters/${a.model}_lod.glb`);
@@ -291,7 +295,7 @@ function sample(path, tt, defClip, idle) {
   return { x: last[1], z: last[2], moving: false, clip: last[3] || idle || defClip, after: true };
 }
 
-const _hv = new THREE.Vector3();
+const _hv = new THREE.Vector3(), _bp = new THREE.Vector3();
 const TURN = 2.4; // рад/с — поворот тела не мгновенный
 function turnTo(inst, target, dt) {
   let d = target - inst.curYaw; d = Math.atan2(Math.sin(d), Math.cos(d));
@@ -392,6 +396,31 @@ function updateFace(inst, dt) {
   let mo = 0;
   if (inst.talking > 0) { inst.talking -= dt; F.mt += dt; mo = 0.15 + 0.6 * Math.abs(Math.sin(F.mt * 10.5)) * (0.55 + 0.45 * Math.sin(F.mt * 3.3)); }
   for (const m of F.ms) { const d = m.morphTargetDictionary; m.morphTargetInfluences[d.blink] = b; if ('mouth' in d) m.morphTargetInfluences[d.mouth] = mo; }
+}
+// Оружие в руке: сабля в правой (видна в боевых позах и у всадников), у части всадников — лук в левой.
+const ARMED = new Set(['defender', 'attacker', 'attacker_h', 'prince', 'gayir_war', 'karacha']);
+const GRIP_SABRE = { pos: [0.0, 0.075, 0.0], rot: [-Math.PI / 2, 0, 0] };   // как лежит рукоять в кисти (подобрано по кадрам)
+const GRIP_BOW = { pos: [0.0, 0.07, 0.0], rot: [0, 0, -Math.PI / 2] };
+// пеший в боевой стойке (анимации Sword_*): клинок вперёд и вверх из кулака — угол вычислен по позе стойки
+const GRIP_SABRE_FOOT = { pos: [0.0, 0.07, 0.0], rot: [0.811, -0.456, -0.991] };
+// Кулак: пальцы сжаты вокруг рукояти (поза задаётся целиком, а не прибавкой — анимация пальцы не перезаписывает)
+const _fe = new THREE.Euler();
+function fist(hand, amt = 1) {
+  if (!hand) return;
+  const side = hand.name.endsWith('_l') ? 'l' : 'r';
+  for (const f of ['index', 'middle', 'ring', 'pinky']) for (let k = 1; k <= 3; k++) {
+    const b = hand.getObjectByName(`${f}_0${k}_${side}`); if (b) b.quaternion.setFromEuler(_fe.set(FIST_AXIS[0] * amt * (k === 1 ? 1.1 : 1.3), FIST_AXIS[1] * amt, FIST_AXIS[2] * amt * (k === 1 ? 1.1 : 1.3)));
+  }
+  const t = hand.getObjectByName(`thumb_02_${side}`); if (t) t.quaternion.setFromEuler(_fe.set(0.3 * amt, 0, 0.6 * amt * (side === 'r' ? 1 : -1)));
+}
+const FIST_AXIS = [0, 0, 1];
+function armHand(obj, side, make, grip, inst) {
+  const hand = obj.getObjectByName(`hand_${side}`);
+  if (!hand) return null;
+  const holder = new THREE.Group(); holder.position.fromArray(grip.pos); holder.rotation.fromArray(grip.rot);
+  const w = make(); w.material = w.material.clone(); w.material.userData.baseTransparent = false; inst.mats?.push(w.material);
+  holder.add(w); hand.add(holder); holder.visible = false;
+  return holder;
 }
 function ownMaterials(obj) {
   const mats = [];
@@ -577,6 +606,15 @@ function dropDoubleBrows(obj) {
   obj.traverse((o) => { if (o.isMesh && o.name === 'Eyebrows') o.visible = false; });
 }
 
+// положение кости относительно родителя в позе привязки скелета (не зависит от того, что сейчас проиграно)
+function bindLocal(skel, name) {
+  const i = skel.bones.findIndex((b) => b.name === name); if (i < 0) return null;
+  const pi = skel.bones.indexOf(skel.bones[i].parent);
+  const m = new THREE.Matrix4().copy(skel.boneInverses[i]).invert();
+  if (pi >= 0) m.premultiply(skel.boneInverses[pi]);
+  return new THREE.Vector3().setFromMatrixPosition(m);
+}
+
 // модели, собранные на скелете MPFB (имена костей те же, исходная поза другая)
 const RETARGET = new Set(['gayir', 'gayir_war', 'gayir_roof',
   // горожане и воины (tools/blender/build_folk.py)
@@ -586,6 +624,14 @@ const RETARGET = new Set(['gayir', 'gayir_war', 'gayir_roof',
 
 export async function buildCast(story, group) {
   const animGltf = await loadGLB('/models/anim/UAL1_Standard.glb');
+  // вторая библиотека того же автора (Quaternius, CC0, тот же скелет): блок, серии ударов саблей, щит, отбрасывание,
+  // подъём на метр (лестницы), бросок — из неё берём то, чего нет в первой
+  const anim2 = await loadGLB('/models/anim/UAL2_Standard.glb').catch(() => null);
+  if (anim2 && !animGltf.userData?.merged) {
+    const have = new Set(animGltf.animations.map((a) => a.name));
+    for (const c of anim2.animations) if (!have.has(c.name)) animGltf.animations.push(c);
+    (animGltf.userData ||= {}).merged = true;
+  }
   // реалистичные персонажи (MPFB): свой скелет с другой исходной позой — анимации библиотеки пересчитываются на него
   const needRT = (story.actors || []).some((a) => RETARGET.has(a.model));
   // источник анимаций — прежняя модель горожанина на скелете библиотеки (её место в characters заняла реалистичная)
@@ -657,6 +703,7 @@ export async function buildCast(story, group) {
         recolor(obj, PAL[spec.pal], r);
         inst.mats = ownMaterials(obj);
         setupFace(inst, obj, r);
+        if (ARMED.has(spec.model)) inst.sabre = armHand(obj, 'r', makeSabre, GRIP_SABRE_FOOT, inst);
         if (lodSrc && inst.rtMesh) attachFarLOD(inst, obj, lodSrc);
         shadows(obj);
         obj.traverse((o) => { if (o.isMesh) o.frustumCulled = true; });
@@ -699,7 +746,16 @@ export async function buildCast(story, group) {
           wrap.add(obj); inst.horse.riderObj = obj;
           if (RETARGET.has(spec.model)) { inst.rtModel = spec.model; inst.rtSrcScene = src.scene; obj.traverse((o) => { if (!inst.rtMesh && o.isSkinnedMesh) inst.rtMesh = o; }); }
           inst.mixer = new THREE.AnimationMixer(inst.rtMesh || obj); inst.actions = {}; inst.active = null; inst.rate = 0.9 + r() * 0.2;
-          inst.rider = { thighL: obj.getObjectByName('thigh_l'), thighR: obj.getObjectByName('thigh_r'), calfL: obj.getObjectByName('calf_l'), calfR: obj.getObjectByName('calf_r'), spine: obj.getObjectByName('spine_02') };
+          inst.rider = { thighL: obj.getObjectByName('thigh_l'), thighR: obj.getObjectByName('thigh_r'), calfL: obj.getObjectByName('calf_l'), calfR: obj.getObjectByName('calf_r'), spine: obj.getObjectByName('spine_02'), pelvis: obj.getObjectByName('pelvis') };
+          { let sk = null; obj.traverse((o) => { if (!sk && o.isSkinnedMesh) sk = o.skeleton; }); inst.rider.pelvisRest = (sk && bindLocal(sk, 'pelvis')) || inst.rider.pelvis?.position.clone(); }
+          // всадник вооружён: монголы на миниатюрах — с саблей наготове или с луком; каждый третий подгоняет коня плетью
+          const role = ['sabre', 'bow', 'whip'][inst.idx % 3];
+          Object.assign(inst.rider, { role,
+            uaR: obj.getObjectByName('upperarm_r'), laR: obj.getObjectByName('lowerarm_r'), hR: obj.getObjectByName('hand_r'),
+            uaL: obj.getObjectByName('upperarm_l'), laL: obj.getObjectByName('lowerarm_l'), hL: obj.getObjectByName('hand_l') });
+          inst.mats = inst.mats || [];
+          if (role !== 'bow') { inst.sabre = armHand(obj, 'r', makeSabre, GRIP_SABRE, inst); if (inst.sabre) inst.sabre.visible = true; }
+          else { inst.bow = armHand(obj, 'l', makeBow, GRIP_BOW, inst); if (inst.bow) inst.bow.visible = true; }
         }
         inst.phase = 0;
         inst.mats = ownMaterials(wrap);
@@ -724,6 +780,15 @@ export async function buildCast(story, group) {
     actors.push({ spec, instances });
   }
 
+  // схватки: кто с кем в паре (см. src/melee.js) и кровь
+  const actorById = new Map(actors.map((q) => [q.spec.id, q]));
+  const meleeBy = new Map();
+  for (const m of story.melees || []) for (const [side, id, other] of [['a', m.a, m.b], ['b', m.b, m.a]]) {
+    if (!meleeBy.has(id)) meleeBy.set(id, []); meleeBy.get(id).push({ m, side, other });
+  }
+  const hitCache = new Map();
+  const blood = createBlood(group);
+  const pools = [], _pv = new THREE.Vector3();
   // реквизит
   const propList = [];
   const propObs = [];
@@ -767,9 +832,26 @@ export async function buildCast(story, group) {
               d.traverse((o) => { if (!rtDummy && o.isSkinnedMesh) rtDummy = o; });
               d.updateMatrixWorld(true);
             }
-            const rc = retargetClip(rtDummy, rtSrcMesh, clip, { hip: 'pelvis', useFirstFramePosition: true, preserveHipPosition: false, fps: 30 });
+            const rc = retargetClip(rtDummy, rtSrcMesh, clip, { hip: 'pelvis', useFirstFramePosition: true, preserveHipPosition: false, fps: 30,
+              // без этого three r170 внутри retarget() не находит кости источника и клип выходит неподвижным
+              getBoneName: (b) => b.name });
             // высоту таза берём от самой модели: у старого скелета другие единицы, с ней персонаж проваливался в землю
             rc.tracks = rc.tracks.filter((t) => !t.name.endsWith('.position'));
+            // но таз должен опускаться и смещаться (падение, присед, покачивание при ходьбе): берём смещение таза
+            // в исходном клипе от его позы покоя, приводим к росту модели и прибавляем к позе покоя модели
+            const raw = clip.tracks.find((t) => t.name === 'pelvis.position');
+            // покой — из привязки скелета (boneInverses), а не из костей: исходная сцена модели служит и живой фигурой,
+            // и к этому моменту её таз уже мог быть сдвинут анимацией (тогда в клипы впекалась, например, поза смерти)
+            const sRest = rtSource?.scene.getObjectByName('pelvis')?.position, dRest = bindLocal(rtDummy.skeleton, 'pelvis');
+            if (raw && sRest && dRest && sRest.z > 0.1) {
+              const k = dRest.z / sRest.z, v = new Float32Array(raw.values.length);
+              for (let j = 0; j < v.length; j += 3) {
+                v[j] = dRest.x + (raw.values[j] - sRest.x) * k;
+                v[j + 1] = dRest.y + (raw.values[j + 1] - sRest.y) * k;
+                v[j + 2] = dRest.z + (raw.values[j + 2] - sRest.z) * k;
+              }
+              rc.tracks.push(new THREE.VectorKeyframeTrack('.bones[pelvis].position', Array.from(raw.times), Array.from(v)));
+            }
             rtCache.set(key, rc);
           } catch (e) { console.warn('retarget', name, e); rtCache.set(key, clip); }
         }
@@ -850,19 +932,59 @@ export async function buildCast(story, group) {
         setAlpha(inst, a);
         if (a <= 0.002) continue;
         let x = p.x + inst.off[0], z = p.z + inst.off[1];
+        // схватка: пара сходится на длину клинка и разворачивается друг к другу; павший остаётся лежать там, где упал
+        inst.meleeSt = null;
+        const rx0 = x, rz0 = z;
+        const ml = meleeBy.get(spec.id);
+        if (ml) for (const e of ml) {
+          // пары: a[i] — b[i + off] (off — сдвиг, когда в отряде b больше людей, чем пар)
+          const off = e.m.off || 0, pair = e.side === 'a' ? inst.idx : inst.idx - off;
+          const other = actorById.get(e.other);
+          if (!other || pair < 0 || pair >= Math.min(actorById.get(e.m.a)?.instances.length || 0, (actorById.get(e.m.b)?.instances.length || 0) - off)) continue;
+          const st = duelState(e.m, pair, e.side, t); if (!st) continue;
+          const pi = other.instances[e.side === 'a' ? pair + off : pair];
+          if (pi && pi.rawX !== undefined) {
+            const w = Math.min(1, Math.max(0, (t - e.m.t0) / 1.2)) * (st.dead ? 1 : Math.min(1, Math.max(0, (e.m.t1 + 1.5 - t) / 1.5)));
+            const mx = (x + pi.rawX) / 2, mz = (z + pi.rawZ) / 2; let dx = x - mx, dz = z - mz; const dd = Math.hypot(dx, dz) || 1; dx /= dd; dz /= dd;
+            const tx = mx + dx * 0.68, tz = mz + dz * 0.68;
+            if (st.dead) { if (inst.deadAt !== st.dead) { inst.deadAt = st.dead; inst.deadPos = [tx, tz]; } x = inst.deadPos[0]; z = inst.deadPos[1]; }
+            else { x += (tx - x) * w; z += (tz - z) * w; }
+            inst.faceYaw = Math.atan2(pi.rawX - x, pi.rawZ - z);
+          }
+          inst.meleeSt = st; break;
+        }
+        inst.rawX = rx0; inst.rawZ = rz0;
+        if (!inst.meleeSt) inst.deadAt = undefined;
         x = onBridge(x, z);
         let gy = story.groundAt ? story.groundAt(x, z) : 0;
         // люди на земле обходят дома, стены, колодец, прилавки (положение — функция времени, поэтому перемотка не ломается)
-        if (story.site && !spec.y && spec.collide !== false) {
+        if (story.site && !spec.y && spec.collide !== false && !inst.meleeSt?.dead) {
           const rad = inst.camel || inst.big ? 0.9 : 0.3;
           const q = story.site.push(x, z, gy, rad);
           const q2 = pushProps(q[0], q[1], rad);
           if (q2[0] !== x || q2[1] !== z) { x = q2[0]; z = q2[1]; gy = story.groundAt(x, z); }
           inst.vx = p.moving ? (p.dx || 0) * (p.speed || 0) : 0; inst.vz = p.moving ? (p.dz || 0) * (p.speed || 0) : 0;
           ground.push(inst, rad);
+        } else if (inst.meleeSt?.dead && !spec.y) {
+          // павший — неподвижная помеха: живые обходят тело, а не шагают сквозь него. Круг — посередине между
+          // ступнями и грудью лежащего
+          const pr = inst.deadProxy ??= { wrapper: { position: new THREE.Vector3() }, vx: 0, vz: 0, pinned: true };
+          const cb = inst.chestBone, ch = cb && inst.wrapper.visible ? cb.getWorldPosition(_pv) : null;
+          pr.wrapper.position.set(ch ? (x + ch.x) / 2 : x, (spec.y || 0) + gy, ch ? (z + ch.z) / 2 : z);
+          pr.sx = pr.sz = 0;
+          ground.push(pr, 0.55);
         }
         inst.wrapper.position.set(x, (spec.y || 0) + gy, z);
-        if (p.dx !== undefined && (p.moving || p.speed > 0.02)) turnTo(inst, Math.atan2(p.dx, p.dz), dt);
+        if (inst.meleeSt?.dead) {
+          // лужа — под грудью лежащего (кость позвоночника), а если её нет — на шаг за спиной
+          const sb = inst.chestBone ??= inst.wrapper.getObjectByName('spine_03') || null;
+          let px = x - Math.sin(inst.curYaw) * 0.75, pz = z - Math.cos(inst.curYaw) * 0.75;
+          if (sb && inst.wrapper.visible) { sb.getWorldPosition(_pv); px = _pv.x; pz = _pv.z; }
+          // выше подошв: мостовая лежит на 11 см выше расчётной земли, и лужа пряталась под камнями
+          pools.push({ x: px, y: inst.wrapper.position.y + 0.13, z: pz, age: t - inst.meleeSt.dead, sx: 1.3, rot: inst.deadPos ? inst.deadPos[0] * 7.3 + inst.deadPos[1] * 3.1 : 0 });
+        }
+        if (inst.meleeSt && inst.faceYaw !== undefined) turnTo(inst, inst.faceYaw, dt);
+        else if (p.dx !== undefined && (p.moving || p.speed > 0.02)) turnTo(inst, Math.atan2(p.dx, p.dz), dt);
         else if (spec.faceTo) turnTo(inst, Math.atan2(spec.faceTo[0] - x, spec.faceTo[1] - z), dt);
         else if (spec.yaw !== undefined) turnTo(inst, inst.yaw, dt);
         inst.wrapper.rotation.y = inst.curYaw;
@@ -907,6 +1029,7 @@ export async function buildCast(story, group) {
         if (inst.mixer) {
           let clipName = inst.rider ? 'Sitting_Idle_Loop' : p.clip;
           if (!inst.rider && p.moving && (p.speed || 0) > 0.3) clipName = gait(clipName, p.speed);
+          if (inst.meleeSt) clipName = inst.meleeSt.clip;
           // стоя на месте, человек иногда меняет позу: переминается, жестикулирует, поправляет что-то
           if (!p.moving && VARIANTS[clipName] && (spec.count || 1) > 1 && spec.mix !== false) {
             if (inst.varBase !== clipName) { inst.varBase = clipName; inst.varClip = clipName; }
@@ -928,10 +1051,17 @@ export async function buildCast(story, group) {
               inst.active = clipName;
             }
           }
+          if (inst.sabre && !inst.rider) inst.sabre.visible = /Sword/.test(inst.active || '') || !!inst.meleeSt;   // в бою — сабля в руке, иначе в ножнах
           const act = inst.actions[inst.active];
           if (act) {
             const nat = NATURAL[clipName];
             act.timeScale = nat && p.moving ? Math.min(1.7, Math.max(0.6, (p.speed || nat) / nat)) * (0.96 + (inst.rate - 1) * 0.4) : inst.rate;
+            // в схватке поза задаётся точным временем внутри клипа (верно и после перемотки)
+            if (inst.meleeSt && inst.active === inst.meleeSt.clip) {
+              const d = act.getClip().duration;
+              if (/Death|Hit|Regular|Block/.test(inst.active)) { act.setLoop(THREE.LoopOnce, 1); act.clampWhenFinished = true; act.enabled = true; act.paused = false; }
+              act.time = Math.min(inst.meleeSt.time, d - 0.01); act.timeScale = 0; act.weight = 1;
+            }
           }
           const d2 = camPos.distanceToSquared(inst.wrapper.position);
           detailLOD(inst, d2);
@@ -941,8 +1071,12 @@ export async function buildCast(story, group) {
           if (inst.skip >= every) {
             inst.mixer.update(inst.skip); inst.skip = 0;
             if (inst.rtMesh) adductArms(inst);
+            if (inst.sabre?.visible) fist(inst.sabre.parent);
+            if (inst.bow?.visible) fist(inst.bow.parent);
             if (inst.rider) {
               const R = inst.rider, gal = Math.min(1, (p.speed || 0) / 4);
+              // посадка подобрана под таз в позе покоя: опускание таза из клипа «сидя на стуле» утопило бы всадника в коня
+              if (R.pelvis && R.pelvisRest) R.pelvis.position.copy(R.pelvisRest);
               // из позы «сидя на стуле» — в посадку верхом: бёдра вниз и в стороны, голени отвесно
               // ноги задаём направлением в пространстве коня: бедро — вниз, вперёд и в сторону (обхватывает бок),
               // голень — почти отвесно. Так посадка не зависит от того, как повёрнуты оси костей в модели.
@@ -954,6 +1088,28 @@ export async function buildCast(story, group) {
               }
               // на скаку — наклон вперёд. Поворот задаётся от позы анимации, а не прибавляется: анимация сидения
               // у новых моделей позвоночник каждый кадр не перезаписывает, и прибавка копилась — тело кувыркалось.
+              // руки: правая — сабля (на скаку вперёд-вверх, шагом — у плеча), левая — повод, лук или плеть
+              if (R.uaR) {
+                const sw = Math.sin(inst.phase * 2.2);
+                if (R.role === 'bow') {          // лучник: лук в вытянутой левой, правая у груди — натягивает тетиву
+                  aimBone(R.uaL, R.laL, _rv.set(0.55, 0.15, 0.85).normalize().applyQuaternion(wq));
+                  aimBone(R.laL, R.hL, _rv.set(0.45, 0.2, 0.9).normalize().applyQuaternion(wq));
+                  aimBone(R.uaR, R.laR, _rv.set(-0.35, -0.05, 0.6).normalize().applyQuaternion(wq));
+                  aimBone(R.laR, R.hR, _rv.set(0.7, 0.05, -0.2).normalize().applyQuaternion(wq));
+                } else {
+                  const up = gal > 0.5 ? 0.55 + 0.15 * sw : 0.15;
+                  aimBone(R.uaR, R.laR, _rv.set(-0.3, up, gal > 0.5 ? 0.75 : 0.25).normalize().applyQuaternion(wq));
+                  aimBone(R.laR, R.hR, _rv.set(-0.1, gal > 0.5 ? 0.8 : 0.95, gal > 0.5 ? 0.6 : -0.2).normalize().applyQuaternion(wq));
+                  if (R.role === 'whip' && gal > 0.5) {   // плеть: замах назад и удар по крупу
+                    const w2 = Math.max(0, Math.sin(inst.phase * 1.1));
+                    aimBone(R.uaL, R.laL, _rv.set(0.45, -0.2 + 0.6 * w2, -0.3 + 0.2 * w2).normalize().applyQuaternion(wq));
+                    aimBone(R.laL, R.hL, _rv.set(0.3, -0.6 + 1.1 * w2, -0.7).normalize().applyQuaternion(wq));
+                  } else {                          // повод: рука вперёд и вниз, к шее коня
+                    aimBone(R.uaL, R.laL, _rv.set(0.15, -0.55, 0.8).normalize().applyQuaternion(wq));
+                    aimBone(R.laL, R.hL, _rv.set(-0.15, -0.15, 1).normalize().applyQuaternion(wq));
+                  }
+                }
+              }
               if (R.spine) {
                 const sq = R.spine.quaternion;
                 if (!R.spineBase || (R.spineOut && !sq.equals(R.spineOut))) R.spineBase = sq.clone();
@@ -983,6 +1139,23 @@ export async function buildCast(story, group) {
       }
     }
     sepDt = jumped ? 99 : dt; separate();
+    // брызги крови в момент попадания (только при обычном воспроизведении, не при перемотке)
+    if (!jumped && dt > 0 && dt < 0.5) for (const m of story.melees || []) {
+      if (t < m.t0 || t > m.t1 + 1) continue;
+      const A = actorById.get(m.a), B = actorById.get(m.b); if (!A || !B) continue;
+      const off = m.off || 0, n = Math.min(A.instances.length, B.instances.length - off);
+      for (let i = 0; i < n; i++) {
+        const key = m.a + '|' + i; if (!hitCache.has(key)) hitCache.set(key, hitTimes(m, i));
+        for (const h of hitCache.get(key)) {
+          if (h.t <= t - dt || h.t > t) continue;
+          const D = h.side === 'a' ? A.instances[i] : B.instances[i + off], S = h.side === 'a' ? B.instances[i + off] : A.instances[i];
+          if (!D.wrapper.visible) continue;
+          _hv.subVectors(D.wrapper.position, S.wrapper.position).setY(0).normalize();
+          blood.emit(_bp.copy(D.wrapper.position).setY(D.wrapper.position.y + 1.3), _hv, h.fatal ? 26 : 14);
+        }
+      }
+    }
+    blood.update(dt, Math.min(devicePixelRatio, 1.5), pools); pools.length = 0;
     if (castQuality.lite) castQuality.radius = Math.max(18, Math.min(70, castQuality.radius * (shownPeople > castQuality.maxPeople ? 0.93 : 1.02)));
   }
   // люди не проходят друг сквозь друга: близкие пары расталкиваются (сетка 2 м), потом снова проверяются стены и реквизит
@@ -1026,7 +1199,8 @@ export async function buildCast(story, group) {
           else if (vb > 0.2 && va <= 0.2) { lbx = -IB.vz / vb; lbz = IB.vx / vb; if (lbx * nx + lbz * nz < 0) { lbx = -lbx; lbz = -lbz; } }
           const m = w * R * 0.9;
           // стоящий уступает меньше, идущий обходит сам
-          const ka = va > 0.2 || vb <= 0.2 ? 1 : 0.35, kb = vb > 0.2 || va <= 0.2 ? 1 : 0.35;
+          let ka = va > 0.2 || vb <= 0.2 ? 1 : 0.35, kb = vb > 0.2 || va <= 0.2 ? 1 : 0.35;
+          if (IA.pinned) { ka = 0; kb = 1.6; } if (IB.pinned) { kb = 0; ka = 1.6; }
           IA.tx += (-nx * 0.6 + lax) * m * ka; IA.tz += (-nz * 0.6 + laz) * m * ka;
           IB.tx += (nx * 0.6 + lbx) * m * kb; IB.tz += (nz * 0.6 + lbz) * m * kb;
         }
@@ -1035,6 +1209,7 @@ export async function buildCast(story, group) {
     const kS = 1 - Math.exp(-Math.max(0, sepDt) * 3.2);
     for (let i = 0; i < ground.length; i += 2) {
       const I = ground[i], P = I.wrapper.position;
+      if (I.pinned) continue;
       let tl = Math.hypot(I.tx, I.tz); if (tl > 1.4) { I.tx *= 1.4 / tl; I.tz *= 1.4 / tl; }
       I.sx += (I.tx - I.sx) * (sepDt > 1 ? 1 : kS); I.sz += (I.tz - I.sz) * (sepDt > 1 ? 1 : kS);
       P.x += I.sx; P.z += I.sz;
@@ -1051,12 +1226,15 @@ export async function buildCast(story, group) {
           const dx = B.x - A.x, dz = B.z - A.z, d = Math.hypot(dx, dz);
           if (d >= R || Math.abs(B.y - A.y) > 1.5) continue;
           const nx = d > 1e-4 ? dx / d : 1, nz = d > 1e-4 ? dz / d : 0, h = (R - d) / 2;
-          A.x -= nx * h; A.z -= nz * h; B.x += nx * h; B.z += nz * h;
+          const pa = ground[i].pinned, pb = ground[j].pinned; if (pa && pb) continue;
+          const ha = pa ? 0 : pb ? 2 * h : h, hb = pb ? 0 : pa ? 2 * h : h;
+          A.x -= nx * ha; A.z -= nz * ha; B.x += nx * hb; B.z += nz * hb;
         }
       }
     }
     if (!story.site) return;
     for (let i = 0; i < ground.length; i += 2) {
+      if (ground[i].pinned) continue;
       const P = ground[i].wrapper.position, rad = ground[i + 1];
       const q = story.site.push(P.x, P.z, P.y, rad), q2 = pushProps(q[0], q[1], rad);
       P.x = onBridge(q2[0], q2[1]); P.z = q2[1]; P.y = story.groundAt(P.x, P.z);
