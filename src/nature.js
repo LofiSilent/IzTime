@@ -234,45 +234,56 @@ export function createNature(scene, groundAt, opts = {}) {
     for (const m of [wood, crown]) { m.castShadow = false; m.receiveShadow = true; group.add(m); }
   }
 
-  // --- густая трава и ковыль вокруг зрителя ---
-  // Растения привязаны к ячейкам мировой сетки (а не к камере), поэтому при ходьбе они стоят на месте,
-  // а слой просто «дорисовывается» впереди. Пересчёт — когда камера сдвинулась на пару метров.
-  const NEAR_R = 42;
-  const nearTuft = new THREE.InstancedMesh(grassGeometry(true), windMaterial(0xffffff, 0.26, uniforms, true), 9000);
-  const nearWorm = new THREE.InstancedMesh(wormwoodGeometry(), windMaterial(0xffffff, 0.05, uniforms, true), 700);
-  nearWorm.receiveShadow = true; nearWorm.castShadow = true; nearWorm.frustumCulled = false; group.add(nearWorm);
-  nearTuft.receiveShadow = true; nearTuft.frustumCulled = false;
-  const nearPlume = new THREE.InstancedMesh(plumeGeometry(), windMaterial(0xd9d2b4, 0.42, uniforms, true), 2400);
-  nearPlume.receiveShadow = true; nearPlume.frustumCulled = false;
-  group.add(nearTuft, nearPlume);
+  // --- трава, ковыль и полынь вокруг зрителя: два пояса ---
+  // Растения привязаны к ячейкам мировой сетки (а не к камере): при движении они стоят на месте, слой «дорисовывается».
+  // Ближний пояс (до 85 м) — густой, дальше растения редеют постепенно; средний пояс (до 260 м) — редкие пучки и полынь.
+  // Раньше густая трава кончалась резким кругом в 42 м, а за ним — голая земля: «прогружалась только часть».
+  const NEAR_R = 85, MID_R = 260;
+  const L = opts.quality?.lite ? 0.33 : 1;
+  const mk = (geo, mat, n, shadow) => { const m = new THREE.InstancedMesh(geo, mat, n); m.receiveShadow = true; m.castShadow = shadow; m.frustumCulled = false; m.count = 0; group.add(m); return m; };
+  const nearTuft = mk(grassGeometry(true), windMaterial(0xffffff, 0.26, uniforms, true), Math.floor(24000 * L), false);
+  const nearWorm = mk(wormwoodGeometry(), windMaterial(0xffffff, 0.05, uniforms, true), Math.floor(2600 * L), true);
+  const nearPlume = mk(plumeGeometry(), windMaterial(0xd9d2b4, 0.42, uniforms, true), Math.floor(6000 * L), false);
+  const midTuft = mk(grassGeometry(false), windMaterial(0xffffff, 0.2, uniforms, true), Math.floor(16000 * L), false);
+  const midWorm = mk(wormwoodGeometry(), windMaterial(0xffffff, 0.04, uniforms, true), Math.floor(4000 * L), false);
   const hash = (i, j, s) => { const v = Math.sin(i * 127.1 + j * 311.7 + s * 74.7) * 43758.5453; return v - Math.floor(v); };
   // пятна густоты: шум в двух масштабах (раньше — синусы, и трава лежала узором, как по линейке)
   const vnz = (x, y) => { const ix = Math.floor(x), iy = Math.floor(y); let fx = x - ix, fy = y - iy; fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy);
     const a = hash(ix, iy, 0), b = hash(ix + 1, iy, 0), c = hash(ix, iy + 1, 0), d = hash(ix + 1, iy + 1, 0); return a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy; };
   const patch = (x, z) => Math.min(1, Math.max(0, (vnz(x * 0.07, z * 0.07) * 0.65 + vnz(x * 0.31 + 5, z * 0.31 + 9) * 0.35 - 0.3) * 1.7));
-  let nearAt = null;
+  const WORM = [0xa8ad8c, 0x9aa085, 0xb4b493, 0x8f9878, 0x9da38a];
+  // lay: растения одного вида в кольце [r0, r1] вокруг (cx, cz); вероятность падает к краю кольца — края нет
+  const lay = (mesh, cx, cz, r0, r1, fade, cell, seed, pal, sMin, sMax) => {
+    let c = 0; const max = mesh.instanceMatrix.count;
+    const r = Math.ceil(r1 / cell), i0 = Math.floor(cx / cell), j0 = Math.floor(cz / cell);
+    for (let di = -r; di <= r && c < max; di++) for (let dj = -r; dj <= r && c < max; dj++) {
+      const i = i0 + di, j = j0 + dj;
+      const x = (i + hash(i, j, seed)) * cell, z = (j + hash(j, i, seed + 1)) * cell;
+      const dd = Math.hypot(x - cx, z - cz); if (dd > r1 || dd < r0 - fade) continue;
+      // плавно: к внешнему краю реже, а у внутреннего — реже, чтобы пояса перетекали друг в друга
+      const fo = dd > r1 - fade ? (r1 - dd) / fade : 1, fi = r0 > 0 && dd < r0 ? 1 - (r0 - dd) / fade : 1;
+      if (hash(i, j, seed + 6) > Math.min(fo, fi)) continue;
+      if (hash(i, j, seed + 2) > 0.2 + patch(x, z) * 0.8) continue;   // пятнами: скопления и проплешины
+      if (!ok(x, z)) continue;
+      const s = (sMin + (sMax - sMin) * hash(i, j, seed + 7));         // размер — свой у каждого места, при пересчёте не прыгает
+      pv.set(x, groundAt(x, z) - 0.02, z); q.setFromAxisAngle(yAx, hash(i, j, seed + 3) * 6.28); sc.set(s, s * (0.8 + hash(j, i, seed + 4) * 0.6), s);
+      mesh.setMatrixAt(c, m4.compose(pv, q, sc)); mesh.setColorAt(c, col.setHex(pal[(((i * 7 + j) % pal.length) + pal.length) % pal.length])   /* у отрицательных клеток остаток отрицательный — без поправки цвет пропадал и трава чернела */.multiplyScalar(0.85 + hash(i, j, seed + 5) * 0.3)); c++;
+    }
+    mesh.count = c; mesh.instanceMatrix.needsUpdate = true; if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+  };
+  let nearAt = null, midAt = null;
   function fillNear(cx, cz) {
-    const lay = (mesh, cell, max, seed, pal, sMin, sMax) => {
-      let c = 0;
-      const r = Math.ceil(NEAR_R / cell), i0 = Math.floor(cx / cell), j0 = Math.floor(cz / cell);
-      for (let di = -r; di <= r && c < max; di++) for (let dj = -r; dj <= r && c < max; dj++) {
-        const i = i0 + di, j = j0 + dj;
-        const x = (i + hash(i, j, seed)) * cell, z = (j + hash(j, i, seed + 1)) * cell;
-        const dd = Math.hypot(x - cx, z - cz); if (dd > NEAR_R) continue;
-        if (hash(i, j, seed + 2) > 0.25 + patch(x, z) * 0.75) continue;  // пятнами, а не ровным ковром
-        if (!ok(x, z)) continue;
-        const s = rand(sMin, sMax) * (dd > NEAR_R - 6 ? (NEAR_R - dd) / 6 : 1);
-        pv.set(x, groundAt(x, z) - 0.02, z); q.setFromAxisAngle(yAx, hash(i, j, seed + 3) * 6.28); sc.set(s, s * (0.8 + hash(j, i, seed + 4) * 0.6), s);
-        mesh.setMatrixAt(c, m4.compose(pv, q, sc)); mesh.setColorAt(c, col.setHex(pal[(((i * 7 + j) % pal.length) + pal.length) % pal.length])   /* у отрицательных клеток остаток отрицательный — без поправки цвет пропадал и трава чернела */.multiplyScalar(0.85 + hash(i, j, seed + 5) * 0.3)); c++;
-      }
-      mesh.count = c; mesh.instanceMatrix.needsUpdate = true; if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-    };
-    // в шлеме — треть травы и ковыля
-    const k = opts.quality?.lite ? 0.33 : 1;
-    lay(nearTuft, 0.62 / Math.sqrt(k), Math.floor(9000 * k), 11, gpal, 0.55, 1.2);
-    lay(nearWorm, 2.2 / Math.sqrt(k), Math.floor(700 * k), 31, [0xa8ad8c, 0x9aa085, 0xb4b493, 0x8f9878], 0.6, 1.3);
-    lay(nearPlume, 1.5 / Math.sqrt(k), Math.floor(2400 * k), 23, [0xffffff], 0.6, 1.0);
+    const k = Math.sqrt(L);
+    lay(nearTuft, cx, cz, 0, NEAR_R, 50, 0.62 / k, 11, gpal, 0.55, 1.2);
+    lay(nearWorm, cx, cz, 0, NEAR_R, 40, 1.9 / k, 31, WORM, 0.55, 1.35);
+    lay(nearPlume, cx, cz, 0, NEAR_R, 50, 1.4 / k, 23, [0xffffff], 0.6, 1.05);
     nearAt = [cx, cz];
+  }
+  function fillMid(cx, cz) {
+    const k = Math.sqrt(L);
+    lay(midTuft, cx, cz, NEAR_R - 20, MID_R, 90, 2.1 / k, 41, gpal, 0.8, 1.6);
+    lay(midWorm, cx, cz, NEAR_R - 20, MID_R, 90, 4.2 / k, 51, WORM, 0.8, 1.6);
+    midAt = [cx, cz];
   }
   const yAx = new THREE.Vector3(0, 1, 0);
 
@@ -341,7 +352,11 @@ export function createNature(scene, groundAt, opts = {}) {
     if (camPos) {
       const low = camPos.y - groundAt(camPos.x, camPos.z) < 30;
       nearTuft.visible = nearPlume.visible = low;
-      if (low && (!nearAt || Math.hypot(camPos.x - nearAt[0], camPos.z - nearAt[1]) > 3)) fillNear(camPos.x, camPos.z);
+      if (low && (!nearAt || Math.hypot(camPos.x - nearAt[0], camPos.z - nearAt[1]) > 4)) fillNear(camPos.x, camPos.z);
+      // средний пояс видно и с высоты птичьего полёта; пересчёт реже — он крупнее
+      const mid = camPos.y - groundAt(camPos.x, camPos.z) < 90;
+      midTuft.visible = midWorm.visible = mid;
+      if (mid && (!midAt || Math.hypot(camPos.x - midAt[0], camPos.z - midAt[1]) > 14)) fillMid(camPos.x, camPos.z);
     }
     // пылинки: следуют за камерой, медленно плывут, видны днём
     moteMat.opacity = 0.55 * day;
@@ -358,7 +373,7 @@ export function createNature(scene, groundAt, opts = {}) {
       p.needsUpdate = true;
     }
   }
-  function refresh() { nearAt = null; }
+  function refresh() { nearAt = null; midAt = null; }
   function dispose() { scene.remove(group); group.traverse((o) => { o.geometry?.dispose?.(); }); }
   return { update, dispose, group, refresh };
 }

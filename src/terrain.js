@@ -205,6 +205,13 @@ function steppeMaterial(src) {
       tint = mix(tint, salt, smoothstep(0.82, 0.9, fbm(wp * 0.004 + 3.0)) * 0.3);
       vec3 col = base * mix(vec3(1.0), tint * 1.3, 0.55) * (0.9 + 0.2 * fine);
       col = mix(col, col * vec3(0.66, 0.74, 0.5), clamp(cover, 0.0, 1.0) * 0.7);   // полынь и злаки: оливково-серые пятна
+      // растительность вдали: там, где у зрителя растут пучки, издали — серо-оливковая «шуба» тех же пятен,
+      // чтобы за поясами травы не начиналась голая земля
+      float camD = length(vWP - cameraPosition);
+      float veg = smoothstep(0.32, 0.62, vn(wp * 0.07) * 0.65 + vn(wp * 0.31 + vec2(5.0, 9.0)) * 0.35);
+      float far = smoothstep(25.0, 140.0, camD);
+      col = mix(col, col * vec3(0.8, 0.83, 0.62), veg * far * 0.75);
+      col *= 1.0 - 0.08 * far * smoothstep(0.5, 0.9, fbm(wp * 0.6 + 2.0));          // мелкие тени от кустиков
       // оазис: поля полосами вокруг города (src/oasis.js) — цвет участка поверх почвы, степные пятна под ним гаснут
       float ow = oasisW(wp);
       if (ow > 0.001) {
@@ -215,7 +222,7 @@ function steppeMaterial(src) {
       }
       diffuseColor.rgb *= col;`);
   };
-  m.customProgramCacheKey = () => 'steppe-v6-oasis';
+  m.customProgramCacheKey = () => 'steppe-v7-veg';
   m.needsUpdate = true;
   return m;
 }
