@@ -331,6 +331,27 @@ def cyl(name, r, h, loc, mat, verts=24, smooth=False, rot=(0, 0, 0)):
     return reg(o, mat, name, "cyl")
 
 
+def ring(name, r_out, r_in, h, loc, mat, verts=24, smooth=True):
+    """Полое кольцо (сруб колодца, обод): наружная и внутренняя стенки, верх и низ — сквозное отверстие."""
+    def build(bm):
+        import math as _m
+        ob, ot, ib, it = [], [], [], []
+        for k in range(verts):
+            a = 2 * _m.pi * k / verts
+            c, s = _m.cos(a), _m.sin(a)
+            ob.append(bm.verts.new((r_out * c, r_out * s, -h / 2))); ot.append(bm.verts.new((r_out * c, r_out * s, h / 2)))
+            ib.append(bm.verts.new((r_in * c, r_in * s, -h / 2))); it.append(bm.verts.new((r_in * c, r_in * s, h / 2)))
+        for k in range(verts):
+            n = (k + 1) % verts
+            bm.faces.new((ob[k], ob[n], ot[n], ot[k]))      # наружу
+            bm.faces.new((ib[n], ib[k], it[k], it[n]))      # внутрь
+            bm.faces.new((ot[k], ot[n], it[n], it[k]))      # верх
+            bm.faces.new((ob[n], ob[k], ib[k], ib[n]))      # низ
+        bm.normal_update()
+    o = _make(name, build, loc, smooth=smooth)
+    return reg(o, mat, name, "cyl")
+
+
 def cone(name, r1, r2, h, loc, mat, verts=24, smooth=False):
     o = _make(name, lambda bm: _bm.ops.create_cone(bm, cap_ends=True, cap_tris=False, segments=verts, radius1=r1, radius2=r2, depth=h), loc, smooth=smooth)
     return reg(o, mat, name, "cyl")

@@ -993,8 +993,10 @@ export async function buildCast(story, group) {
         // люди на земле обходят дома, стены, колодец, прилавки (положение — функция времени, поэтому перемотка не ломается)
         if (story.site && !spec.y && spec.collide !== false && !inst.meleeSt?.dead) {
           const rad = inst.camel || inst.big ? 0.9 : 0.3;
-          const q = story.site.push(x, z, gy, rad);
-          const q2 = pushProps(q[0], q[1], rad);
+          // купец стоит за своим прилавком: прилавок его не выталкивает (но с людьми он расходится)
+          inst.noSite = !!spec.inStall;
+          const q = inst.noSite ? [x, z] : story.site.push(x, z, gy, rad);
+          const q2 = inst.noSite ? q : pushProps(q[0], q[1], rad);
           if (q2[0] !== x || q2[1] !== z) { x = q2[0]; z = q2[1]; gy = story.groundAt(x, z); }
           inst.vx = p.moving ? (p.dx || 0) * (p.speed || 0) : 0; inst.vz = p.moving ? (p.dz || 0) * (p.speed || 0) : 0;
           ground.push(inst, rad);
@@ -1007,7 +1009,7 @@ export async function buildCast(story, group) {
             inst.hullF.sx = inst.hullF.sz = inst.hullB.sx = inst.hullB.sz = 0;
             ground.push(inst.hullF, 0.55, inst.hullB, 0.55);
           }
-          inst.heavy = !!inst.big;
+          inst.heavy = !!inst.big || inst.noSite;   // конь и купец за прилавком не уступают — обходят их
         } else if (spec.y && spec.collide !== false && !inst.meleeSt?.dead) {
           // на стене и на крыше тоже расходятся, но не дальше 0,7 м от своего места — чтобы не шагнуть с края
           inst.vx = p.moving ? (p.dx || 0) * (p.speed || 0) : 0; inst.vz = p.moving ? (p.dz || 0) * (p.speed || 0) : 0;
@@ -1032,7 +1034,17 @@ export async function buildCast(story, group) {
           pools.push({ x: px, y: inst.wrapper.position.y + 0.13, z: pz, age: t - inst.meleeSt.dead, sx: 1.3, rot: inst.deadPos ? inst.deadPos[0] * 7.3 + inst.deadPos[1] * 3.1 : 0 });
         }
         if (inst.meleeSt && inst.faceYaw !== undefined) turnTo(inst, inst.faceYaw, dt);
-        else if (p.dx !== undefined && (p.moving || p.speed > 0.02)) turnTo(inst, Math.atan2(p.dx, p.dz), dt);
+        else if (p.dx !== undefined && (p.moving || p.speed > 0.02)) {
+          // лицом туда, куда человек на самом деле идёт (с учётом обхода), а не строго по маршруту —
+          // иначе, огибая соседа или прилавок, он смещался вбок «крабом». Не больше 60° от маршрута.
+          let yaw = Math.atan2(p.dx, p.dz);
+          const rs = Math.hypot(inst.rvx || 0, inst.rvz || 0);
+          if (rs > 0.4 && !inst.big) {
+            let dv = Math.atan2(inst.rvx, inst.rvz) - yaw; dv = Math.atan2(Math.sin(dv), Math.cos(dv));
+            yaw += Math.max(-1.05, Math.min(1.05, dv));
+          }
+          turnTo(inst, yaw, dt);
+        }
         else if (spec.faceTo) turnTo(inst, Math.atan2(spec.faceTo[0] - x, spec.faceTo[1] - z), dt);
         else if (spec.yaw !== undefined) turnTo(inst, inst.yaw, dt);
         inst.wrapper.rotation.y = inst.curYaw;
@@ -1242,6 +1254,19 @@ export async function buildCast(story, group) {
   }
   // люди не проходят друг сквозь друга: близкие пары расталкиваются (сетка 2 м), потом снова проверяются стены и реквизит
   let sepDt = 0;
+  // настоящая скорость фигуры (по смещению между кадрами) — для поворота корпуса
+  function trackVel() {
+    for (let i = 0; i < ground.length; i += 2) {
+      const I = ground[i]; if (I.pinned) continue;
+      const P = I.wrapper.position;
+      if (I.lpx === undefined || sepDt > 0.5 || sepDt <= 0) { I.rvx = I.vx || 0; I.rvz = I.vz || 0; }
+      else {
+        const k = 1 - Math.exp(-sepDt * 6);
+        I.rvx += ((P.x - I.lpx) / sepDt - I.rvx) * k; I.rvz += ((P.z - I.lpz) / sepDt - I.rvz) * k;
+      }
+      I.lpx = P.x; I.lpz = P.z;
+    }
+  }
   function separate() {
     sepGrid.clear();
     const key = (x, z) => Math.floor(x / 2) * 73856093 ^ Math.floor(z / 2) * 19349663;
@@ -1290,6 +1315,19 @@ export async function buildCast(story, group) {
         }
       }
     }
+    // препятствия видны заранее: идущий «смотрит» на 0,9 с вперёд и, если там дом или прилавок,
+    // начинает огибать его сейчас — плавно, а не упирается и не скользит по краю
+    if (story.site) for (let i = 0; i < ground.length; i += 2) {
+      const I = ground[i]; if (I.pinned || I.lane || I.noSite) continue;
+      const v = Math.hypot(I.vx || 0, I.vz || 0); if (v < 0.3) continue;
+      const P = I.wrapper.position, rad = ground[i + 1];
+      const ax = P.x + I.vx * 0.9, az = P.z + I.vz * 0.9;
+      const q = story.site.push(ax, az, P.y, rad), q2 = pushProps(q[0], q[1], rad);
+      let px = q2[0] - ax, pz = q2[1] - az; if (px * px + pz * pz < 1e-4) continue;
+      const ux = I.vx / v, uz = I.vz / v, along = px * ux + pz * uz;
+      px -= along * ux; pz -= along * uz;                                // только в сторону, вперёд-назад не толкает
+      I.tx += px * 1.3; I.tz += pz * 1.3;
+    }
     const kS = 1 - Math.exp(-Math.max(0, sepDt) * 3.2);
     for (let i = 0; i < ground.length; i += 2) {
       const I = ground[i], P = I.wrapper.position;
@@ -1324,9 +1362,10 @@ export async function buildCast(story, group) {
       if (d > 0.7) { P.x = L.x + dx * 0.7 / d; P.z = L.z + dz * 0.7 / d; }
       P.y = L.y;
     }
+    trackVel();
     if (!story.site) return;
     for (let i = 0; i < ground.length; i += 2) {
-      if (ground[i].pinned || ground[i].lane) continue;
+      if (ground[i].pinned || ground[i].lane || ground[i].noSite) continue;
       const P = ground[i].wrapper.position, rad = ground[i + 1];
       const q = story.site.push(P.x, P.z, P.y, rad), q2 = pushProps(q[0], q[1], rad);
       P.x = onBridge(q2[0], q2[1]); P.z = q2[1]; P.y = story.groundAt(P.x, P.z);
