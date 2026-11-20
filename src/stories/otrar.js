@@ -231,11 +231,11 @@ const actors = [
     path: [[36, 1.3, 70], [76, 1.3, 8], [120, 1.3, -50]], clip: 'Walk_Loop', idle: 'Idle_Loop', appear: true, vanish: true },
   { id: 'walkC', kind: 'character', model: 'citizen_f2', pal: 'citizenF', count: 4, cols: 1, spacing: 0, jitter: 0.6, seed: 9, stagger: 9,
     path: [[60, 1.7, -40], [86, 1.7, -6], [126, 1.7, 48]], clip: 'Walk_Loop', idle: 'Idle_Loop', appear: true, vanish: true },
-  { id: 'porters', kind: 'character', model: 'porter', pal: 'porter', count: 4, cols: 1, spacing: 0, jitter: 0.4, seed: 11, stagger: 5,
+  { id: 'porters', kind: 'character', model: 'porter', pal: 'porter', count: 4, cols: 1, spacing: 1.2, jitter: 0.3, seed: 11, stagger: 5,
     path: [[40, 0.6, 120], [120, 0.6, 18], [132, -5.5, 9, 'Idle_Loop'], [180, -5.5, 9], [200, -1.5, -40]], clip: 'Walk_Loop', idle: 'Idle_Loop', appear: true, vanish: true },
   { id: 'plazaTalkers', kind: 'character', model: 'citizen_m', pal: 'citizen', count: 4, scatter: 1.4, seed: 13, faceTo: [0, 8.5],
     path: [[0, -0.6, 9.4]], clip: 'Idle_Talking_Loop', idle: 'Idle_Talking_Loop', vis: [40, 214] },
-  { id: 'buyers', kind: 'character', model: 'citizen_f', pal: 'citizenF', count: 3, scatter: 0.9, seed: 15, faceTo: [-4.6, 7.0],
+  { id: 'buyers', kind: 'character', model: 'citizen_f', pal: 'citizenF', count: 3, spots: [[0.1, -0.95], [-0.05, 0], [0.15, 0.95]], seed: 15, faceTo: [-4.6, 7.0],
     path: [[0, -3.6, 8.4]], clip: 'PickUp_Table', idle: 'PickUp_Table', vis: [40, 214] },
   { id: 'buyers2', kind: 'character', model: 'citizen_m', pal: 'citizen', count: 2, scatter: 0.8, seed: 17, faceTo: [4.6, 7.0],
     path: [[0, 3.8, 8.4]], clip: 'Interact', idle: 'Interact', vis: [40, 214] },
@@ -252,11 +252,13 @@ const actors = [
   { id: 'gateGuards', kind: 'character', model: 'defender', pal: 'defender', count: 2, cols: 2, spacing: 7, jitter: 0, faceTo: [0, 40], seed: 38,
     path: [[0, 0, 10]], clip: 'Sword_Idle', idle: 'Sword_Idle', vis: [40, 630] },
   { id: 'defL', kind: 'character', model: 'defender', pal: 'defender', count: 4, cols: 4, spacing: 2.6, jitter: 0.1, y: 9.0, yaw: 0, seed: 31,
-    path: [[0, -24, 13.3]], clip: 'Idle_Loop', idle: 'Idle_Loop', vis: [40, 700] },
+    // стража слева от ворот — ближе к башне: середину пролёта займут прибежавшие на тревогу
+    path: [[0, -34, 13.3]], clip: 'Idle_Loop', idle: 'Idle_Loop', vis: [40, 700] },
   { id: 'defR', kind: 'character', model: 'defender', pal: 'defender', count: 4, cols: 4, spacing: 2.6, jitter: 0.1, y: 9.0, yaw: 0, seed: 32,
     path: [[0, 24, 13.3]], clip: 'Idle_Loop', idle: 'Idle_Loop', vis: [40, 700] },
   { id: 'patrol', kind: 'character', model: 'defender', pal: 'defender', count: 1, y: 9.0, seed: 35,
-    path: pingpong(-40, -14, 13.3, 40, 30, 300, 'Walk_Loop'), clip: 'Walk_Loop', idle: 'Idle_Loop', vis: [40, 300] },
+    // дозорный ходит за спинами стражи (ближе к внешнему краю), а не сквозь её строй; уходит до тревоги
+    path: pingpong(-40, -14, 14.3, 40, 30, 300, 'Walk_Loop'), clip: 'Walk_Loop', idle: 'Idle_Loop', vis: [40, 226] },
 
   // ===== караван =====
   { id: 'caravanCamels', kind: 'camel', count: 6, cols: 1, spacing: 5.6, jitter: 0, seed: 41,
@@ -273,7 +275,7 @@ const actors = [
   // ===== подготовка к обороне =====
   { id: 'troopsIn', kind: 'character', model: 'defender', pal: 'defender', count: 16, cols: 4, spacing: 1.5, jitter: 0.3, seed: 45, lag: 0.5,
     path: [[212, 0, 60], [226, 0, 14], [236, 0, -20]], clip: 'Walk_Loop', idle: 'Sword_Idle', appear: true, vanish: true },
-  { id: 'wallRun', kind: 'character', model: 'defender', pal: 'defender', count: 6, cols: 6, spacing: 3, jitter: 0.2, y: 9.0, seed: 51,
+  { id: 'wallRun', kind: 'character', model: 'defender', pal: 'defender', count: 6, cols: 6, spacing: 2.4, jitter: 0.1, y: 9.0, seed: 51,
     path: [[226, -80, 13.3], [240, -20, 13.3, 'Sword_Idle']], clip: 'Jog_Fwd_Loop', idle: 'Sword_Idle', appear: true, vis: [226, 700] },
   { id: 'supplies', kind: 'character', model: 'porter', pal: 'porter', count: 5, cols: 1, spacing: 0, jitter: 0.3, seed: 53, stagger: 3,
     path: [[236, 1.0, 12], [276, 1.0, -46]], clip: 'Walk_Loop', idle: 'Idle_Loop', appear: true, vanish: true },
@@ -281,6 +283,13 @@ const actors = [
     path: [[0, -0.9, 8.8]], clip: 'Idle_Talking_Loop', idle: 'Idle_Talking_Loop', vis: [250, 266] },
   { id: 'karachaPlaza', kind: 'character', model: 'karacha', pal: 'karacha', count: 1, seed: 2, faceTo: [-0.9, 8.8],
     path: [[0, 1.0, 7.6]], clip: 'Idle_Talking_Loop', idle: 'Idle_Talking_Loop', vis: [250, 266] },
+
+  // ===== конные лучники: проносятся вдоль стены и бьют по зубцам на скаку (обычный приём монгольской конницы) =====
+  // идут слева направо — стена у них слева, стреляют; обратно — дальше от стены, не стреляют
+  { id: 'horseArchers', kind: 'rider', model: 'attacker_h', pal: 'attackerH', role: 'bow', count: 12, cols: 3, spacing: 3.4, jitter: 0.8, seed: 190, lag: 0.6, dust: 3,
+    path: [[484, -115, 96], [498, 115, 96], [500, 124, 106], [510, -115, 118], [512, -124, 106], [522, 115, 96], [524, 124, 106], [534, -115, 118], [536, -124, 106], [558, 115, 96]],
+    // цель — внешняя грань стены (z 15,5…16,7: выступы башен скрывают древко), чуть ниже верха
+    shoot: { t: [485, 559], at: [PH + 8.8, 15.6], lead: 8, spread: 12, clamp: 44 }, appear: true, vis: [484, 560] },
 
   // ===== конница идёт на скаку впереди пеших колонн (облик коней и всадников — реконструкция) =====
   ...[[-60, 151], [0, 152], [60, 153]].map(([x, seed], k) => ({ id: `cav${k}`, kind: 'rider', model: k === 1 ? 'attacker' : 'attacker_h', pal: k === 1 ? 'attacker' : 'attackerH',
@@ -317,8 +326,9 @@ const actors = [
   // ===== пять месяцев осады =====
   { id: 'pushers', kind: 'character', model: 'attacker_h', pal: 'attackerH', count: 6, cols: 6, spacing: 20, jitter: 0, seed: 91, yaw: Math.PI,
     path: [[430, 0, 381.6], [520, 0, 151.6, 'Sword_Idle']], clip: 'Push_Loop', idle: 'Sword_Idle', vis: [430, 630] },
-  { id: 'nightTorches', kind: 'character', model: 'defender', pal: 'defender', count: 3, cols: 3, spacing: 4.6, jitter: 0.1, y: 9.0, yaw: 0, seed: 39,
-    path: [[0, -20, 13.0]], clip: 'Idle_Torch_Loop', idle: 'Idle_Torch_Loop', vis: [462, 630] },
+  { id: 'nightTorches', kind: 'character', model: 'defender', pal: 'defender', count: 3, cols: 3, spacing: 4.8, jitter: 0.05, y: 9.0, yaw: 0, seed: 39,
+    // с факелами — в промежутках строя защитников и на полшага ближе к зубцам
+    path: [[0, -20, 14.0]], clip: 'Idle_Torch_Loop', idle: 'Idle_Torch_Loop', vis: [462, 630] },
 
   // ===== совет: Карача предлагает сдать город, Гайр-хан отказывает =====
   { id: 'gayirCouncil', kind: 'character', model: 'gayir', pal: 'gayir', count: 1, seed: 1, faceTo: [1.0, 7.6],
@@ -337,15 +347,17 @@ const actors = [
     path: [[0, 0, 64]], clip: 'Sword_Idle', idle: 'Sword_Idle', vis: [648, 700] },
   // ===== атака: конница галопом к воротам и через мост в город (облик — реконструкция) =====
   { id: 'nightRiders', kind: 'rider', model: 'attacker_h', pal: 'attackerH', count: 16, cols: 2, spacing: 2.6, jitter: 0.3, seed: 160, lag: 0.5, dust: 3,
-    path: [[652, 0, 230], [666, 0, 40], [671, 0, 14], [676, 0, -4], [686, 0, -22], [700, 0, -30]], appear: true, vis: [650, 745] },
+    // проносятся по середине улицы и уходят вглубь города — до того, как навстречу выбежит стража
+    path: [[652, 0, 230], [666, 0, 40], [671, 0, 14], [675, 0, -8], [679, 0, -32], [684, 0, -62]], appear: true, vanish: true, vis: [650, 700] },
   // ===== жители в панике: бегут прочь от ворот к цитадели, стража — навстречу =====
   ...[0, 1, 2].map((k) => ({ id: `panic${k}`, kind: 'character', model: ['citizen_m', 'citizen_f', 'elder'][k], pal: ['citizen', 'citizenF', 'elder'][k],
     count: 6, cols: 2, spacing: 1.6, jitter: 0.7, seed: 170 + k, stagger: 0.8,
-    path: [[672 + k, (k - 1) * 2.2, 2], [690 + k, (k - 1) * 2.2, -44]], clip: k === 2 ? 'Walk_Loop' : 'Sprint_Loop', idle: 'Idle_Loop', appear: true, vanish: true, vis: [671, 700] })),
+    // жители бросаются к краям улицы: середину занимает конница
+    path: [[672 + k, [-2.5, 2.0, 5.0][k], 2], [674 + k, [-4.6, 4.4, 7.4][k], -2], [690 + k, [-4.6, 4.4, 7.4][k], -44]], clip: k === 2 ? 'Walk_Loop' : 'Sprint_Loop', idle: 'Idle_Loop', appear: true, vanish: true, vis: [671, 700] })),
   { id: 'doorShut', kind: 'character', model: 'citizen_f2', pal: 'citizenF', count: 3, scatter: 4, seed: 175, faceTo: [0, 4],
     path: [[0, -6, 0]], clip: 'Interact', idle: 'Interact', vis: [672, 690] },
   { id: 'guardsRun', kind: 'character', model: 'defender', pal: 'defender', count: 8, cols: 2, spacing: 1.4, jitter: 0.3, seed: 176, lag: 0.3,
-    path: [[668, 0, -40], [678, 0, -8, 'Sword_Idle'], [684, 0, -8, 'Sword_Attack'], [700, 0, -8]], clip: 'Sprint_Loop', idle: 'Sword_Idle', appear: true, vis: [667, 745] },
+    path: [[683, 0, -40], [690, 0, -8, 'Sword_Idle'], [692, 0, -8, 'Sword_Attack'], [700, 0, -8]], clip: 'Sprint_Loop', idle: 'Sword_Idle', appear: true, vis: [682, 745] },
   { id: 'mongolsEnter', kind: 'character', model: 'attacker', pal: 'attacker', count: 28, cols: 4, spacing: 1.3, jitter: 0.3, seed: 48, lag: 0.5,
     path: [[658, 0, 110], [680, 0, 26], [698, 0, -8, 'Sword_Idle'], [745, 0, -8]], clip: 'Jog_Fwd_Loop', idle: 'Sword_Idle', appear: true, vis: [658, 815] },
 
@@ -371,6 +383,13 @@ const actors = [
   sortie('sortie1', 828, 0, 110), mongolLine('mline1', 828, 0, 111),
   sortie('sortie2', 852, 0, 112), mongolLine('mline2', 852, 0, 113, true),
   sortie('sortie3', 876, 0, 114), mongolLine('mline3', 876, 0, 115),
+  // ===== штурм стены цитадели по лестницам (Джувайни: цитадель брали месяц; лестницы — обычный приём осады, реконструкция) =====
+  // первые сорвавшиеся, один забрался наверх, остальные ещё лезут; над лестницами — защитники с саблями
+  ...[0, 1, 2].map((k) => ({ id: `climb${k}`, kind: 'character', model: 'attacker', pal: 'attacker', count: 3, seed: 200 + k, collide: false,
+    climb: { ladder: k, t0: 899 + k * 1.3, gap: 3.1, speed: 0.75, fates: [['fall', 'top', 'climb'], ['climb', 'fall', 'climb'], ['top', 'fall', 'climb']][k] },
+    path: [[0, [9.7, 15, 21][k], -56]], clip: 'Sword_Idle', idle: 'Sword_Idle', vis: [887, 930] })),
+  { id: 'ladderDef', kind: 'character', model: 'defender', pal: 'defender', count: 2, cols: 2, spacing: 6, jitter: 0, y: 6, seed: 205, yaw: 0,
+    path: [[0, 18.6, -64.2]], clip: 'Sword_Attack', idle: 'Sword_Attack', vis: [887, 930] },
   { id: 'citadelWall', kind: 'character', model: 'defender', pal: 'defender', count: 5, cols: 5, spacing: 2.5, jitter: 0.1, y: 6, seed: 116, yaw: 0,
     path: [[0, 6, -64]], clip: 'Sword_Idle', idle: 'Sword_Idle', vis: [815, 930] },
 
@@ -437,6 +456,8 @@ export const otrar = {
     { t0: 941, t1: 950, a: 'friendB', b: 'roofMongols', off: 1, loser: 'a', seed: 16 },
   ],
   // перестрелки («днём — перестрелки») и кирпичи с крыши дворца — условная реконструкция; высоты абсолютные
+  // лестницы к стене цитадели: нижний конец на склоне, верхний — у кромки стены (высоты абсолютные)
+  ladders: [9.7, 15, 21].map((x, k) => ({ x, foot: [-55, PH], base: [-58.5, 6.75], top: [-62.75, 16.9], t0: 894 + k * 0.8, t1: 930 })),
   volleys: [
     // дневные перестрелки у стены: осаждающие бьют из-за щитов, со стены отвечают
     ...[[488, 500], [524, 558]].flatMap(([t0, t1]) => [
@@ -450,7 +471,7 @@ export const otrar = {
     { kind: 'brick', t0: 957, t1: 975, from: [0.8, 1.2, PH + ROOF + 1.7, -92.6], to: [5, 7.5, PH + ROOF + 1.0, -95.2], n: 1, period: 2.2, flight: 0.75, arc: 0.7 },
   ],
   // дрожь камеры в напряжённые моменты
-  shake: [[490, 500, 0.02], [526, 558, 0.02], [656, 700, 0.05], [828, 900, 0.035], [955, 990, 0.04]],
+  shake: [[490, 500, 0.02], [526, 558, 0.02], [656, 700, 0.05], [828, 930, 0.035], [955, 990, 0.04]],
 
   chapters: [
     { t: 0, title: 'Море войска', caption: 'Гайр-хан поднялся на башню и смотрел на врага: войско в степи было как «море бушующее» (по Джувайни).' },

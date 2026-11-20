@@ -7,6 +7,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { makeSabre, makeBow } from './weapons.js';
 import { duelState, hitTimes } from './melee.js';
 import { createBlood } from './blood.js';
+import { climbState, createArrows } from './assault.js';
 
 const loader = new GLTFLoader();
 // модель города сжата Draco (в ~5 раз меньше); декодер лежит в public/draco
@@ -599,6 +600,25 @@ function aimBone(bone, child, worldDir) {
   bone.updateMatrixWorld(true);
 }
 
+// Лазание по лестнице (готового клипа нет): руки по очереди тянутся к перекладине выше, ноги переступают.
+// ph растёт с подъёмом (π — шаг в одну перекладину); направления заданы в системе фигуры: +z — к стене, +x — влево
+const _cv = new THREE.Vector3();
+function climbPose(inst, ph) {
+  const o = inst.wrapper, B = inst.limbs ||= ['upperarm_l', 'lowerarm_l', 'hand_l', 'upperarm_r', 'lowerarm_r', 'hand_r', 'thigh_l', 'calf_l', 'foot_l', 'thigh_r', 'calf_r', 'foot_r']
+    .map((n) => o.getObjectByName(n));
+  const wq = o.getWorldQuaternion(_rq);
+  for (const [k, side] of [[0, 1], [3, -1]]) {               // руки: левая и правая в противофазе
+    const r = 0.5 + 0.5 * Math.sin(ph + (side > 0 ? 0 : Math.PI));
+    aimBone(B[k], B[k + 1], _cv.set(0.22 * side, 0.35 + 0.55 * r, 0.75 - 0.25 * r).normalize().applyQuaternion(wq));
+    aimBone(B[k + 1], B[k + 2], _cv.set(0.05 * side, 0.55 + 0.4 * r, 0.6).normalize().applyQuaternion(wq));
+  }
+  for (const [k, side] of [[6, 1], [9, -1]]) {               // ноги: колено вверх к стене, голень вниз
+    const r = 0.5 + 0.5 * Math.sin(ph + (side > 0 ? Math.PI : 0));
+    aimBone(B[k], B[k + 1], _cv.set(0.1 * side, -0.85 + 0.6 * r, 0.25 + 0.55 * r).normalize().applyQuaternion(wq));
+    aimBone(B[k + 1], B[k + 2], _cv.set(0.03 * side, -1, -0.25 + 0.15 * r).normalize().applyQuaternion(wq));
+  }
+}
+
 // у базовых персонажей две пары бровей: общая белая с текстурой и цветная (обычная или женская) поверх неё —
 // вместе они выглядят как наложенные друг на друга; оставляем только цветную
 function dropDoubleBrows(obj) {
@@ -694,7 +714,8 @@ export async function buildCast(story, group) {
     for (let i = 0; i < count; i++) {
       const row = Math.floor(i / cols), c = i % cols;
       let ox, oz;
-      if (spec.scatter) { const a = r() * 6.283, d = Math.sqrt(r()) * spec.scatter; ox = Math.cos(a) * d; oz = Math.sin(a) * d; }
+      if (spec.spots?.[i]) { [ox, oz] = spec.spots[i]; }   // заданные места (у прилавка — в ряд, не в кучу)
+      else if (spec.scatter) { const a = r() * 6.283, d = Math.sqrt(r()) * spec.scatter; ox = Math.cos(a) * d; oz = Math.sin(a) * d; }
       else { ox = (c - (cols - 1) / 2) * sp + (r() - 0.5) * (spec.jitter ?? 0.5); oz = (row - (rows - 1) / 2) * sp + (r() - 0.5) * (spec.jitter ?? 0.5); }
       const inst = { idx: i, off: [ox, oz], tOff: i * (spec.stagger || 0) + r() * (spec.lag ?? 0.4), yaw: spec.yaw ?? 0, curYaw: spec.yaw ?? 0, skip: 0 };
       if (spec.kind === 'character') {
@@ -749,7 +770,7 @@ export async function buildCast(story, group) {
           inst.rider = { thighL: obj.getObjectByName('thigh_l'), thighR: obj.getObjectByName('thigh_r'), calfL: obj.getObjectByName('calf_l'), calfR: obj.getObjectByName('calf_r'), spine: obj.getObjectByName('spine_02'), pelvis: obj.getObjectByName('pelvis') };
           { let sk = null; obj.traverse((o) => { if (!sk && o.isSkinnedMesh) sk = o.skeleton; }); inst.rider.pelvisRest = (sk && bindLocal(sk, 'pelvis')) || inst.rider.pelvis?.position.clone(); }
           // всадник вооружён: монголы на миниатюрах — с саблей наготове или с луком; каждый третий подгоняет коня плетью
-          const role = ['sabre', 'bow', 'whip'][inst.idx % 3];
+          const role = spec.role || ['sabre', 'bow', 'whip'][inst.idx % 3];
           Object.assign(inst.rider, { role,
             uaR: obj.getObjectByName('upperarm_r'), laR: obj.getObjectByName('lowerarm_r'), hR: obj.getObjectByName('hand_r'),
             uaL: obj.getObjectByName('upperarm_l'), laL: obj.getObjectByName('lowerarm_l'), hL: obj.getObjectByName('hand_l') });
@@ -788,6 +809,8 @@ export async function buildCast(story, group) {
   }
   const hitCache = new Map();
   const blood = createBlood(group);
+  const arrows = createArrows(group);
+  const _tg = new THREE.Vector3(), _hp = new THREE.Vector3(), _lv = new THREE.Vector3();
   const pools = [], _pv = new THREE.Vector3();
   // реквизит
   const propList = [];
@@ -953,6 +976,16 @@ export async function buildCast(story, group) {
           }
           inst.meleeSt = st; break;
         }
+        // штурм по лестнице: положение и поза — из времени (assault.js)
+        inst.climbSt = null;
+        if (spec.climb) {
+          const cs = climbState(spec.climb, story.ladders?.[spec.climb.ladder], inst.idx, t);
+          if (cs) {
+            inst.climbSt = cs; x = cs.x; z = cs.z; inst.faceYaw = cs.yaw;
+            inst.meleeSt = { clip: cs.clip, time: cs.time, dead: cs.landed ? cs.dead : undefined };
+            if (cs.landed) { inst.deadAt = cs.dead; inst.deadPos = [x, z]; }
+          }
+        }
         inst.rawX = rx0; inst.rawZ = rz0;
         if (!inst.meleeSt) inst.deadAt = undefined;
         x = onBridge(x, z);
@@ -965,6 +998,21 @@ export async function buildCast(story, group) {
           if (q2[0] !== x || q2[1] !== z) { x = q2[0]; z = q2[1]; gy = story.groundAt(x, z); }
           inst.vx = p.moving ? (p.dx || 0) * (p.speed || 0) : 0; inst.vz = p.moving ? (p.dz || 0) * (p.speed || 0) : 0;
           ground.push(inst, rad);
+          if (inst.big && !inst.camel) {
+            // конь длиннее круга в середине: голова и круп — отдельные неподвижные круги, пешие уступают им дорогу
+            const fx = Math.sin(inst.curYaw || 0), fz = Math.cos(inst.curYaw || 0);
+            inst.hullF ??= { wrapper: { position: new THREE.Vector3() }, vx: 0, vz: 0, pinned: true };
+            inst.hullB ??= { wrapper: { position: new THREE.Vector3() }, vx: 0, vz: 0, pinned: true };
+            inst.hullF.wrapper.position.set(x + fx * 0.85, gy, z + fz * 0.85); inst.hullB.wrapper.position.set(x - fx * 0.85, gy, z - fz * 0.85);
+            inst.hullF.sx = inst.hullF.sz = inst.hullB.sx = inst.hullB.sz = 0;
+            ground.push(inst.hullF, 0.55, inst.hullB, 0.55);
+          }
+          inst.heavy = !!inst.big;
+        } else if (spec.y && spec.collide !== false && !inst.meleeSt?.dead) {
+          // на стене и на крыше тоже расходятся, но не дальше 0,7 м от своего места — чтобы не шагнуть с края
+          inst.vx = p.moving ? (p.dx || 0) * (p.speed || 0) : 0; inst.vz = p.moving ? (p.dz || 0) * (p.speed || 0) : 0;
+          (inst.lane ||= {}).x = x; inst.lane.z = z; inst.lane.y = (spec.y || 0) + gy;
+          ground.push(inst, 0.3);
         } else if (inst.meleeSt?.dead && !spec.y) {
           // павший — неподвижная помеха: живые обходят тело, а не шагают сквозь него. Круг — посередине между
           // ступнями и грудью лежащего
@@ -974,8 +1022,8 @@ export async function buildCast(story, group) {
           pr.sx = pr.sz = 0;
           ground.push(pr, 0.55);
         }
-        inst.wrapper.position.set(x, (spec.y || 0) + gy, z);
-        if (inst.meleeSt?.dead) {
+        inst.wrapper.position.set(x, inst.climbSt?.y != null ? inst.climbSt.y : (spec.y || 0) + gy, z);
+        if (inst.meleeSt?.dead && !inst.climbSt) {
           // лужа — под грудью лежащего (кость позвоночника), а если её нет — на шаг за спиной
           const sb = inst.chestBone ??= inst.wrapper.getObjectByName('spine_03') || null;
           let px = x - Math.sin(inst.curYaw) * 0.75, pz = z - Math.cos(inst.curYaw) * 0.75;
@@ -1001,7 +1049,8 @@ export async function buildCast(story, group) {
           const hfar = d2h > 35 * 35;
           if (hfar !== H.far) { for (const [m, g0, g1] of H.meshes) { m.geometry = hfar ? g1 : g0; m.castShadow = !hfar; } H.far = hfar; }
           // всадник качается вместе со спиной коня
-          if (H.riderObj && H.back) { const bp = _hv.setFromMatrixPosition(H.back.matrixWorld); const local = bp.y - inst.wrapper.position.y; H.riderObj.position.y = H.seat + HORSE.rider.y + (local - H.rest) * 0.9; H.riderObj.position.z = HORSE.rider.z; }
+          // матрица кости — свежая: иначе после перемотки всадник на кадр проваливался в коня
+          if (H.riderObj && H.back) { H.back.updateWorldMatrix(true, false); const bp = _hv.setFromMatrixPosition(H.back.matrixWorld); const local = bp.y - inst.wrapper.position.y; H.riderObj.position.y = H.seat + HORSE.rider.y + (local - H.rest) * 0.9; H.riderObj.position.z = HORSE.rider.z; }
         }
         if (inst.beast) {
           const B = inst.beast, sp = p.moving ? (p.speed || 0) : 0;
@@ -1031,7 +1080,7 @@ export async function buildCast(story, group) {
           if (!inst.rider && p.moving && (p.speed || 0) > 0.3) clipName = gait(clipName, p.speed);
           if (inst.meleeSt) clipName = inst.meleeSt.clip;
           // стоя на месте, человек иногда меняет позу: переминается, жестикулирует, поправляет что-то
-          if (!p.moving && VARIANTS[clipName] && (spec.count || 1) > 1 && spec.mix !== false) {
+          if (!p.moving && !inst.meleeSt && VARIANTS[clipName] && (spec.count || 1) > 1 && spec.mix !== false) {   // в бою и на лестнице поза — точная, без подмен
             if (inst.varBase !== clipName) { inst.varBase = clipName; inst.varClip = clipName; }
             inst.varTimer -= dt;
             if (inst.varTimer <= 0) {
@@ -1051,7 +1100,7 @@ export async function buildCast(story, group) {
               inst.active = clipName;
             }
           }
-          if (inst.sabre && !inst.rider) inst.sabre.visible = /Sword/.test(inst.active || '') || !!inst.meleeSt;   // в бою — сабля в руке, иначе в ножнах
+          if (inst.sabre && !inst.rider) inst.sabre.visible = (/Sword/.test(inst.active || '') || !!inst.meleeSt) && inst.climbSt?.climb === undefined;   // на лестнице руки заняты   // в бою — сабля в руке, иначе в ножнах
           const act = inst.actions[inst.active];
           if (act) {
             const nat = NATURAL[clipName];
@@ -1060,7 +1109,7 @@ export async function buildCast(story, group) {
             if (inst.meleeSt && inst.active === inst.meleeSt.clip) {
               const d = act.getClip().duration;
               if (/Death|Hit|Regular|Block/.test(inst.active)) { act.setLoop(THREE.LoopOnce, 1); act.clampWhenFinished = true; act.enabled = true; act.paused = false; }
-              act.time = Math.min(inst.meleeSt.time, d - 0.01); act.timeScale = 0; act.weight = 1;
+              act.time = /Death|Hit|Regular|Block/.test(inst.active) ? Math.min(inst.meleeSt.time, d - 0.01) : inst.meleeSt.time % d; act.timeScale = 0; act.weight = 1;
             }
           }
           const d2 = camPos.distanceToSquared(inst.wrapper.position);
@@ -1071,6 +1120,7 @@ export async function buildCast(story, group) {
           if (inst.skip >= every) {
             inst.mixer.update(inst.skip); inst.skip = 0;
             if (inst.rtMesh) adductArms(inst);
+            if (inst.climbSt?.climb !== undefined) climbPose(inst, inst.climbSt.climb);
             if (inst.sabre?.visible) fist(inst.sabre.parent);
             if (inst.bow?.visible) fist(inst.bow.parent);
             if (inst.rider) {
@@ -1091,7 +1141,37 @@ export async function buildCast(story, group) {
               // руки: правая — сабля (на скаку вперёд-вверх, шагом — у плеча), левая — повод, лук или плеть
               if (R.uaR) {
                 const sw = Math.sin(inst.phase * 2.2);
-                if (R.role === 'bow') {          // лучник: лук в вытянутой левой, правая у груди — натягивает тетиву
+                const S = spec.shoot;
+                let shooting = false;
+                if (R.role === 'bow' && S && t >= S.t[0] && t <= S.t[1]) {
+                  // конный лучник бьёт по стене влево от себя: левая с луком — на цель, правая тянет тетиву к уху,
+                  // отпускает — стрела уходит по дуге. Цикл ~3,2 с, у каждого свой сдвиг
+                  const wp = inst.wrapper.position, PER = 3.2, sh = t + inst.idx * 1.37;
+                  const cyc = Math.floor(sh / PER), tc = sh - cyc * PER;
+                  const rx = Math.sin(cyc * 12.9898 + inst.idx * 78.233) * 43758.5453; const rnd = rx - Math.floor(rx);
+                  const gx = wp.x + (S.lead || 0) + (rnd - 0.5) * (S.spread || 8);
+                  _tg.set(S.clamp ? Math.max(-S.clamp, Math.min(S.clamp, gx)) : gx, S.at[0] - rnd * 2.4, S.at[1]);   // в грань стены, ниже кромки
+                  _hp.set(wp.x, wp.y + 2.4, wp.z);
+                  const T = _rv.subVectors(_tg, _hp).normalize();
+                  _lv.set(1, 0, 0).applyQuaternion(wq);
+                  if (T.x * _lv.x + T.z * _lv.z > 0.25) {
+                    shooting = true;
+                    T.y += 0.22; T.normalize();
+                    const dT = _cv.copy(T);
+                    aimBone(R.uaL, R.laL, dT); aimBone(R.laL, R.hL, dT);
+                    const d = tc < 0.5 ? 0 : tc < 1.6 ? ((tc - 0.5) / 1.1) ** 0.8 : tc < 1.75 ? 1 : Math.max(0, 1 - (tc - 1.75) / 0.25);
+                    const up = _hv.set(0, 1, 0);
+                    const ua = new THREE.Vector3().copy(dT).multiplyScalar(0.7 - 1.55 * d).addScaledVector(up, -0.5 + 0.75 * d).normalize();
+                    const la = new THREE.Vector3().copy(dT).addScaledVector(up, 0.08 * d).normalize();
+                    aimBone(R.uaR, R.laR, ua); aimBone(R.laR, R.hR, la);
+                    if (tc >= 1.75 && inst.shotCyc !== cyc) {
+                      if (!jumped && tc < 2.2 && R.hL) arrows.shoot(R.hL.getWorldPosition(_bp), _tg, t);
+                      inst.shotCyc = cyc;
+                    }
+                  }
+                }
+                if (shooting) { /* поза задана выше */ }
+                else if (R.role === 'bow') {          // лучник: лук в вытянутой левой, правая у груди — натягивает тетиву
                   aimBone(R.uaL, R.laL, _rv.set(0.55, 0.15, 0.85).normalize().applyQuaternion(wq));
                   aimBone(R.laL, R.hL, _rv.set(0.45, 0.2, 0.9).normalize().applyQuaternion(wq));
                   aimBone(R.uaR, R.laR, _rv.set(-0.35, -0.05, 0.6).normalize().applyQuaternion(wq));
@@ -1156,6 +1236,8 @@ export async function buildCast(story, group) {
       }
     }
     blood.update(dt, Math.min(devicePixelRatio, 1.5), pools); pools.length = 0;
+    if (jumped) arrows.clear();
+    arrows.update(t);
     if (castQuality.lite) castQuality.radius = Math.max(18, Math.min(70, castQuality.radius * (shownPeople > castQuality.maxPeople ? 0.93 : 1.02)));
   }
   // люди не проходят друг сквозь друга: близкие пары расталкиваются (сетка 2 м), потом снова проверяются стены и реквизит
@@ -1200,7 +1282,9 @@ export async function buildCast(story, group) {
           const m = w * R * 0.9;
           // стоящий уступает меньше, идущий обходит сам
           let ka = va > 0.2 || vb <= 0.2 ? 1 : 0.35, kb = vb > 0.2 || va <= 0.2 ? 1 : 0.35;
-          if (IA.pinned) { ka = 0; kb = 1.6; } if (IB.pinned) { kb = 0; ka = 1.6; }
+          if (IA.pinned || (IA.heavy && !IB.heavy && !IB.pinned)) { ka = 0; kb = 1.6; }
+          if (IB.pinned || (IB.heavy && !IA.heavy && !IA.pinned)) { kb = 0; ka = 1.6; }
+          if (IA.pinned && IB.heavy || IB.pinned && IA.heavy) continue;   // свой же круп/голова коня — не помеха
           IA.tx += (-nx * 0.6 + lax) * m * ka; IA.tz += (-nz * 0.6 + laz) * m * ka;
           IB.tx += (nx * 0.6 + lbx) * m * kb; IB.tz += (nz * 0.6 + lbz) * m * kb;
         }
@@ -1226,15 +1310,23 @@ export async function buildCast(story, group) {
           const dx = B.x - A.x, dz = B.z - A.z, d = Math.hypot(dx, dz);
           if (d >= R || Math.abs(B.y - A.y) > 1.5) continue;
           const nx = d > 1e-4 ? dx / d : 1, nz = d > 1e-4 ? dz / d : 0, h = (R - d) / 2;
-          const pa = ground[i].pinned, pb = ground[j].pinned; if (pa && pb) continue;
+          const GA = ground[i], GB = ground[j];
+          if (GA.pinned && GB.heavy || GB.pinned && GA.heavy) continue;
+          const pa = GA.pinned || (GA.heavy && !GB.heavy && !GB.pinned), pb = GB.pinned || (GB.heavy && !GA.heavy && !GA.pinned); if (pa && pb) continue;
           const ha = pa ? 0 : pb ? 2 * h : h, hb = pb ? 0 : pa ? 2 * h : h;
           A.x -= nx * ha; A.z -= nz * ha; B.x += nx * hb; B.z += nz * hb;
         }
       }
     }
+    for (let i = 0; i < ground.length; i += 2) {
+      const L = ground[i].lane; if (!L) continue;
+      const P = ground[i].wrapper.position, dx = P.x - L.x, dz = P.z - L.z, d = Math.hypot(dx, dz);
+      if (d > 0.7) { P.x = L.x + dx * 0.7 / d; P.z = L.z + dz * 0.7 / d; }
+      P.y = L.y;
+    }
     if (!story.site) return;
     for (let i = 0; i < ground.length; i += 2) {
-      if (ground[i].pinned) continue;
+      if (ground[i].pinned || ground[i].lane) continue;
       const P = ground[i].wrapper.position, rad = ground[i + 1];
       const q = story.site.push(P.x, P.z, P.y, rad), q2 = pushProps(q[0], q[1], rad);
       P.x = onBridge(q2[0], q2[1]); P.z = q2[1]; P.y = story.groundAt(P.x, P.z);

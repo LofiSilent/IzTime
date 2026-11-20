@@ -7,6 +7,7 @@ import { Director } from './director.js';
 import { createNature } from './nature.js';
 import { createAmbience } from './ambience.js';
 import { createVolleys } from './volley.js';
+import { createLadders } from './assault.js';
 import { createSite, buildTerrain } from './terrain.js';
 import { createChatter } from './chatter.js';
 import { createWorksites } from './worksite.js';
@@ -392,7 +393,7 @@ async function loadStory(id) {
 
   const nature = story.nature && story.groundAt ? createNature(group, story.groundAt, { ...story.nature, quality: castQuality }) : null;
   loadStory.pending = null;   // загрузка завершена: эта сцена — текущая
-  current = { story, group, cast, director: new Director(story.camera), markers, nature, volley: story.volleys ? createVolleys(group, story.volleys) : null,
+  current = { story, group, cast, director: new Director(story.camera), markers, nature, volley: story.volleys ? createVolleys(group, story.volleys) : null, ladders: createLadders(group, story.ladders),
     chatter: story.chatter ? createChatter(story, cast, $('bubbles'), camera, viewport, scene) : null,
     works: story.worksites ? createWorksites(group, story.worksites, story.groundAt) : null, terrain: group.getObjectByName('steppe') };
   t = 0; lastChapter = -1; camMode = 'director'; setCamUI(); setWalkUI();
@@ -970,6 +971,7 @@ function tick(dt, force = false) {
   camera.getWorldPosition(camWorld);
   fx.update(force ? 0 : dt * speed, t, camWorld, current.cast.movers, world.state);
   current.volley?.update(t);
+  current.ladders?.update(t);
   current.works?.update(t);
   updateChapter();
   updateSubs();
