@@ -242,6 +242,15 @@ const VARIANTS = {
 const _up = new THREE.Vector3(0, 1, 0), _ax = new THREE.Vector3(), _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion();
 const ONCE = new Set(['Death01', 'Hit_Chest', 'Hit_Head', 'Sitting_Enter', 'Sitting_Exit', 'Jump_Start', 'Spell_Simple_Enter', 'Pistol_Reload']);
 const NATURAL = { Walk_Loop: 1.35, Walk_Formal_Loop: 1.2, Jog_Fwd_Loop: 3.3, Sprint_Loop: 5.2, Crouch_Fwd_Loop: 1.0, Push_Loop: 0.9 };
+// Походка по скорости. Если отрезок пути помечен позой (ожидание, меч наготове, факел, «поднять со стола»),
+// человек раньше ехал по земле в этой позе, не переставляя ног, — «картонный». Теперь в движении всегда шаг,
+// а шаг, трусца или бег выбираются по скорости: ноги не скользят.
+function gait(c, sp) {
+  if ((c === 'Crouch_Fwd_Loop' || c === 'Push_Loop' || c === 'Walk_Formal_Loop') && sp < 2.2) return c;
+  if (sp > 4.3) return 'Sprint_Loop';
+  if (sp > 2.3) return 'Jog_Fwd_Loop';
+  return 'Walk_Loop';
+}
 
 const same = (a, b) => a && b && Math.abs(a[1] - b[1]) < 1e-3 && Math.abs(a[2] - b[2]) < 1e-3;
 
@@ -762,7 +771,10 @@ export async function buildCast(story, group) {
   const ground = [];
   const sepGrid = new Map();
 
+  let lastT = null;
   function update(t, dt, camera) {
+    // перемотка: смещения расхождения пересчитываются сразу, а не «доезжают» со старого места
+    const jumped = lastT === null || Math.abs(t - lastT - dt) > 0.5; lastT = t;
     movers.length = 0; ground.length = 0;
     let shownPeople = 0;
     camera.getWorldPosition(camPos);
@@ -812,6 +824,7 @@ export async function buildCast(story, group) {
           const q = story.site.push(x, z, gy, rad);
           const q2 = pushProps(q[0], q[1], rad);
           if (q2[0] !== x || q2[1] !== z) { x = q2[0]; z = q2[1]; gy = story.groundAt(x, z); }
+          inst.vx = p.moving ? (p.dx || 0) * (p.speed || 0) : 0; inst.vz = p.moving ? (p.dz || 0) * (p.speed || 0) : 0;
           ground.push(inst, rad);
         }
         inst.wrapper.position.set(x, (spec.y || 0) + gy, z);
@@ -859,6 +872,7 @@ export async function buildCast(story, group) {
         }
         if (inst.mixer) {
           let clipName = inst.rider ? 'Sitting_Idle_Loop' : p.clip;
+          if (!inst.rider && p.moving && (p.speed || 0) > 0.3) clipName = gait(clipName, p.speed);
           // стоя на месте, человек иногда меняет позу: переминается, жестикулирует, поправляет что-то
           if (!p.moving && VARIANTS[clipName] && (spec.count || 1) > 1 && spec.mix !== false) {
             if (inst.varBase !== clipName) { inst.varBase = clipName; inst.varClip = clipName; }
@@ -888,7 +902,7 @@ export async function buildCast(story, group) {
           const d2 = camPos.distanceToSquared(inst.wrapper.position);
           detailLOD(inst, d2);
           inst.skip += dt;
-          const every = d2 > 150 * 150 ? 0.3 : d2 > 90 * 90 ? 0.12 : d2 > 50 * 50 ? 0.05 : 0;
+          const every = d2 > 150 * 150 ? 0.2 : d2 > 90 * 90 ? 0.066 : d2 > 50 * 50 ? 0.033 : 0;   // реже 15 кадров/с на средней дистанции движение выглядело как мелкие подёргивания
           if (inst.skip >= every) {
             inst.mixer.update(inst.skip); inst.skip = 0;
             if (inst.rtMesh) adductArms(inst);
@@ -933,10 +947,11 @@ export async function buildCast(story, group) {
         if (dustRate && p.moving) movers.push({ x, y: gy, z, dx: p.dx * (p.speed || 1), dz: p.dz * (p.speed || 1), rate: dustRate });
       }
     }
-    separate();
+    sepDt = jumped ? 99 : dt; separate();
     if (castQuality.lite) castQuality.radius = Math.max(18, Math.min(70, castQuality.radius * (shownPeople > castQuality.maxPeople ? 0.93 : 1.02)));
   }
   // люди не проходят друг сквозь друга: близкие пары расталкиваются (сетка 2 м), потом снова проверяются стены и реквизит
+  let sepDt = 0;
   function separate() {
     sepGrid.clear();
     const key = (x, z) => Math.floor(x / 2) * 73856093 ^ Math.floor(z / 2) * 19349663;
@@ -944,20 +959,64 @@ export async function buildCast(story, group) {
       const w = ground[i].wrapper.position, k = key(w.x, w.z);
       if (!sepGrid.has(k)) sepGrid.set(k, []); sepGrid.get(k).push(i);
     }
-    for (let pass = 0; pass < 2; pass++) {
-      for (let i = 0; i < ground.length; i += 2) {
-        const A = ground[i].wrapper.position, ra = ground[i + 1];
-        const cx = Math.floor(A.x / 2), cz = Math.floor(A.z / 2);
-        for (let gx = cx - 1; gx <= cx + 1; gx++) for (let gz = cz - 1; gz <= cz + 1; gz++) {
-          const list = sepGrid.get((gx * 73856093) ^ (gz * 19349663)); if (!list) continue;
-          for (const j of list) {
-            if (j <= i) continue;
-            const B = ground[j].wrapper.position, R = ra + ground[j + 1];
-            const dx = B.x - A.x, dz = B.z - A.z, d = Math.hypot(dx, dz);
-            if (d >= R || Math.abs(B.y - A.y) > 1.5) continue;
-            const nx = d > 1e-4 ? dx / d : 1, nz = d > 1e-4 ? dz / d : 0, h = (R - d) / 2;
-            A.x -= nx * h; A.z -= nz * h; B.x += nx * h; B.z += nz * h;
-          }
+    // Расхождение. Раньше пары расталкивались мгновенно каждый кадр, без памяти: на встречных курсах люди
+    // рывком отскакивали вбок или «протекали» друг сквозь друга и дрожали. Теперь каждый видит соседа
+    // на ~0,8 с вперёд и заранее уходит в сторону (встречные — каждый вправо от себя); смещение копится
+    // и спадает плавно. Жёсткое расталкивание осталось только как страховка при настоящем наложении.
+    for (let i = 0; i < ground.length; i += 2) { const I = ground[i]; I.tx = 0; I.tz = 0; I.sx ??= 0; I.sz ??= 0; }
+    const LOOK = 0.8;
+    for (let i = 0; i < ground.length; i += 2) {
+      const IA = ground[i], A = IA.wrapper.position, ra = ground[i + 1];
+      const cx = Math.floor(A.x / 2), cz = Math.floor(A.z / 2);
+      for (let gx = cx - 1; gx <= cx + 1; gx++) for (let gz = cz - 1; gz <= cz + 1; gz++) {
+        const list = sepGrid.get((gx * 73856093) ^ (gz * 19349663)); if (!list) continue;
+        for (const j of list) {
+          if (j <= i) continue;
+          const IB = ground[j], B = IB.wrapper.position;
+          if (Math.abs(B.y - A.y) > 1.5) continue;
+          const R = ra + ground[j + 1], soft = R * 1.7;
+          const ax = A.x + IA.sx, az = A.z + IA.sz, bx = B.x + IB.sx, bz = B.z + IB.sz;
+          const dx = bx - ax, dz = bz - az, d = Math.hypot(dx, dz);
+          const pdx = dx + (IB.vx - IA.vx) * LOOK, pdz = dz + (IB.vz - IA.vz) * LOOK, pd = Math.hypot(pdx, pdz);
+          const dm = Math.min(d, pd);
+          if (dm >= soft) continue;
+          const w = (soft - dm) / soft;                                   // 0…1: насколько близко
+          let nx = d > 1e-3 ? dx / d : 1, nz = d > 1e-3 ? dz / d : 0;
+          const va = Math.hypot(IA.vx, IA.vz), vb = Math.hypot(IB.vx, IB.vz);
+          let lax = 0, laz = 0, lbx = 0, lbz = 0;
+          if (va > 0.2 && vb > 0.2 && (IA.vx * IB.vx + IA.vz * IB.vz) < -0.2 * va * vb) {
+            // встречные: каждый уходит вправо от своего направления
+            lax = -IA.vz / va; laz = IA.vx / va; lbx = -IB.vz / vb; lbz = IB.vx / vb;
+          } else if (va > 0.2 && vb <= 0.2) { lax = -IA.vz / va; laz = IA.vx / va; if (lax * nx + laz * nz > 0) { lax = -lax; laz = -laz; } }
+          else if (vb > 0.2 && va <= 0.2) { lbx = -IB.vz / vb; lbz = IB.vx / vb; if (lbx * nx + lbz * nz < 0) { lbx = -lbx; lbz = -lbz; } }
+          const m = w * R * 0.9;
+          // стоящий уступает меньше, идущий обходит сам
+          const ka = va > 0.2 || vb <= 0.2 ? 1 : 0.35, kb = vb > 0.2 || va <= 0.2 ? 1 : 0.35;
+          IA.tx += (-nx * 0.6 + lax) * m * ka; IA.tz += (-nz * 0.6 + laz) * m * ka;
+          IB.tx += (nx * 0.6 + lbx) * m * kb; IB.tz += (nz * 0.6 + lbz) * m * kb;
+        }
+      }
+    }
+    const kS = 1 - Math.exp(-Math.max(0, sepDt) * 3.2);
+    for (let i = 0; i < ground.length; i += 2) {
+      const I = ground[i], P = I.wrapper.position;
+      let tl = Math.hypot(I.tx, I.tz); if (tl > 1.4) { I.tx *= 1.4 / tl; I.tz *= 1.4 / tl; }
+      I.sx += (I.tx - I.sx) * (sepDt > 1 ? 1 : kS); I.sz += (I.tz - I.sz) * (sepDt > 1 ? 1 : kS);
+      P.x += I.sx; P.z += I.sz;
+    }
+    // страховка: если двое всё же наложились — мягко раздвигаем ровно на перекрытие
+    for (let i = 0; i < ground.length; i += 2) {
+      const A = ground[i].wrapper.position, ra = ground[i + 1];
+      const cx = Math.floor(A.x / 2), cz = Math.floor(A.z / 2);
+      for (let gx = cx - 1; gx <= cx + 1; gx++) for (let gz = cz - 1; gz <= cz + 1; gz++) {
+        const list = sepGrid.get((gx * 73856093) ^ (gz * 19349663)); if (!list) continue;
+        for (const j of list) {
+          if (j <= i) continue;
+          const B = ground[j].wrapper.position, R = (ra + ground[j + 1]) * 0.85;
+          const dx = B.x - A.x, dz = B.z - A.z, d = Math.hypot(dx, dz);
+          if (d >= R || Math.abs(B.y - A.y) > 1.5) continue;
+          const nx = d > 1e-4 ? dx / d : 1, nz = d > 1e-4 ? dz / d : 0, h = (R - d) / 2;
+          A.x -= nx * h; A.z -= nz * h; B.x += nx * h; B.z += nz * h;
         }
       }
     }
