@@ -16,6 +16,7 @@ import sys, os, math, random
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import *
 from common import _make
+import bmesh as _bm
 
 out_path = sys.argv[sys.argv.index("--") + 1] if "--" in sys.argv else "otrar_city.glb"
 import json
@@ -28,6 +29,10 @@ cmat("sackcloth", 0xb39d74, 1.0)     # мешковина
 cmat("sheaf", 0xc6a65e, 1.0)         # солома снопа — ровный цвет: полосатая текстура на торцах давала «зебру»
 cmat("melon", 0xcdb867, 0.7)         # продолговатые среднеазиатские дыни
 cmat("rawclay", 0xc4aa82, 1.0)       # сырые, ещё не обожжённые сосуды на просушке
+# ткани без современных полос: небелёная холстина, марена (красный) и индиго (синий) — красители Средней Азии
+cmat("canvas_raw", 0xcfc2a0, 1.0, cull=False)
+cmat("cloth_madder", 0x9a4a35, 1.0, cull=False)
+cmat("cloth_indigo", 0x34465e, 1.0, cull=False)
 cmat("soot", 0x2a231d, 1.0)          # закопчённое устье печи
 MOSQUE = (72.0, 26.0)                # соборная мечеть: место — ДОПУЩЕНИЕ (у главной улицы, в шахристане)
 POTTERS = (-380.0, 120.0)            # квартал гончаров в рабаде за рвом: по раскопкам мастерские — в рабаде; точка — ДОПУЩЕНИЕ
@@ -557,7 +562,7 @@ def roof_clutter(x, y, w, d, h):
         for k in range(rnd.randint(2, 4)):   # снопы: связка соломы, перетянутая жгутом, лежит на крыше
             sx, sy, yaw = x + rnd.uniform(-w / 3, w / 3), y + rnd.uniform(-d / 3, d / 3), rnd.uniform(0, math.pi)
             L = rnd.uniform(0.8, 1.0)
-            cyl("sheaf", 0.17, L, (sx, sy, h + 0.17), "sheaf", 10, rot=(0, math.pi / 2, yaw))
+            cyl("sheaf", 0.17, L, (sx, sy, h + 0.17), "sheaf", 18, True, rot=(0, math.pi / 2, yaw))   # 18 граней и сглаживание: вблизи были восьмигранные брусья
             cyl("sheaf_tie", 0.18, 0.06, (sx, sy, h + 0.17), "rope", 10, rot=(0, math.pi / 2, yaw))
     elif r < 0.5:
         # ковёр сушится: лежит на крыше у края и свисает через парапет на улицу
@@ -641,7 +646,7 @@ def house_detail(i, x, y):
         for dy in (-d / 2 + 0.2, d / 2 - 0.2):
             cyl("ayvan_post", 0.07, 2.2, (x + s_ * (w / 2 + 1.1), y + dy, 1.1), "wood_d", 8)
         box("ayvan_roof", (1.4, d, 0.12), (x + s_ * (w / 2 + 0.7), y, 2.25), "wood")
-        box("ayvan_mat", (1.2, d * 0.7, 0.04), (x + s_ * (w / 2 + 0.7), y, 0.03), "awn_b")
+        box("ayvan_mat", (1.2, d * 0.7, 0.04), (x + s_ * (w / 2 + 0.7), y, 0.03), rnd.choice(["straw", "carpet_a", "carpet_b"]))   # камышовая циновка или ковёр (полосатая сине-белая ткань выглядела современно)
     if rnd.random() < 0.4:   # кувшины-хумы у входа
         s_ = -1 if x > 0 else 1
         for k in range(rnd.randint(1, 3)):
@@ -701,7 +706,7 @@ def house_life(hx, hy, w, d, h, doorx, yard):
             cyl("line_post", 0.04, 1.8, (px, py, 0.9), "wood_d", 6)
         box("line_rope", (abs(p1[0] - p0[0]), 0.015, 0.015), ((p0[0] + p1[0]) / 2, py, 1.75), "rope")
         for k in range(2):
-            box("laundry", (0.55, 0.012, 0.7), (p0[0] - 0.55 - k * 0.8, py, 1.38), jr.choice(["cloth_r", "cloth_g", "awn_a", "awn_b"]))
+            box("laundry", (0.55, 0.012, 0.7), (p0[0] - 0.55 - k * 0.8, py, 1.38), jr.choice(["cloth_madder", "cloth_indigo", "canvas_raw", "cloth_g"]))
     if jr.random() < 0.35:   # кувшины-хумы
         for k in range(jr.randint(2, 3)):
             khum(yx0 + 0.3 + k * 0.8, yy0 + 0.9, 0.0, jr.uniform(0.8, 1.0), jr.uniform(0.0, 0.35))   # хумы часто вкапывали в землю
@@ -737,47 +742,82 @@ def house_simple(i, x, y):
         if rnd.random() < (0.2 if TREES_ON else 0): tree(x + w / 2 + 0.4, y + d / 2 + 0.6, rnd.uniform(0.8, 1.05))
     if rnd.random() < 0.25:
         cyl("tandyr", 0.4, 0.5, (x + 0.8, y + d / 2 + 0.6, 0.25), "pot", 12, True)
+    if far:
+        # усадьба в посаде: двор за дувалом с воротами на юг и 1–2 фруктовых дерева (сады оазиса; РЕКОНСТРУКЦИЯ).
+        # Раньше в посаде стояли голые коробки домов посреди поля
+        PW, PD = rnd.uniform(15, 19), rnd.uniform(12, 15)
+        cx_, cy_ = x + 1.5, y + 2.0
+        dh = rnd.uniform(1.6, 2.0)
+        gate = rnd.uniform(-PW / 4, PW / 4)
+        for (wx, wy, sx_, sy_) in ((cx_, cy_ + PD / 2, PW, 0.5), (cx_ - PW / 2, cy_, 0.5, PD), (cx_ + PW / 2, cy_, 0.5, PD),
+                                   ((cx_ - PW / 2 + gate + cx_ - 1.4) / 2, cy_ - PD / 2, gate + PW / 2 - 1.4, 0.5),
+                                   ((cx_ + gate + 1.4 + cx_ + PW / 2) / 2, cy_ - PD / 2, PW / 2 - gate - 1.4, 0.5)):
+            if sx_ > 0.3:
+                adobe("duval", (sx_, sy_, dh), (wx, wy, dh / 2), "adobe_d", bev=0.0, batter=0.08, jit=0.04, rings=())
+        if rnd.random() < 0.6:
+            for k in range(rnd.randint(1, 2)):
+                tree(cx_ + rnd.uniform(-PW / 2 + 2, PW / 2 - 2), cy_ + PD / 2 - rnd.uniform(1.5, 3.5), rnd.uniform(0.9, 1.15), "elm")
 
 
 def house_dense(i, x, y):
     """Усадьба на участке 7.6 × 7.6 м почти впритык к соседним: дом у улицы, пристройка в глубине,
     дворик за глухой глинобитной стеной. По раскопкам Саурана и Отрара XIV–XVI вв. кварталы — сплошная застройка
-    с внутренними двориками (для 1219 г. — РЕКОНСТРУКЦИЯ)."""
+    с внутренними двориками (для 1219 г. — РЕКОНСТРУКЦИЯ). Высота, сторона дома, надстройка-балахана и сдвиг
+    участка случайны: ряды одинаковых коробок «по линейке» выглядели неживыми."""
     P = 7.6
+    x += rnd.uniform(-0.35, 0.35); y += rnd.uniform(-0.35, 0.35)
+    if rnd.random() < 0.06:
+        # пустырь: остатки оплывшей стенки и бугор глины — участок, где дом обвалился или не достроен
+        for (cx_, cy_), (sx_, sy_) in (((x, y + P / 2 - 0.2), (P * rnd.uniform(0.5, 0.9), 0.4)), ((x + P / 2 - 0.2, y), (0.4, P * rnd.uniform(0.4, 0.8)))):
+            hh = rnd.uniform(0.6, 1.4)
+            adobe("ruin_wall", (sx_, sy_, hh), (cx_, cy_, hh / 2), "adobe_d", bev=0.08, batter=0.12, jit=0.06, rings=())
+            ob_box(cx_, cy_, sx_, sy_, 0, 0, hh)
+        sphere("ruin_mound", 2.0, (x - 0.5, y - 0.3, -1.3), "adobe_d", (1.3, 1.0, 0.75))
+        return
+    sgn = rnd.choice((-1, 1))                          # дом слева или справа на участке
     w, d = rnd.uniform(4.4, 6.0), rnd.uniform(3.6, 4.6)
-    h = rnd.uniform(2.5, 3.4)
+    h = rnd.uniform(2.4, 3.8)
     mat = rnd.choice(["adobe_a", "adobe_b", "plaster_w", "adobe_a"])
-    hx, hy = x - P / 2 + w / 2 + 0.1, y - P / 2 + d / 2 + 0.1
+    hx, hy = x + sgn * (-P / 2 + w / 2 + 0.1), y - P / 2 + d / 2 + 0.1
     adobe(f"h{i}", (w, d, h), (hx, hy, h / 2), mat)
     ob_box(hx, hy, w, d, 0, 0, h)
-    if rnd.random() < 0.4: roof_clutter(hx, hy, w, d, h)
+    upper = h < 3.3 and rnd.random() < 0.25
+    if upper:   # балахана — лёгкая комната на крыше, в задней части дома
+        w3, d3, h3 = w * rnd.uniform(0.4, 0.55), d * 0.55, rnd.uniform(1.9, 2.2)
+        ux, uy = hx - sgn * (w - w3) / 2 * 0.8, hy + (d - d3) / 2 - 0.05
+        adobe("h_upper", (w3, d3, h3), (ux, uy, h + h3 / 2), rnd.choice(["adobe_a", "plaster_w"]), rings=(0.3,))
+        box("h_upper_win", (0.5, 0.06, 0.45), (ux, uy - d3 / 2 - 0.01, h + h3 * 0.55), "glow_win" if jr.random() < 0.5 else "dark")
+        adobe("h_upper_parapet", (w3, 0.18, 0.25), (ux, uy - d3 / 2 + 0.09, h + h3 + 0.12), "adobe_d", bev=0.0, batter=0.0, jit=0.03, rings=())
+    elif rnd.random() < 0.4: roof_clutter(hx, hy, w, d, h)
     doorx = hx + rnd.uniform(-w / 4, w / 4)
     box("h_door", (0.75, 0.06, 1.4), (doorx, hy - d / 2 - 0.01, 0.7), "wood_d")
     if jr.random() < 0.5:
-        box("h_win", (0.45, 0.06, 0.4), (hx + w * 0.3, hy - d / 2 - 0.01, h * 0.62), "glow_win" if jr.random() < 0.55 else "dark")
+        box("h_win", (0.45, 0.06, 0.4), (hx + sgn * w * 0.3, hy - d / 2 - 0.01, h * 0.62), "glow_win" if jr.random() < 0.55 else "dark")
     adobe("h_parapet", (w, 0.2, 0.3), (hx, hy - d / 2 + 0.1, h + 0.15), "adobe_d", bev=0.0, batter=0.0, jit=0.03, rings=())
-    # пристройка (кладовая, хлев) в глубине участка
-    w2, d2, h2 = rnd.uniform(2.2, 3.2), rnd.uniform(2.2, 2.8), rnd.uniform(2.1, 2.7)
-    ax, ay = x + P / 2 - w2 / 2 - 0.1, y + P / 2 - d2 / 2 - 0.1
+    # пристройка (кладовая, хлев) в глубине участка, со стороны двора
+    w2, d2, h2 = rnd.uniform(2.2, 3.2), rnd.uniform(2.2, 2.8), rnd.uniform(2.0, 2.9)
+    ax, ay = x + sgn * (P / 2 - w2 / 2 - 0.1), y + P / 2 - d2 / 2 - 0.1
     adobe("h_annex", (w2, d2, h2), (ax, ay, h2 / 2), rnd.choice(["adobe_a", "adobe_b"]))
     ob_box(ax, ay, w2, d2, 0, 0, h2)
     # глухие стены двора по краям участка: соседние участки смыкаются в сплошной квартал
-    yh = 2.1
+    yh = rnd.uniform(1.8, 2.4)
     wl = [((x, y + P / 2 - 0.2), (P, 0.4)),                                            # задняя
-          ((x + P / 2 - 0.2, y), (0.4, P))]                                            # боковая
+          ((x + sgn * (P / 2 - 0.2), y), (0.4, P))]                                    # боковая (со стороны двора)
     top = hy + d / 2
     if y + P / 2 - top > 0.5:
-        L = y + P / 2 - top; wl.append(((x - P / 2 + 0.2, top + L / 2), (0.4, L)))     # от дома до задней стены
-    right = hx + w / 2
-    if x + P / 2 - right > 0.5:
-        L = x + P / 2 - right; wl.append(((right + L / 2, y - P / 2 + 0.2), (L, 0.4)))   # уличная стена двора
+        L = y + P / 2 - top; wl.append(((x - sgn * (P / 2 - 0.2), top + L / 2), (0.4, L)))   # от дома до задней стены
+    # дом стоит со стороны −sgn, двор — со стороны +sgn
+    edge = hx + sgn * w / 2
+    L = (x + sgn * P / 2 - edge) * sgn
+    if L > 0.5:
+        wl.append(((edge + sgn * L / 2, y - P / 2 + 0.2), (L, 0.4)))                    # уличная стена двора
     for (cx_, cy_), (sx_, sy_) in wl:
         adobe("yard_wall", (sx_, sy_, yh), (cx_, cy_, yh / 2), "adobe_d", bev=0.0, batter=0.04, jit=0.03, rings=())
         ob_box(cx_, cy_, sx_, sy_, 0, 0, yh)
     house_life(hx, hy, w, d, h, doorx, True)
-    if rnd.random() < (0.22 if TREES_ON else 0): tree(x + 0.6, y + 0.9, rnd.uniform(0.8, 1.05))
+    if rnd.random() < (0.22 if TREES_ON else 0): tree(x + sgn * 0.6, y + 0.9, rnd.uniform(0.8, 1.05))
     if rnd.random() < 0.3:
-        cyl("tandyr", 0.4, 0.5, (x - 0.6, y + 1.6, 0.25), "pot", 12, True)
+        cyl("tandyr", 0.4, 0.5, (x - sgn * 0.6, y + 1.6, 0.25), "pot", 12, True)
 
 
 def build_town():
@@ -798,7 +838,7 @@ def build_town():
             elif kind == "cloth": cyl("goods_cloth", 0.08, 0.38, (gx, gy, 0.88), rnd.choice(["cloth_r", "cloth_g", "carpet_a"]), 10, rot=(math.pi / 2, 0, rnd.uniform(-0.3, 0.3)))
             else: sphere("goods_melon", 0.12, (gx, gy, 0.92), "melon", (1.7, 1, 1))
 
-    stall(-4.6, -7.0, "awn_a"); stall(4.6, -7.0, "awn_b"); stall(-4.6, -10.0, "awn_b"); stall(4.6, -10.2, "awn_a")
+    stall(-4.6, -7.0, "canvas_raw"); stall(4.6, -7.0, "cloth_madder"); stall(-4.6, -10.0, "cloth_indigo"); stall(4.6, -10.2, "canvas_raw")   # навесы — холстина и крашеные ткани без полос
     # огни площади и улицы: факелы на столбах, жаровни у ворот изнутри (вид и число — допущение)
     for (tx, ty) in ((-6.6, -3.4), (6.6, -3.4), (-6.6, -12.6), (6.6, -12.6), (-2.6, 6.0), (2.6, 14.0), (-2.6, 22.0), (2.6, 30.0), (-2.6, 38.0)):
         pole_torch(tx, ty)
@@ -843,14 +883,31 @@ def build_town():
     # деревья у площади
     for (tx, ty) in ((-8.6, -3.2), (8.4, -3.6), (-9.2, -13.0), (9.0, -12.6)):
         tree(tx, ty, 1.0, "elm")
-    # баня с куполом к западу от площади (бани XI–XII вв. на Отраре известны по раскопкам; облик — допущение)
+    # баня к западу от площади (РЕКОНСТРУКЦИЯ). В Отраре раскопаны бани XII и XIV вв., в рабаде — две бани XI–XII вв.;
+    # их планы в открытых источниках не найдены, поэтому облик — по типу среднеазиатских бань: центральный зал под куполом,
+    # малые купола над угловыми комнатами, световые отверстия в сводах, топка с дымоходом снаружи
     bx, by = -14.0, -9.0
-    adobe("bath", (5.2, 5.2, 3.0), (bx, by, 1.5), "adobe_b", rings=(0.45, 2.6))
-    cyl("bath_drum", 2.2, 0.6, (bx, by, 3.3), "adobe_b", 24, True)
-    sphere("bath_dome", 2.2, (bx, by, 3.6), "plaster", (1, 1, 0.75))
-    cyl("bath_lantern", 0.35, 0.5, (bx, by, 5.4), "plaster", 10, True)
+    adobe("bath", (5.2, 5.2, 2.7), (bx, by, 1.35), "adobe_b", rings=(0.45, 2.3))
+    cyl("bath_drum", 1.75, 0.55, (bx, by, 2.97), "adobe_b", 24, True)
+    sphere("bath_dome", 1.75, (bx, by, 3.2), "plaster", (1, 1, 0.72))
+    for k in range(6):                                           # световые отверстия в главном куполе
+        a_ = k / 6 * math.tau
+        cyl("bath_light", 0.1, 0.12, (bx + math.cos(a_) * 1.0, by + math.sin(a_) * 1.0, 4.36), "dark", 8)
+    for sx in (-1, 1):
+        for sy in (-1, 1):                                       # малые купола над угловыми помещениями
+            sphere("bath_cupola", 0.72, (bx + sx * 1.75, by + sy * 1.75, 2.7), "plaster", (1, 1, 0.62))
+            cyl("bath_light", 0.07, 0.1, (bx + sx * 1.75, by + sy * 1.75, 3.15), "dark", 8)
     box("bath_door", (0.06, 1.0, 1.8), (bx + 2.62, by, 0.9), "dark")
+    box("bath_door_frame", (0.14, 1.3, 0.2), (bx + 2.64, by, 1.9), "wood_d")
+    # топка с западной стороны: невысокая пристройка, устье, дымоход, дрова
+    adobe("bath_furnace", (1.2, 2.0, 1.4), (bx - 3.2, by, 0.7), "adobe_d", rings=())
+    arch_win("bath_furnace_mouth", bx - 3.82, by, 0.05, 0.6, 0.75, 0.1, math.pi / 2, "soot")
+    cyl("bath_chimney", 0.28, 2.6, (bx - 3.0, by + 0.5, 1.3 + 1.0), "adobe_d", 12, True)
+    for q in range(6):
+        cyl("bath_wood", 0.06, 1.1, (bx - 4.4, by - 0.7 + q * 0.26, 0.07 + (q % 2) * 0.1), "wood_d", 6, rot=(math.pi / 2, 0, 0.1 * q))
+    LIGHTS.append([bx - 3.9, by, 0.45, "b"])
     ob_box(bx, by, 5.2, 5.2, 0, 0, 6)
+    ob_box(bx - 3.4, by, 2.6, 2.2, 0, 0, 2)
 
 
 _ko = len(OBST); _lo = len(LIGHTS); _to = len(TREES)
@@ -887,6 +944,8 @@ def build_houses():
                 if abs(x - 0) < 16 and abs(y - 95) < 13:
                     skip = True
                 if abs(x - MOSQUE[0]) < 20 and abs(y - MOSQUE[1]) < 16:   # двор и зал мечети
+                    skip = True
+                if abs(x + 15.0) < 6 and abs(y + 9.0) < 5:   # баня с топкой у площади
                     skip = True
                 if not near and int((y + 12) / 4) % 7 == 6:
                     skip = True
@@ -939,11 +998,28 @@ def build_palace():
     OBST.append({"t": "b", "p": [PAL_X, -PAL_Y], "h": [W / 2 + 0.3, D / 2 + 0.3], "a": 0, "y0": PH + CH, "y1": PH + CH + HH - 0.5})
     for (sx, sy, lx, ly) in ((W, 0.5, 0, D / 2 - 0.25), (W, 0.5, 0, -D / 2 + 0.25), (0.5, D, W / 2 - 0.25, 0), (0.5, D, -W / 2 + 0.25, 0)):
         box("palace_parapet", (sx, sy, 1.0), (PAL_X + lx, PAL_Y + ly, HH + 0.5), "adobe_a")
-    box("palace_iwan", (5.0, 1.0, 7.0), (PAL_X, PAL_Y - D / 2 - 0.4, 3.5), "plaster")
-    box("palace_door", (2.2, 0.3, 3.4), (PAL_X, PAL_Y - D / 2 - 0.95, 1.7), "dark")
+    # портал-пештак из жжёного кирпича: два пилона, перемычка, стрельчатая ниша с дверью (облик — РЕКОНСТРУКЦИЯ)
+    fy = PAL_Y - D / 2 - 0.55
+    for sx in (-1, 1):
+        box("palace_pylon", (1.3, 1.1, 7.4), (PAL_X + sx * 2.35, fy, 3.7), "brick")
+    box("palace_portal_back", (3.4, 0.3, 6.9), (PAL_X, fy + 0.45, 3.45), "brick")       # задняя стенка ниши
+    spandrel = box("palace_portal_top", (3.4, 1.1, 2.2), (PAL_X, fy, 6.3), "brick")   # перемычка между пилонами
+    cutter = _make("cutP", lambda bm: _bm.ops.create_cone(bm, cap_ends=True, cap_tris=False, segments=28, radius1=1.7, radius2=1.7, depth=1.6), (PAL_X, fy, 5.2), (math.pi / 2, 0, 0))
+    cut(spandrel, cutter)                                                             # полукруглый верх проёма
+    box("palace_door", (2.0, 0.2, 3.2), (PAL_X, fy + 0.25, 1.6), "dark")
+    box("palace_portal_frame", (6.3, 0.25, 0.3), (PAL_X, fy - 0.6, 7.25), "adobe_d")
+    for k in range(5):      # фигурная кладка ромбами над нишей
+        box("palace_band", (0.45, 0.12, 0.45), (PAL_X - 1.6 + k * 0.8, fy - 0.58, 6.55), "brick", rot=(0, math.pi / 4, 0))
+    # угловые башенки-гульдасты
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            cyl("palace_corner", 0.75, HH + 1.6, (PAL_X + sx * (W / 2), PAL_Y + sy * (D / 2), (HH + 1.6) / 2), "plaster_w", 18, True)
+            sphere("palace_corner_top", 0.78, (PAL_X + sx * (W / 2), PAL_Y + sy * (D / 2), HH + 1.6), "plaster", (1, 1, 0.6))
+            OBST.append({"t": "c", "p": [PAL_X + sx * (W / 2), -(PAL_Y + sy * (D / 2))], "r": 1.0, "y0": PH + CH, "y1": PH + CH + HH + 2.4})
     box("palace_stair", (2.0, 7.0, 0.4), (PAL_X + W / 2 + 1.2, PAL_Y, 3.0), "adobe_d", rot=(math.radians(40), 0, 0))
     for k in range(5):
-        box("palace_win", (1.0, 0.2, 1.3), (PAL_X - 7 + k * 3.5, PAL_Y - D / 2 - 0.05, 3.8), "glow_win")
+        if k == 2: continue   # середина — портал
+        arch_win("palace_win", PAL_X - 7 + k * 3.5, PAL_Y - D / 2 - 0.02, 3.2, 1.0, 1.6, 0.12, 0.0, "glow_win")
     # груда кирпичей на крыше
     for k in range(10):
         box("brick_pile", (0.38, 0.2, 0.2), (PAL_X + 4 + rnd.uniform(-0.6, 0.6), PAL_Y - 2 + rnd.uniform(-0.5, 0.5), HH + 0.1 + (k // 4) * 0.2), "adobe_b", rot=(0, 0, rnd.uniform(0, 3)))

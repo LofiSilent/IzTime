@@ -33,6 +33,39 @@ cmat("sack2", 0x8e7448, 1.0)
 cmat("charcoal", 0x1b1612, 1.0)
 cmat("rope2", 0x9b8352, 1.0)
 
+cmat("terracotta", 0xa86f4c, 0.85)
+
+
+def lathe(name, prof, loc, mat, segs=14, rot=(0, 0, 0), scale=(1, 1, 1)):
+    """Тело вращения по профилю [(радиус, высота)] снизу вверх — мешки и кувшины (как в build_otrar_city.py)."""
+    import bmesh
+    def build(bm):
+        rings = []
+        for r, z in prof:
+            rings.append([bm.verts.new((0, 0, z))] if r < 1e-4 else [bm.verts.new((math.cos(a) * r, math.sin(a) * r, z)) for a in (k / segs * math.tau for k in range(segs))])
+        for A, B in zip(rings, rings[1:]):
+            if len(A) == 1 and len(B) == 1: continue
+            for k in range(segs):
+                j = (k + 1) % segs
+                if len(A) == 1: bm.faces.new((A[0], B[k], B[j]))
+                elif len(B) == 1: bm.faces.new((A[k], A[j], B[0]))
+                else: bm.faces.new((A[k], A[j], B[j], B[k]))
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    o = _make(name, build, loc, rot, scale, smooth=True)
+    return reg(o, mat, name, "cyl")
+
+
+from common import _make
+SACK = [(0, 0), (0.24, 0.01), (0.31, 0.12), (0.32, 0.36), (0.27, 0.52), (0.12, 0.62), (0.06, 0.66), (0.09, 0.71), (0.11, 0.76), (0, 0.78)]
+JUG = [(0, 0), (0.15, 0), (0.24, 0.1), (0.38, 0.38), (0.42, 0.55), (0.38, 0.75), (0.24, 0.9), (0.15, 0.95), (0.15, 1.0), (0.19, 1.02), (0.17, 1.06), (0, 1.0)]
+
+
+def sack_at(name, x, y, z, s, mat, yaw=0.0, lying=False):
+    """Мешок с перевязанной горловиной; стоящий или уложенный на бок (на телеге)."""
+    rot = (math.pi / 2 * 0.92, 0, yaw) if lying else (0, 0, yaw)
+    return lathe(name, [(r * s, h * s) for r, h in SACK], (x, y, z), mat, 12, rot=rot, scale=(1.0, 0.85, 0.9))
+
+
 # ---------- палатки ----------
 def tent_round(g, felt="felt", band="felt_d", r=2.4):
     cyl(f"{g}/wall", r, 1.5, (0, 0, 0.75), felt, 20, True)
@@ -122,8 +155,8 @@ def cart(g):
         box(f"{g}/side", (0.08, 1.3, 0.4), (sx, 0, 1.2), "wood_d")
     for sy in (-0.7, 0.7):
         cyl(f"{g}/wheel", 0.62, 0.1, (0, sy, 0.62), "wood_d", 18, rot=(0, math.pi / 2, 0) if False else (math.pi / 2, 0, math.pi / 2))
-    for i in range(5):
-        sphere(f"{g}/sack", 0.34, (-0.8 + i * 0.4, (i % 2 - 0.5) * 0.4, 1.35), "sack" if i % 2 else "sack2", (1, 1, 0.8))
+    for i in range(5):      # мешки уложены на бок поперёк телеги
+        sack_at(f"{g}/sack", -0.8 + i * 0.4, (i % 2 - 0.5) * 0.3 + 0.35, 1.25, 0.95, "sack" if i % 2 else "sack2", yaw=math.pi / 2 + (i % 2) * 0.2, lying=True)
     cyl(f"{g}/shaft", 0.05, 2.4, (1.9, 0, 0.8), "wood_d", 8, rot=(0, math.pi / 2, 0))
 
 
@@ -131,8 +164,10 @@ cart("cart")
 
 
 def sacks(g):
-    for i, (x, y) in enumerate(((0, 0), (0.55, 0.1), (0.25, 0.55), (0.3, 0.2))):
-        sphere(f"{g}/s", 0.32, (x, y, 0.22 + (0.3 if i == 3 else 0)), "sack" if i % 2 else "sack2", (1, 1, 0.75))
+    # три мешка стоят, четвёртый лежит сверху
+    for i, (x, y) in enumerate(((0, 0), (0.62, 0.1), (0.3, 0.6))):
+        sack_at(f"{g}/s", x, y, 0.0, 0.95 + 0.08 * i, "sack" if i % 2 else "sack2", yaw=i * 1.3)
+    sack_at(f"{g}/s", 0.3, -0.05, 0.62, 0.85, "sack", yaw=0.4, lying=True)
 
 
 sacks("sacks")
@@ -173,9 +208,8 @@ def hay(g):
 
 
 def pot_set(g):
-    for i, (x, y, s) in enumerate(((0, 0, 1), (0.5, 0.15, 0.8), (-0.4, 0.3, 0.7))):
-        sphere(f"{g}/p", 0.3 * s, (x, y, 0.28 * s), "pot", (1, 1, 1.05))
-        cyl(f"{g}/neck", 0.12 * s, 0.14, (x, y, 0.62 * s), "pot", 12)
+    for i, (x, y, s) in enumerate(((0, 0, 0.75), (0.62, 0.15, 0.6), (-0.5, 0.35, 0.55))):   # кувшины формы хумов Отрара
+        lathe(f"{g}/p", [(r * s, h * s) for r, h in JUG], (x, y, 0), "terracotta", 16)
 
 
 pot_set("pots")
