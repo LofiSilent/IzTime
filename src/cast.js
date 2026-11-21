@@ -493,9 +493,12 @@ function setAlpha(inst, a) {
   if (inst.alpha === a) return;
   inst.alpha = a;
   for (const m of inst.mats) {
+    // появление и исчезновение — растворение мелким растром (alphaHash), а не полупрозрачность:
+    // при прозрачности тело «призрачно» просвечивало само сквозь себя (рука сквозь грудь, одежда сквозь тело)
     const fading = a < 0.999;
-    if (m.transparent !== (fading || m.userData.baseTransparent)) { m.transparent = fading || m.userData.baseTransparent; m.needsUpdate = true; }
-    m.opacity = a; m.depthWrite = !fading;
+    if (m.alphaHash !== fading) { m.alphaHash = fading; m.needsUpdate = true; }
+    if (m.transparent !== m.userData.baseTransparent) { m.transparent = m.userData.baseTransparent; m.needsUpdate = true; }
+    m.opacity = a; m.depthWrite = true;
   }
   inst.wrapper.visible = a > 0.002;
   // скрытый персонаж не пересчитывает матрицы своих ~70 костей каждый кадр (это была главная нагрузка в шлеме)
@@ -1062,7 +1065,7 @@ export async function buildCast(story, group) {
         if (castQuality.lite && vis && !inst.camel && !inst.big) { const dx = p.x - camPos.x, dz = p.z - camPos.z; if (dx * dx + dz * dz > castQuality.radius * castQuality.radius) vis = false; else shownPeople++; }
         // человек вплотную к камере закрывает кадр и «разрезается» ближней плоскостью — плавно прячем его
         const cdy = camPos.y - inst.wrapper.position.y;
-        const tooClose = vis && Math.hypot(p.x + inst.off[0] - camPos.x, p.z + inst.off[1] - camPos.z) < (inst.alpha < 0.5 ? 1.45 : 1.25) && cdy > -0.5 && cdy < 2.6;
+        const tooClose = vis && Math.hypot(p.x + inst.off[0] - camPos.x, p.z + inst.off[1] - camPos.z) < (inst.alpha < 0.5 ? 0.9 : 0.75) && cdy > -0.5 && cdy < 2.6;   // ближняя плоскость камеры 0,3 м: режет фигуру лишь ближе ~0,7 м (было 1,25 — люди таяли без нужды)
         const target = vis && !tooClose ? 1 : 0;
         const fadeT = tooClose ? 0.18 : (spec.fade ?? 0.9);
         const a = dt <= 0 ? target : inst.alpha + Math.sign(target - inst.alpha) * Math.min(Math.abs(target - inst.alpha), dt / fadeT);

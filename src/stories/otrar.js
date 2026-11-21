@@ -353,7 +353,7 @@ const actors = [
   { id: 'mongolRing', kind: 'character', model: 'attacker_h', pal: 'attackerH', count: 20, scatter: 14, seed: 47, faceTo: [0, 62],
     path: [[0, 0, 64]], clip: 'Sword_Idle', idle: 'Sword_Idle', vis: [648, 700] },
   // ===== атака: конница галопом к воротам и через мост в город (облик — реконструкция) =====
-  { id: 'nightRiders', kind: 'rider', model: 'attacker_h', pal: 'attackerH', count: 16, cols: 1, spacing: 2.8, jitter: 0.15, seed: 160, lag: 0.5, dust: 3,
+  { id: 'nightRiders', kind: 'rider', model: 'attacker_h', pal: 'attackerH', count: 16, cols: 1, spacing: 3.6,   // 2,8 м — на повороте у ворот кони наезжали друг на друга jitter: 0.15, seed: 160, lag: 0.5, dust: 3,
     // проносятся по середине улицы и уходят вглубь города — до того, как навстречу выбежит стража
     // за воротами улица ~8 м, посередине площади — колодец: конница идёт цепочкой по левой половине
     path: [[652, 0, 230], [666, 0, 40], [671, 0, 14], [673, -2.6, 4], [676, -2.6, -8], [679, -2.6, -32], [684, -2.6, -62]], appear: true, vanish: true, vis: [650, 700] },
@@ -362,14 +362,14 @@ const actors = [
     count: 6, cols: 1, spacing: 1.5, jitter: 0.25, seed: 170 + k, stagger: 0.8,
     // жители бросаются к краям улицы: середину занимает конница
     // по правой половине улицы друг за другом (левая — у конницы); группы идут одна за другой, не догоняя
-    path: [[672, 2.2, [-6, 3, 12][k]], [690, 2.2, [-50, -41, -20][k]]], clip: k === 2 ? 'Walk_Loop' : 'Sprint_Loop', idle: 'Idle_Loop', appear: true, vanish: true, vis: [671, 700] })),
+    path: [[672, 2.2, [-6, 3, 14][k]], [690, 2.2, [-50, -41, -20][k]]]   /* третья группа на 2 м дальше: хвост второй (6 человек × 1,5 м) появлялся в её голове */, clip: k === 2 ? 'Walk_Loop' : 'Sprint_Loop', idle: 'Idle_Loop', appear: true, vanish: true, vis: [671, 700] })),
   { id: 'doorShut', kind: 'character', model: 'citizen_f2', pal: 'citizenF', count: 3, spots: [[0, 2], [0, -3], [0, -8]], seed: 175, faceTo: [-9, -3],
     // у дверей домов по левой стороне — вне полосы конницы
     path: [[0, -4.4, -3]], clip: 'Interact', idle: 'Interact', vis: [672, 690] },
   { id: 'guardsRun', kind: 'character', model: 'defender', pal: 'defender', count: 8, cols: 2, spacing: 1.4, jitter: 0.3, seed: 176, lag: 0.3,
     path: [[683, 0, -40], [690, 0, -8, 'Sword_Idle'], [692, 0, -8, 'Sword_Attack'], [700, 0, -8]], clip: 'Sprint_Loop', idle: 'Sword_Idle', appear: true, vis: [682, 745] },
   { id: 'mongolsEnter', kind: 'character', model: 'attacker', pal: 'attacker', count: 28, cols: 4, spacing: 1.3, jitter: 0.3, seed: 48, lag: 0.5,
-    path: [[658, 0, 110], [680, 0, 26], [698, 0, -8, 'Sword_Idle'], [745, 0, -8]], clip: 'Jog_Fwd_Loop', idle: 'Sword_Idle', appear: true, vis: [658, 815] },
+    path: [[658, 20, 110], [670, 20, 62], [680, 0, 26], [698, 0, -8, 'Sword_Idle'], [745, 0, -8]], clip: 'Jog_Fwd_Loop'   /* в обход кольца вокруг сдавшихся (центр 0;62, радиус ~14): раньше колонна бежала сквозь отряд Карачи и кольцо */, idle: 'Sword_Idle', appear: true, vis: [658, 815] },
 
   // ===== суд над Карачой у ставки (казнь не показывается) =====
   { id: 'karachaJudged', kind: 'character', model: 'karacha', pal: 'karacha', count: 1, seed: 2, faceTo: [0, 468],
