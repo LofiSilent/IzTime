@@ -25,6 +25,14 @@ export const otrarHotspotI18n = {
     kk: { label: 'Қақпа мен көпір', title: 'Қақпа және ор үстіндегі көпір', text: 'Қақпаның келбеті Отырартөбедегі қазіргі мұражайлық реконструкциядан алынды: екі дөңгелек мұнара мен үшкір арка. 1219 жылы қақпаның қандай болғаны белгісіз. Қабырға алдындағы ордың ені екінші реттік деректерде 10–15 м.' },
     en: { label: 'Gate and bridge', title: 'The gate and the bridge over the ditch', text: 'The gate is modelled on the modern museum reconstruction at Otyrar-tobe: two round towers and a pointed arch. How the gate looked in 1219 is unknown. The ditch in front of the wall is 10–15 m wide according to secondary sources.' },
   },
+  h_mosque: {
+    kk: { label: 'Жамиғ мешіті', title: 'Жамиғ (жұма) мешіті', text: 'Отырарда жамиғ мешітінің қирандылары қазылған: бағаналардың күйдірілген кірпіш табандары қатар-қатар тұр, олардың үстінде залдың жалпақ төбесі болған. 2026 жылы михрабы бар одан да ерте мешіт табылды — XIII ғасырдың екінші жартысы – XIV ғасыр. 1219 жылы мешіттің қандай болғаны және нақты қай жерде тұрғаны белгісіз: бағаналы зал, аула және портал — осы табылымдар бойынша реконструкция.' },
+    en: { label: 'Friday mosque', title: 'The Friday mosque', text: 'The ruins of Otrar’s Friday mosque have been excavated: rows of fired-brick column bases that once carried the flat roof of the hall. In 2026 an even earlier mosque with a mihrab was found, dated to the second half of the 13th–14th century. How the mosque looked in 1219 and where exactly it stood is unknown: the columned hall, courtyard and portal are a reconstruction based on these finds.' },
+  },
+  h_potters: {
+    kk: { label: 'Құмырашылар', title: 'Құмырашылар кварталы', text: 'Отырар қыш бұйымдарымен атақты болған. Рабадта — қала қабырғасының сыртында — екі камералы пештері (астында от жағатын орын, үстінде күйдіру камерасы) және ыдыс кептіретін алаңдары бар шеберханалар қазылған. Қазылған шеберхана XV–XVI ғасырларға жатады, сондықтан 1219 жыл үшін бұл — реконструкция; пештердің саны мен орны шартты.' },
+    en: { label: 'Potters', title: 'The potters’ quarter', text: 'Otrar was famous for its ceramics. In the rabad, outside the city walls, workshops have been excavated with two-chamber kilns (a firebox below, a firing chamber above) and yards where pottery was dried. The excavated workshop dates to the 15th–16th centuries, so for 1219 this is a reconstruction; the number and placement of kilns are conditional.' },
+  },
   h_numbers: {
     kk: { label: 'Гарнизон', title: 'Қорғаушылар қанша болды', text: 'Джувайни бойынша: Қайыр ханда 50 мың, Қарашада 10 мың. Ортағасырлық сандар жиі асыра айтылады — бұл деректің нұсқасы. Экранда шартты бөлігі көрсетілген.' },
     en: { label: 'Garrison', title: 'How many defenders there were', text: 'According to Juvaini: 50,000 with Ghayir Khan and 10,000 with Karacha. Medieval numbers are often exaggerated — this is the source’s version. Only a token part is shown on screen.' },

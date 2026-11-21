@@ -27,6 +27,10 @@ cmat("terracotta", 0xa86f4c, 0.85)   # неглазурованная керам
 cmat("sackcloth", 0xb39d74, 1.0)     # мешковина
 cmat("sheaf", 0xc6a65e, 1.0)         # солома снопа — ровный цвет: полосатая текстура на торцах давала «зебру»
 cmat("melon", 0xcdb867, 0.7)         # продолговатые среднеазиатские дыни
+cmat("rawclay", 0xc4aa82, 1.0)       # сырые, ещё не обожжённые сосуды на просушке
+cmat("soot", 0x2a231d, 1.0)          # закопчённое устье печи
+MOSQUE = (72.0, 26.0)                # соборная мечеть: место — ДОПУЩЕНИЕ (у главной улицы, в шахристане)
+POTTERS = (-380.0, 120.0)            # квартал гончаров в рабаде за рвом: по раскопкам мастерские — в рабаде; точка — ДОПУЩЕНИЕ
 
 
 def tex_carpet(n, field, border, line, motif):
@@ -878,6 +882,8 @@ def build_houses():
                 skip = abs(x) < 3.4 or (abs(x) < 7.4 and -12 <= y <= -5) or (abs(x) < 12 and y < -6) or -14 < dc < 12.5   # откос цитадели — 9 м наружу + полдома: раньше дома застревали в склоне и стене
                 if abs(x - 0) < 16 and abs(y - 95) < 13:
                     skip = True
+                if abs(x - MOSQUE[0]) < 20 and abs(y - MOSQUE[1]) < 16:   # двор и зал мечети
+                    skip = True
                 if not near and int((y + 12) / 4) % 7 == 6:
                     skip = True
                 if not keep_old and int((x + 339) / 4) % 8 == 0:   # проулки с юга на север
@@ -908,6 +914,8 @@ def build_houses():
         if cy < 20 and abs(cx) < 320:
             continue
         if sdist(OUT, cx, cy) < 70:
+            continue
+        if math.hypot(cx - POTTERS[0], cy - POTTERS[1]) < 36:   # место квартала гончаров
             continue
         k0 = len(CREATED); ko = len(OBST); lo = len(LIGHTS); to = len(TREES)
         house_simple(10000 + m, cx, cy); m += 1
@@ -940,6 +948,130 @@ lifted(build_palace, PH + CH)
 TREES_ON = True
 build_houses()
 
+
+def build_mosque():
+    """Соборная мечеть (РЕКОНСТРУКЦИЯ). Опора: руины соборной мечети Отрара — ряды кирпичных баз колонн
+    (зал с плоской кровлей на колоннах); мечеть с михрабом золотоордынского времени, раскопки 2026 г.
+    Двор с востока, молитвенный зал с запада, михраб — выступ в западной стене (кибла из Отрара — на запад-юго-запад),
+    вход-портал с улицы. Размеры, высоты и вид портала — допущение."""
+    mx, my, Z = MOSQUE[0], MOSQUE[1], PH
+    W, D = 34.0, 24.0                      # по x (восток-запад) и по y
+    x0, x1, y0, y1 = mx - W / 2, mx + W / 2, my - D / 2, my + D / 2
+    wh, wt = 4.6, 0.9
+    # ограда двора и стены зала
+    for (cx_, cy_, sx_, sy_) in ((mx, y0 + wt / 2, W, wt), (mx, y1 - wt / 2, W, wt), (x0 + wt / 2, my, wt, D)):
+        adobe("mosque_wall", (sx_, sy_, wh), (cx_, cy_, Z + wh / 2), "plaster_w", bev=0.1, batter=0.06, rings=(0.45, wh - 0.5))
+        ob_box(cx_, cy_, sx_, sy_, 0, Z, Z + wh)
+    # восточная стена с порталом посередине
+    gw = 3.0
+    for sgn in (-1, 1):
+        L = (D - gw) / 2 - 2.2
+        cy_ = my + sgn * (gw / 2 + 2.2 + L / 2)
+        adobe("mosque_wall", (wt, L, wh), (x1 - wt / 2, cy_, Z + wh / 2), "plaster_w", bev=0.1, batter=0.06, rings=(0.45, wh - 0.5))
+        ob_box(x1 - wt / 2, cy_, wt, L, 0, Z, Z + wh)
+    # портал-пештак из жжёного кирпича: высокий прямоугольник со стрельчатой нишей
+    ph, pw = 8.2, 7.4
+    for sgn in (-1, 1):
+        box("mosque_pylon", (1.6, 2.2, ph), (x1 - 0.3, my + sgn * (gw / 2 + 1.1), Z + ph / 2), "brick")
+        ob_box(x1 - 0.3, my + sgn * (gw / 2 + 1.1), 1.6, 2.2, 0, Z, Z + ph)
+    box("mosque_portal_top", (1.6, pw, ph - 5.4), (x1 - 0.3, my, Z + 5.4 + (ph - 5.4) / 2), "brick")
+    box("mosque_portal_frame", (0.2, pw + 0.3, 0.35), (x1 + 0.55, my, Z + ph - 0.2), "adobe_d")
+    for k in range(7):      # резной поясок из фигурного кирпича над проёмом (облик условный)
+        box("mosque_band", (0.12, 0.5, 0.5), (x1 + 0.52, my - 2.4 + k * 0.8, Z + 6.6), "brick", rot=(math.pi / 4, 0, 0))
+    # молитвенный зал: западная треть, плоская кровля на рядах колонн, к двору открыт колоннадой
+    hx0, hx1, hh = x0 + wt, x0 + 13.0, 5.2
+    box("mosque_roof", (hx1 - hx0 + 0.6, D - 2 * wt, 0.45), ((hx0 + hx1) / 2 + 0.3, my, Z + hh + 0.22), "adobe_d")
+    adobe("mosque_roof_parapet", (0.35, D - 2 * wt, 0.5), (hx1 + 0.45, my, Z + hh + 0.68), "adobe_d", bev=0.0, batter=0.0, jit=0.02, rings=())
+    box("mosque_floor", (hx1 - hx0, D - 2 * wt, 0.12), ((hx0 + hx1) / 2, my, Z + 0.06), "brick")
+    nx_, ny_ = 4, 7
+    for i in range(nx_):
+        for j in range(ny_):
+            cx_ = hx0 + 1.6 + i * (hx1 - hx0 - 2.4) / (nx_ - 1)
+            cy_ = y0 + wt + 1.6 + j * (D - 2 * wt - 3.2) / (ny_ - 1)
+            box("mosque_col_base", (0.95, 0.95, 0.35), (cx_, cy_, Z + 0.175), "brick")         # кирпичная база — как в раскопе
+            cyl("mosque_col", 0.26, hh - 0.6, (cx_, cy_, Z + 0.35 + (hh - 0.6) / 2), "wood", 10, True)   # колонна (дерево — допущение)
+            box("mosque_col_cap", (0.7, 0.7, 0.25), (cx_, cy_, Z + hh - 0.12), "wood_d")
+            ob_c(cx_, cy_, 0.5, Z, Z + hh)
+    # михраб: полукруглый выступ снаружи западной стены и ниша внутри
+    cyl("mosque_mihrab", 1.4, wh - 0.4, (x0 - 0.2, my, Z + (wh - 0.4) / 2), "plaster_w", 20, True)
+    arch_win("mosque_mihrab_niche", x0 + wt + 0.02, my, Z + 0.4, 1.4, 3.0, 0.1, math.pi / 2, "dark")
+    ob_c(x0 - 0.2, my, 1.4, Z, Z + wh)
+    # двор: утоптанная земля, хауз для омовения в центре
+    box("mosque_court", (x1 - hx1 - wt, D - 2 * wt, 0.08), ((hx1 + x1 - wt) / 2, my, Z + 0.04), "packed")
+    cx_, cy_ = (hx1 + x1) / 2 + 1.0, my
+    box("mosque_hauz_rim", (3.6, 3.6, 0.45), (cx_, cy_, Z + 0.22), "brick")
+    box("mosque_hauz_water", (3.0, 3.0, 0.1), (cx_, cy_, Z + 0.4), "water")
+    ob_box(cx_, cy_, 3.6, 3.6, 0, Z, Z + 0.6)
+    for (tx, ty) in ((cx_ + 4.5, my - 6.5), (cx_ + 4.5, my + 6.5)):
+        tree(tx, ty, 1.0, "elm"); TREES[-1][2] += Z
+    for dy in (-1.2, 1.2):
+        torch(x1 + 0.4, my + dy * 2.6, Z + 3.0, 1, 0)
+
+
+def build_potters():
+    """Квартал гончаров в рабаде. Опора: раскопки Отрара — мастерские с двухкамерными печами-горнами
+    и площадками для сушки посуды (дом и печи под навесом; мастерская XV–XVI вв., восстановлена в 2022 г.),
+    «квартал керамистов» раскопок 1970-х. Для 1219 г. — РЕКОНСТРУКЦИЯ; число печей и раскладка — допущение."""
+    px, py = POTTERS
+    Z = relief(px, -py)
+    # мастерская с жильём и навес-айван перед ней
+    adobe("potter_house", (7.0, 5.0, 3.2), (px - 6, py + 8, Z + 1.6), "adobe_b", rings=(0.45, 2.8))
+    ob_box(px - 6, py + 8, 7.0, 5.0, 0, Z, Z + 3.2)
+    box("potter_door", (0.8, 0.06, 1.5), (px - 6, py + 5.48, Z + 0.75), "wood_d")
+    for (sx, sy) in ((-9.2, 3.0), (-2.8, 3.0), (-9.2, -1.6), (-2.8, -1.6)):
+        cyl("potter_post", 0.1, 2.7, (px + sx, py + sy, Z + 1.35), "wood_d", 8)
+        ob_c(px + sx, py + sy, 0.12, Z, Z + 2.7)
+    box("potter_canopy", (7.0, 5.2, 0.15), (px - 6, py + 0.7, Z + 2.75), "straw")
+    # гончарный круг и сырые сосуды под навесом
+    cyl("potter_wheel", 0.45, 0.08, (px - 7.5, py + 1.2, Z + 0.55), "wood", 16)
+    cyl("potter_wheel_foot", 0.5, 0.06, (px - 7.5, py + 1.2, Z + 0.1), "wood_d", 16)
+    cyl("potter_wheel_axle", 0.05, 0.5, (px - 7.5, py + 1.2, Z + 0.32), "wood_d", 6)
+    jug(px - 7.5, py + 1.2, Z + 0.59, 0.45)
+    # двухкамерные горны: топка внизу (частично в земле), над ней обжиговая камера под куполом
+    for k, (kx, ky) in enumerate(((3.0, 2.0), (7.5, 2.4), (5.0, 7.5))):
+        cx_, cy_ = px + kx, py + ky
+        cyl("kiln_base", 1.6, 1.0, (cx_, cy_, Z + 0.5), "adobe_d", 24, True)               # топочная камера
+        cyl("kiln_body", 1.45, 1.1, (cx_, cy_, Z + 1.55), "adobe_d", 24, True)             # обжиговая камера
+        sphere("kiln_dome", 1.45, (cx_, cy_, Z + 2.1), "adobe_d", (1, 1, 0.62))
+        cyl("kiln_vent", 0.22, 0.1, (cx_, cy_, Z + 3.0), "soot", 10)                       # отверстие в своде — дым
+        arch_win("kiln_mouth", cx_ - 1.58, cy_, Z + 0.05, 0.7, 0.85, 0.12, math.pi / 2, "soot")   # устье топки
+        box("kiln_soot", (0.05, 1.1, 1.0), (cx_ - 1.62, cy_, Z + 0.75), "soot")
+        LIGHTS.append([cx_ - 1.7, cy_, Z + 0.5, "b"])                                           # жар в топке ночью
+        ob_c(cx_, cy_, 1.7, Z, Z + 3.0)
+        for q in range(5):   # дрова и хворост у устья
+            cyl("kiln_wood", 0.06, 1.2, (cx_ - 2.6, cy_ - 0.6 + q * 0.28, Z + 0.07), "wood_d", 6, rot=(math.pi / 2, 0, 0.1 * q))
+    # площадка сушки: ряды сырых сосудов (светлая глина) и стопки обожжённых
+    for r in range(3):
+        for c in range(9):
+            sx, sy = px - 10 + c * 0.75, py - 5 - r * 0.8
+            (jug_raw if (r + c) % 3 else khum_small)(sx, sy, Z, 0.55 + 0.1 * ((r * 7 + c) % 3))
+    for c in range(6):
+        jug(px + 2 + c * 0.6, py - 4.0, Z, 0.75)
+    # отвал брака — бугор из черепков
+    sphere("sherd_heap", 2.2, (px + 11, py - 6, Z - 0.9), "adobe_d", (1.2, 1, 0.55))
+    for q in range(30):
+        box("sherd", (0.18, 0.12, 0.03), (px + 11 + jr.uniform(-1.8, 1.8), py - 6 + jr.uniform(-1.5, 1.5), Z + 0.35 + jr.uniform(0, 0.25)), "terracotta", rot=(jr.uniform(0, 1), jr.uniform(0, 1), jr.uniform(0, 3)))
+    # куча глины для замеса и корыто
+    sphere("clay_pile", 1.0, (px - 12, py + 2, Z - 0.2), "adobe_a", (1.3, 1, 0.55))
+    box("clay_trough", (1.6, 0.8, 0.4), (px - 12, py - 0.6, Z + 0.2), "wood")
+    # ограда двора мастерской
+    for (cx_, cy_, sx_, sy_) in ((px, py + 11.5, 30, 0.45), (px - 15, py + 2, 0.45, 19), (px + 15, py + 2, 0.45, 19)):
+        adobe("potter_yard", (sx_, sy_, 1.8), (cx_, cy_, Z + 0.9), "adobe_d", bev=0.0, batter=0.04, jit=0.03, rings=())
+        ob_box(cx_, cy_, sx_, sy_, 0, Z, Z + 1.8)
+    print("POTTERS ground", round(Z, 2), "kilns three:", [(round(px + kx, 1), round(Z + 3.1, 1), round(-(py + ky), 1)) for kx, ky in ((3.0, 2.0), (7.5, 2.4), (5.0, 7.5))])
+
+
+def khum_small(x, y, z, s=1.0):
+    lathe("rawpot", [(r * s * 0.8, h * s * 0.8) for r, h in KHUM], (x, y, z), "rawclay", 12)
+
+
+def jug_raw(x, y, z, s=1.0):
+    lathe("rawjug", [(r * s, h * s) for r, h in JUG], (x, y, z), "rawclay", 12)
+
+
+build_mosque()
+build_potters()
+
 # повозка у подножия склона
 for (cx, cy) in ((-8.5, -48.0),):
     gz = ground(cx, cy)
@@ -948,6 +1080,7 @@ for (cx, cy) in ((-8.5, -48.0),):
         cyl("cart_wheel", 0.6, 0.1, (cx, cy + sy, gz + 0.6), "wood_d", 18, rot=(math.pi / 2, 0, 0))
     box("cart_load", (1.6, 0.9, 0.5), (cx, cy, gz + 1.25), "straw")
 
+for ob in OBST: ob.pop("lift", None)   # мечеть и гончары строятся сразу на своей высоте
 meta = {
     "note": "Сгенерировано tools/blender/build_otrar_city.py. Координаты three.js: x, z (z = -y Blender).",
     "mound": [[round(x, 2), round(-y, 2)] for x, y in OUT[::2]],

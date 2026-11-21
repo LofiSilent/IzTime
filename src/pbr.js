@@ -85,7 +85,9 @@ function weather(m, k, flat = 0, avg = null, sat = 1) {
       #if defined( USE_COLOR ) || defined( USE_COLOR_ALPHA )
         // открытая стена видит полнеба плюс отсвет земли — в запекании это ~0.75; приводим её к 1,
         // чтобы темнели только углы, проулки и ниши, а не весь город
-        vec3 gi = min(vColor.rgb * 1.35, vec3(1.15));
+        // нижняя граница: на части граней (стены дворов впритык к соседним) запекание давало почти ноль —
+        // стена в тени становилась чёрной. В пустынном солнце тень на глине светлая от отсвета песка
+        vec3 gi = clamp(vColor.rgb * 1.35, vec3(0.5), vec3(1.15));
         reflectedLight.indirectDiffuse *= gi;
         reflectedLight.indirectSpecular *= gi;
       #endif`)

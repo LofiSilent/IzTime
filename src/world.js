@@ -287,9 +287,11 @@ export function createWorld(viewport) {
     sun.intensity = L('sunI') * look.sunK;
     hemi.color.copy(tmpA.set(a.hemiSky)).lerp(tmpB.set(b.hemiSky), k);
     hemi.groundColor.copy(tmpA.set(a.hemiGround)).lerp(tmpB.set(b.hemiGround), k);
-    hemi.intensity = L('hemiI');
+    // днём тень на светлой глине — около трети освещённой стороны (свет неба и отсвет песка);
+    // с прежней силой неба теневые стены были почти чёрными. Ночью и в сумерках множитель сходит к 1
+    hemi.intensity = L('hemiI') * (1 + 0.8 * Math.min(1, Math.max(0, Math.sin(el) * 2)) * (1 - L('night')));
     // отсвет от освещённой земли: чем выше солнце, тем сильнее песок подсвечивает теневые стены снизу тёплым
-    const bounce = Math.min(1, Math.max(0, Math.sin(el) * 1.6)) * (1 - L('night')) * 0.55;
+    const bounce = Math.min(1, Math.max(0, Math.sin(el) * 1.6)) * (1 - L('night')) * 0.75;   // светлый песок сильно подсвечивает теневые стены (было 0.55 — тени чёрно-бурые)
     hemi.groundColor.lerp(tmpA.set(0xc8a676), bounce);
     fog.color.copy(tmpA.set(a.fog)).lerp(tmpB.set(b.fog), k);
     // поправки облика — для дня; к ночи плавно сходят на нет (ночь остаётся тёмной и прозрачной)

@@ -213,7 +213,9 @@ def cmat(name, hexcol, rough=0.85, metal=0.0, cull=True):
     m = bpy.data.materials.new(name)
     m.use_nodes = True
     b = m.node_tree.nodes["Principled BSDF"]
-    b.inputs["Base Color"].default_value = (*col(hexcol), 1)
+    # цвет задан как на экране (sRGB), а Blender ждёт линейный: без перевода однотонные материалы выходили бледными
+    lin = [c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in col(hexcol)]
+    b.inputs["Base Color"].default_value = (*lin, 1)
     b.inputs["Roughness"].default_value = rough
     b.inputs["Metallic"].default_value = metal
     m.use_backface_culling = cull
@@ -398,6 +400,14 @@ def apply_uv(o):
     nm = mw.to_3x3().inverted().transposed()
     mode = UVMODE.get(o.name, "box")
     cx, cy = mw.translation.x, mw.translation.y
+    grain = None
+    if mat and mat.startswith("wood") and me.vertices:
+        # длинная ось всей детали в мире; для каждой проекции — какая из двух координат UV идёт вдоль неё
+        ws = [mw @ v.co for v in me.vertices]
+        ext = [max(w[k] for w in ws) - min(w[k] for w in ws) for k in range(3)]
+        L = max(range(3), key=lambda k: ext[k])
+        pairs = {0: (1, 2), 1: (0, 2), 2: (0, 1)}
+        grain = {a: (pairs[a].index(L) if L in pairs[a] else None) for a in range(3)}
     for p in me.polygons:
         n = (nm @ p.normal).normalized()
         ax = max(range(3), key=lambda i: abs(n[i]))
@@ -410,8 +420,15 @@ def apply_uv(o):
                 rr = max(0.5, math.hypot(v.x - cx, v.y - cy))
                 uv.data[li].uv = (a * rr / tile, v.z / tile)
         else:
-            for li, v in zip(p.loop_indices, pts):
-                c = (v.y, v.z) if ax == 0 else (v.x, v.z) if ax == 1 else (v.x, v.y)
+            cs = [(v.y, v.z) if ax == 0 else (v.x, v.z) if ax == 1 else (v.x, v.y) for v in pts]
+            if grain is not None:
+                # волокна фото дерева идут по V: на горизонтальной балке они ложились поперёк бруса
+                # и давали частые полосы («штрихкод»). Направляем V вдоль длинной стороны детали
+                ex = [max(c[k] for c in cs) - min(c[k] for c in cs) for k in (0, 1)]
+                long_axis = grain[ax]
+                if long_axis == 0 or (long_axis is None and ex[0] > ex[1]):
+                    cs = [(c[1], c[0]) for c in cs]
+            for li, c in zip(p.loop_indices, cs):
                 uv.data[li].uv = (c[0] / tile, c[1] / tile)
 
 
@@ -504,7 +521,7 @@ def finalize(out_path, join_all=True, draco=False):
     bpy.ops.object.select_all(action="SELECT")
     extra = dict(export_draco_mesh_compression_enable=True, export_draco_mesh_compression_level=7,
                  export_draco_position_quantization=20, export_draco_normal_quantization=10,   # 14 бит на километровую сцену давали шаг 3,5 см: мелкие зазоры исчезали, поверхности сливались и мерцали
-                 export_draco_texcoord_quantization=12) if draco else {}
+                 export_draco_texcoord_quantization=18)   # 12 бит на весь город — шаг ~15 см: у балок и рам все вершины получали одну точку фото, дерево шло полосами «штрихкодом» if draco else {}
     if AO_BAKE:
         extra["export_vertex_color"] = "ACTIVE"
         if draco: extra["export_draco_color_quantization"] = 6     # серая тень: 64 уровней хватает, файл в разы меньше
