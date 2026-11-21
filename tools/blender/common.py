@@ -521,7 +521,7 @@ def finalize(out_path, join_all=True, draco=False):
     bpy.ops.object.select_all(action="SELECT")
     extra = dict(export_draco_mesh_compression_enable=True, export_draco_mesh_compression_level=7,
                  export_draco_position_quantization=20, export_draco_normal_quantization=10,   # 14 бит на километровую сцену давали шаг 3,5 см: мелкие зазоры исчезали, поверхности сливались и мерцали
-                 export_draco_texcoord_quantization=18)   # 12 бит на весь город — шаг ~15 см: у балок и рам все вершины получали одну точку фото, дерево шло полосами «штрихкодом» if draco else {}
+                 export_draco_texcoord_quantization=16) if draco else {}   # 12 бит на весь город — шаг ~15 см: дерево шло полосами «штрихкодом»; 16 бит — ~1 см, полос нет, файл меньше, чем при 18
     if AO_BAKE:
         extra["export_vertex_color"] = "ACTIVE"
         if draco: extra["export_draco_color_quantization"] = 6     # серая тень: 64 уровней хватает, файл в разы меньше

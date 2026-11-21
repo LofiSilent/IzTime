@@ -3,13 +3,13 @@ import { withLogDepth } from './logdepth.js';
 import * as THREE from 'three';
 
 class Particles {
-  constructor(scene, max, { additive = false, world }) {
+  constructor(scene, max, { additive = false, world, soft = false }) {
     this.max = max; this.i = 0; this.world = world;
     this.pos = new Float32Array(max * 3); this.col = new Float32Array(max * 4); this.siz = new Float32Array(max);
     this.vel = new Float32Array(max * 3); this.age = new Float32Array(max).fill(99); this.life = new Float32Array(max).fill(1);
     this.s0 = new Float32Array(max); this.s1 = new Float32Array(max);
     this.c0 = new Float32Array(max * 3); this.c1 = new Float32Array(max * 3); this.a0 = new Float32Array(max);
-    this.drag = new Float32Array(max); this.lift = new Float32Array(max);
+    this.drag = new Float32Array(max); this.lift = new Float32Array(max); this.fin = new Float32Array(max).fill(0.125);
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage));
     g.setAttribute('aColor', new THREE.BufferAttribute(this.col, 4).setUsage(THREE.DynamicDrawUsage));
@@ -19,7 +19,10 @@ class Particles {
       uniforms: { scale: { value: 500 } },
       vertexShader: `attribute vec4 aColor; attribute float aSize; uniform float scale; varying vec4 vC;
         void main(){ vC = aColor; vec4 mv = modelViewMatrix*vec4(position,1.); gl_PointSize = aSize*scale/max(-mv.z,0.1); gl_Position = projectionMatrix*mv; }`,
-      fragmentShader: `varying vec4 vC; void main(){ float d = length(gl_PointCoord-0.5); float a = smoothstep(0.5, 0.05, d); gl_FragColor = vec4(vC.rgb, vC.a*a); }`,
+      fragmentShader: soft
+        // дым: мягкий «гауссов» край — круг с чётким краем вдали читался отдельной точкой
+        ? `varying vec4 vC; void main(){ float d = length(gl_PointCoord-0.5); float a = exp(-d*d*14.0) * smoothstep(0.5, 0.35, d); gl_FragColor = vec4(vC.rgb, vC.a*a); }`
+        : `varying vec4 vC; void main(){ float d = length(gl_PointCoord-0.5); float a = smoothstep(0.5, 0.05, d); gl_FragColor = vec4(vC.rgb, vC.a*a); }`,
     }));
     this.points = new THREE.Points(g, this.mat);
     this.points.frustumCulled = false;
@@ -32,7 +35,7 @@ class Particles {
     this.pos[i * 3] = x; this.pos[i * 3 + 1] = y; this.pos[i * 3 + 2] = z;
     this.vel[i * 3] = o.vx || 0; this.vel[i * 3 + 1] = o.vy || 0; this.vel[i * 3 + 2] = o.vz || 0;
     this.age[i] = 0; this.life[i] = o.life; this.s0[i] = o.s0; this.s1[i] = o.s1; this.a0[i] = o.a;
-    this.drag[i] = o.drag ?? 0; this.lift[i] = o.lift ?? 0;
+    this.drag[i] = o.drag ?? 0; this.lift[i] = o.lift ?? 0; this.fin[i] = o.fadeIn ?? 0.125;
     this.c0.set(o.c0, i * 3); this.c1.set(o.c1, i * 3);
   }
 
@@ -49,7 +52,7 @@ class Particles {
       this.pos[i * 3] += this.vel[i * 3] * dt; this.pos[i * 3 + 1] += this.vel[i * 3 + 1] * dt; this.pos[i * 3 + 2] += this.vel[i * 3 + 2] * dt;
       this.siz[i] = this.s0[i] + (this.s1[i] - this.s0[i]) * k;
       for (let c = 0; c < 3; c++) this.col[i * 4 + c] = this.c0[i * 3 + c] + (this.c1[i * 3 + c] - this.c0[i * 3 + c]) * k;
-      this.col[i * 4 + 3] = this.a0[i] * Math.min(1, k * 8) * (1 - k) * (1 - k * 0.2);
+      const fi = Math.min(1, k / this.fin[i]); this.col[i * 4 + 3] = this.a0[i] * fi * fi * (3 - 2 * fi) * (1 - k) * (1 - k * 0.2);
     }
     this.geo.attributes.position.needsUpdate = true;
     this.geo.attributes.aColor.needsUpdate = true;
@@ -62,7 +65,7 @@ class Particles {
 const rgb = (h) => [((h >> 16) & 255) / 255, ((h >> 8) & 255) / 255, (h & 255) / 255];
 
 export function createFX(scene, renderer) {
-  const smoke = new Particles(scene, 5000, { additive: false });
+  const smoke = new Particles(scene, 5000, { additive: false, soft: true });
   const fire = new Particles(scene, 2500, { additive: true });
   const dust = new Particles(scene, 4500, { additive: false });
   const wind = [1.4, 0, 0.5];
@@ -114,7 +117,8 @@ export function createFX(scene, renderer) {
     for (let k = 0; k < n; k++) {
       smoke.emit(x + (Math.random() - 0.5) * 0.6, y, z + (Math.random() - 0.5) * 0.6, {
         vx: (Math.random() - 0.5) * 0.5, vy: (e.rise ?? 1.6) + Math.random() * 0.8, vz: (Math.random() - 0.5) * 0.5,
-        life: e.life ?? (4 + Math.random() * 3), s0: (e.size ?? 1.0), s1: (e.size ?? 1.0) * (e.grow ?? 5), a: e.alpha ?? 0.4, ...pal, drag: 0.15,
+        life: e.life ?? (4 + Math.random() * 3), s0: (e.size ?? 1.0) * 1.6, s1: (e.size ?? 1.0) * (e.grow ?? 5), a: (e.alpha ?? 0.4) * 1.15, ...pal, drag: 0.15,
+        fadeIn: 0.35,   // молодой дым проявляется медленно, пока разрастается: иначе мелкие частицы читались цепочкой точек
       });
     }
   }

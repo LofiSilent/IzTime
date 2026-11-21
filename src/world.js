@@ -256,7 +256,7 @@ export function createWorld(viewport) {
 
   // общие поправки «облика» поверх ключей времени суток (подбираются по контрольным кадрам)
   // дымка ближе (воздушная перспектива: дальние стены светлеют), тени чуть светлее, экспозиция под AgX
-  const look = { fogNearK: 0.45, fogFarK: 1.0, hemiK: 0.8, envK: 0.65, sunK: 1.2, expK: 1.1 };   // дымка с ~200 м (город не «молочный», горы видны); солнце сильнее рассеянного света — тени глубже
+  const look = { fogNearK: 0.7, fogFarK: 2.4, hemiK: 0.8, envK: 0.65, sunK: 1.2, expK: 1.1 };   // дымка с ~300 м и до ~5,8 км: на фото Отрара воздух чистый, горизонт ровный и виден далеко (было 200 м – 2,4 км — «молоко»); солнце сильнее рассеянного света — тени глубже
   // Тени солнца: квадрат карты теней растёт с удалением камеры — с высоты стены и дома тоже отбрасывают тень,
   // а вблизи карта остаётся плотной (чёткие края). Размер меняется ступенями, чтобы тени не «плавали».
   let shadowR = 0;
@@ -302,6 +302,11 @@ export function createWorld(viewport) {
     fog.near = L('fogNear') * day(look.fogNearK) * alt; fog.far = L('fogFar') * day(look.fogFarK) * alt;
     skyMat.uniforms.top.value.copy(tmpA.set(a.skyTop)).lerp(tmpB.set(b.skyTop), k);
     skyMat.uniforms.bottom.value.copy(tmpA.set(a.skyBottom)).lerp(tmpB.set(b.skyBottom), k);
+    // ясным днём низ неба и дымка над степью — белёсо-голубые, а не бежевые: бежевый горизонт сливался с землёй («молоко»).
+    // Чем выше солнце, тем сильнее; на закате и ночью — как задано в истории
+    const clear = Math.min(1, Math.max(0, Math.sin(el) * 2.2)) * (1 - L('night')) * 0.42;
+    skyMat.uniforms.bottom.value.lerp(tmpA.set(0xdbe3ea), clear);
+    fog.color.lerp(tmpA.set(0xd6dde2), clear);
     skyMat.uniforms.sunDir.value.copy(dir);
     skyMat.uniforms.sunCol.value.copy(sun.color);
     skyMat.uniforms.glow.value = L('glow');

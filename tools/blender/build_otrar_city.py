@@ -374,7 +374,7 @@ wall_ring(OUT, PH - DD, H + DD, T, skip=near_gate, tower_from=PH - DD, bat_out=1
 # у цитадели не ставим зубцы там, где штурмующие перелезают по лестницам (src/stories/otrar.js, ladders)
 LADDER_X = (9.7, 15.0, 21.0)
 cit_gap = lambda x, y: y < 70 and any(abs(x - lx) < 1.3 for lx in LADDER_X)
-wall_ring(CIT, PH + CH, 6.0, 2.4, step_tower=36.0, tower_r=2.6, tower_from=PH + CH - 3.5, bat_out=0.45,   # башни стоят на откосе: широкий низ не висит над склоном
+wall_ring(CIT, PH + CH, 6.0, 2.4, step_tower=36.0, tower_r=2.6, tower_from=PH, bat_out=0.45,   # башни встают от подножия откоса: с выносом наружу широкий низ иначе висел над склоном «луковицей»
           bat_in=0.2, merlon_skip=cit_gap, peg_rows=(2.4,))
 
 # ---------- всё, что ниже, строится от z=0 и поднимается на нужную отметку ----------
@@ -892,11 +892,11 @@ def build_town():
     sphere("bath_dome", 1.75, (bx, by, 3.2), "plaster", (1, 1, 0.72))
     for k in range(6):                                           # световые отверстия в главном куполе
         a_ = k / 6 * math.tau
-        cyl("bath_light", 0.1, 0.12, (bx + math.cos(a_) * 1.0, by + math.sin(a_) * 1.0, 4.36), "dark", 8)
+        sphere("bath_light", 0.14, (bx + math.cos(a_) * 1.0, by + math.sin(a_) * 1.0, 4.3), "adobe_d", (1, 1, 0.6))   # глиняные колпачки над световыми отверстиями
     for sx in (-1, 1):
         for sy in (-1, 1):                                       # малые купола над угловыми помещениями
             sphere("bath_cupola", 0.72, (bx + sx * 1.75, by + sy * 1.75, 2.7), "plaster", (1, 1, 0.62))
-            cyl("bath_light", 0.07, 0.1, (bx + sx * 1.75, by + sy * 1.75, 3.15), "dark", 8)
+            sphere("bath_light", 0.1, (bx + sx * 1.75, by + sy * 1.75, 3.13), "adobe_d", (1, 1, 0.6))
     box("bath_door", (0.06, 1.0, 1.8), (bx + 2.62, by, 0.9), "dark")
     box("bath_door_frame", (0.14, 1.3, 0.2), (bx + 2.64, by, 1.9), "wood_d")
     # топка с западной стороны: невысокая пристройка, устье, дымоход, дрова
@@ -1002,7 +1002,7 @@ def build_palace():
     fy = PAL_Y - D / 2 - 0.55
     for sx in (-1, 1):
         box("palace_pylon", (1.3, 1.1, 7.4), (PAL_X + sx * 2.35, fy, 3.7), "brick")
-    box("palace_portal_back", (3.4, 0.3, 6.9), (PAL_X, fy + 0.45, 3.45), "brick")       # задняя стенка ниши
+    box("palace_portal_back", (3.4, 0.3, 6.9), (PAL_X, fy + 0.45, 3.45), "plaster")     # задняя стенка ниши — обмазка: на кирпиче той же фактуры арка не читалась
     spandrel = box("palace_portal_top", (3.4, 1.1, 2.2), (PAL_X, fy, 6.3), "brick")   # перемычка между пилонами
     cutter = _make("cutP", lambda bm: _bm.ops.create_cone(bm, cap_ends=True, cap_tris=False, segments=28, radius1=1.7, radius2=1.7, depth=1.6), (PAL_X, fy, 5.2), (math.pi / 2, 0, 0))
     cut(spandrel, cutter)                                                             # полукруглый верх проёма
