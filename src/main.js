@@ -20,6 +20,7 @@ import { createNightLights } from './nightlights.js';
 import { mountDebugPanel } from './debugpanel.js';
 import { playIn, stopIn, hasGesture } from './audiopool.js';
 import { createChecks } from './checks.js';
+import { createFind } from './find.js';
 import { createVRInput } from './vrinput.js';
 import { createQuizGame, createQuizDOM, createQuizVR } from './quiz.js';
 import { createSiege, HITS } from './siege.js';
@@ -103,7 +104,11 @@ $('walk-btn')?.addEventListener('click', () => { fp.fly = !fp.fly; setWalkUI(); 
 let vrShot = -2, vrSnap = false;
 let drag = null;
 renderer.domElement.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY, moved: false, id: e.pointerId }; });
-window.addEventListener('pointerup', (e) => { if (drag?.id === e.pointerId) drag = null; });
+window.addEventListener('pointerup', (e) => {
+  // щелчок без перетаскивания в игре «Найди в сцене» — попытка указать место
+  if (drag?.id === e.pointerId && !drag.moved && findGame?.active && e.target === renderer.domElement) findGame.click(e.clientX, e.clientY, renderer.domElement.getBoundingClientRect());
+  if (drag?.id === e.pointerId) drag = null;
+});
 window.addEventListener('pointermove', (e) => {
   if (!drag || !current || drag.id !== e.pointerId) return;
   if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 5) return;
@@ -324,7 +329,7 @@ async function loadStory(id) {
       // мелкий рельеф кладки и штукатурки по той же текстуре (швы, неровности) — без лишних файлов
       if (m.map && !m.userData.pbr && !m.userData.bumped && !/awn|cloth/.test(m.name)) { m.bumpMap = m.map; m.bumpScale = /brick|adobe|cobble/.test(m.name) ? 1.6 : 0.8; m.userData.bumped = true; m.needsUpdate = true; }
     });
-    group.add(e);
+    group.add(e); story.cityRoot = e;   // город — для щелчков в игре «Найди в сцене»
     // степь, точная высота земли по контуру холма и препятствия для людей и свободной камеры
     let terrainMesh = null;
     if (story.meta) {
@@ -411,7 +416,8 @@ async function loadStory(id) {
     chatter: story.chatter ? createChatter(story, cast, $('bubbles'), camera, viewport, scene) : null,
     works: story.worksites ? createWorksites(group, story.worksites, story.groundAt) : null, terrain: group.getObjectByName('steppe') };
   current.checks = createChecks(story, { stage: $('stage'), lang: getLang, pause: () => setPlaying(false), resume: () => setPlaying(true),
-    enabled: () => checksOn && camMode !== 'free' && !inVR(), toast: (m) => toast(m, { ms: 4200, icon: '✓' }) });
+    enabled: () => checksOn && camMode !== 'free' && !inVR(), toast: (m) => toast(m, { ms: 4200, icon: '✓' }),
+    onScore: (r, n) => store(`iztime.checksScore.${story.id}`, `${r}/${n}`) });   // счёт проверок — в итог викторины
   t = 0; lastChapter = -1; camMode = 'director'; setCamUI(); setWalkUI();
   $('story-title').textContent = storyText(story.id, 'title') || story.title;
   tick(0, true);
@@ -608,7 +614,8 @@ function ensureQuiz() {
     const bestOf = () => Number(store(`iztime.quizBest.${quizFor}`)) || 0;
     const done = (score, n, pts = 0) => { store(`iztime.quiz.${quizFor}`, `${score}/${n}`); if (pts > bestOf()) setTimeout(() => store(`iztime.quizBest.${quizFor}`, String(pts)), 0); };
     quizDOM = createQuizDOM($('quiz'), quizGame, { lang: getLang, onClose: closeQuiz, onWatch: () => { closeQuiz(); seek(0); setPlaying(true); }, onFinish: done, bestOf,
-      gateHits: () => Math.min(HITS, quizGame.s.score), gateNeed: HITS });
+      gateHits: () => Math.min(HITS, quizGame.s.score), gateNeed: HITS,
+      bonus: () => { const [r, n] = String(store(`iztime.checksScore.${quizFor}`) || '0/0').split('/').map(Number); return { r: r || 0, n: n || 0 }; } });
     quizVR = createQuizVR(scene, renderer, quizGame, { lang: getLang, onFinish: done });
     // осада: верный ответ — удар тарана, ошибка — стрелы по навесу
     quizGame.on.answer = (ok) => (ok ? siege.hit() : siege.miss());
@@ -645,6 +652,23 @@ function closeQuiz() {
   if (camBeforeQuiz != null) { camMode = camBeforeQuiz === 'manual' ? 'director' : camBeforeQuiz; camBeforeQuiz = null; setCamUI(); }
 }
 $('quiz-btn').addEventListener('click', () => (quizOpen() ? closeQuiz() : openQuiz()));
+
+// ---------- игра «Найди в сцене» ----------
+const FIND_T = 250;   // ясный день, город мирный
+let findBefore = null;
+const findGame = createFind({ stage: $('stage'), scene, camera, lang: getLang,
+  pickables: () => [current?.story.cityRoot, current?.terrain].filter(Boolean),
+  toast: (m, ms) => toast(m, { ms: ms || 1600 }), store: (k, v) => store(k, v), touch: () => matchMedia('(pointer: coarse)').matches,
+  onStart: () => {
+    findBefore = { t, playing };
+    if (quizOpen()) closeQuiz();
+    closePanels(); closeCard(); current?.checks?.hide();
+    seek(FIND_T); setPlaying(false);
+    setCamMode('free');
+    fp.pos.set(0, 60, 125); fp.yaw = 0; fp.pitch = -0.32; fp.fly = true; setWalkUI();   // над воротами, лицом к городу
+  },
+  onEnd: () => { setCamMode('director'); if (findBefore) { seek(findBefore.t); setPlaying(findBefore.playing); findBefore = null; } } });
+$('find-btn')?.addEventListener('click', () => { if (!current || inVR()) return; findGame.active ? findGame.stop() : findGame.start(); });
 // выбор ответа курком в шлеме: если панель открыта — это ответ, а не пауза
 function vrQuizSelect(e) {
   if (!quizVR?.open_) return false;
@@ -991,6 +1015,7 @@ function tick(dt, force = false) {
   current.cast.update(t, dt * speed, camera);
   camera.getWorldPosition(camWorld);
   fx.update(force ? 0 : dt * speed, t, camWorld, current.cast.movers, world.state);
+  findGame.update();
   current.volley?.update(t);
   current.ladders?.update(t);
   current.works?.update(t);

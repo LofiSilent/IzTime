@@ -5,12 +5,12 @@
 import { BADGE, badgeNames } from './quiz.js';
 
 const T = {
-  ru: { title: 'Проверь сцену', ask: 'Насколько этому можно верить?', go: 'Продолжить', skip: 'Пропустить', right: 'Верно!', wrong: 'Не совсем. Верно:', result: (a, n) => `Проверка сцен: ${a} из ${n}` },
-  kk: { title: 'Көріністі тексер', ask: 'Бұған қаншалықты сенуге болады?', go: 'Жалғастыру', skip: 'Өткізіп жіберу', right: 'Дұрыс!', wrong: 'Толық емес. Дұрысы:', result: (a, n) => `Көріністерді тексеру: ${n} сұрақтан ${a} дұрыс` },
-  en: { title: 'Check the scene', ask: 'How far can you trust this?', go: 'Continue', skip: 'Skip', right: 'Correct!', wrong: 'Not quite. The answer:', result: (a, n) => `Scene checks: ${a} of ${n}` },
+  ru: { title: 'Проверь сцену', ask: 'Насколько этому можно верить?', go: 'Продолжить', skip: 'Пропустить', right: 'Верно!', wrong: 'Не совсем. Верно:', result: (a, n) => `Проверка сцен: ${a} из ${n} · +${a * 150} очков к викторине` },
+  kk: { title: 'Көріністі тексер', ask: 'Бұған қаншалықты сенуге болады?', go: 'Жалғастыру', skip: 'Өткізіп жіберу', right: 'Дұрыс!', wrong: 'Толық емес. Дұрысы:', result: (a, n) => `Көріністерді тексеру: ${n} сұрақтан ${a} дұрыс · викторинаға +${a * 150} ұпай` },
+  en: { title: 'Check the scene', ask: 'How far can you trust this?', go: 'Continue', skip: 'Skip', right: 'Correct!', wrong: 'Not quite. The answer:', result: (a, n) => `Scene checks: ${a} of ${n} · +${a * 150} quiz points` },
 };
 
-export function createChecks(story, { stage, lang, pause, resume, enabled, toast }) {
+export function createChecks(story, { stage, lang, pause, resume, enabled, toast, onScore }) {
   const ats = new Set(story.checks || []);
   const stops = (story.quiz || []).filter((q) => q.type === 'label' && ats.has(q.at)).sort((a, b) => a.at - b.at)
     .map((q) => ({ q, state: 'idle' }));                    // idle → waiting (ждём паузы между фразами) → asked → done
@@ -40,6 +40,8 @@ export function createChecks(story, { stage, lang, pause, resume, enabled, toast
     if (!open || answers.has(open)) return;
     const L = lang(), t = T[L] || T.ru, names = badgeNames(L), Q = open.q, ok = k === Q.ok;
     answers.set(open, ok);
+    // счёт сохраняется сразу: итог викторины прибавляет по 150 очков за каждую верно проверенную сцену
+    onScore?.([...answers.values()].filter(Boolean).length, answers.size);
     el.querySelectorAll('.ck-opts .badge').forEach((b) => {
       const kk = Number(b.dataset.k);
       b.disabled = true;
