@@ -31,7 +31,7 @@ TYPES = {
     "citizen_f2": dict(g=F_, age=0.3, muscle=0.4, weight=0.45, race=race(0.3), skin="young_caucasian_female", tint=(0.88, 0.78, 0.68),
                        hair=None, beard=[], hem="ankle", head="veil", brow="eyebrow001"),
     "porter": dict(g=M_, age=0.35, muscle=0.75, weight=0.5, race=race(0.5), skin="young_asian_male", tint=(0.8, 0.68, 0.58),
-                   hair="short04", beard=["rehmanpolanski_beard_viking"], hem="knee", trousers=True, head="turban", tsize=1.3, props=["sack"]),
+                   hair="short02", beard=["rehmanpolanski_beard_viking"], hem="knee", trousers=True, head="turban", tsize=1.3, props=["sack"]),   # short04 давал рваные чёрные пятна на висках
     "merchant": dict(g=M_, age=0.6, muscle=0.45, weight=0.75, race=race(0.35), skin="middleage_caucasian_male", tint=(0.85, 0.72, 0.6),
                      hair="short02", beard=["rehmanpolanski_beard_viking", "rehmanpolanski_moustache_viking"], hem="ankle", head="turban", tiraz=True),
     "noble": dict(g=M_, age=0.55, muscle=0.6, weight=0.6, race=race(0.55), skin="middleage_asian_male", tint=(0.86, 0.76, 0.68),
@@ -295,7 +295,9 @@ ev.to_mesh_clear()
 eye = joint("joint-l-eye"); top = max(p.z for p in hv)
 band_z = eye.z + 0.045
 ring_pts = [p for p in hv if abs(p.z - band_z) < 0.01] or [p for p in hv if abs(p.z - band_z) < 0.03]
-cx = sum(p.x for p in ring_pts) / len(ring_pts); cy = sum(p.y for p in ring_pts) / len(ring_pts)
+# центр — середина между крайними точками, а не среднее: на лице вершин в разы больше, чем на затылке,
+# и среднее уезжало к лицу — шапки, тюрбаны и шлемы сидели сдвинутыми вперёд и нависали над лбом козырьком
+cx = (max(p.x for p in ring_pts) + min(p.x for p in ring_pts)) / 2; cy = (max(p.y for p in ring_pts) + min(p.y for p in ring_pts)) / 2
 rx = max(abs(p.x - cx) for p in ring_pts) + 0.014; ry = max(abs(p.y - cy) for p in ring_pts) + 0.014
 crown_h = top - band_z + 0.02
 H = C["head"]
@@ -344,7 +346,7 @@ elif H == "turban":          # тюрбан: одна полоса ткани, �
             # два слоя витков под углом друг к другу — так ложится намотанная полоса ткани
             wrap = 0.075 * max(math.sin(2 * math.pi * v * 3.2 + th), math.sin(2 * math.pi * v * 3.2 - th * 0.8 + 1.7) * 0.85)
             fold = 0.01 * math.sin(th * 9 + v * 13)
-            f_ = (1.03 + 0.13 * math.sin(math.pi * min(v, 0.85) / 0.85) + (wrap + fold) * min(1.0, (1 - v) * 2.2)) * dome
+            f_ = (1.01 + 0.08 * math.sin(math.pi * min(v, 0.85) / 0.85) + (wrap * 0.8 + fold) * min(1.0, (1 - v) * 2.2)) * dome   # плотно по голове
             row.append(bm_.verts.new((cx + math.cos(th) * rx * f_, cy + math.sin(th) * ry * f_, z)))
         grid.append(row)
     for j in range(ROWS - 1):
@@ -408,7 +410,8 @@ elif H == "helmet":          # кипчакский сфероконически
     lathe("helmet", [(1.0, -0.005), (1.0, 0.02), (0.96, hh * 0.25), (0.86, hh * 0.45), (0.68, hh * 0.62), (0.45, hh * 0.76), (0.24, hh * 0.88), (0.1, hh * 0.95), (0.0, hh)],
           cx, cy, rx * 0.97, ry * 0.97, band_z, ST)
     lathe("helm_spike", [(1.0, 0.0), (0.6, 0.02), (0.2, 0.05), (0.0, 0.07)], cx, cy, 0.01, 0.01, band_z + hh - 0.006, ST)
-    curtain("aventail", cx, cy, rx * 0.96, ry * 0.96, band_z - 0.004, 0.09, 0.22, tex_mat("mail", os.path.join(GTEX, "mail_col.png"), 0.55, 0.45), arc=200)
+    # бармица и назатыльник — мягкая кольчуга: сужаются к шее, а не висят от края шлема плитой
+    curtain("aventail", cx, cy, rx * 0.96, ry * 0.96, band_z - 0.004, 0.09, -0.1, tex_mat("mail", os.path.join(GTEX, "mail_col.png"), 0.55, 0.45), arc=245)   # закрывает бока головы (уши под кольчугой)
     # коса из-под шлема по спине (как на кипчакских изваяниях)
     HAIR = flat("hair", (0.05, 0.04, 0.035), 0.6)
     nk = rig.matrix_world @ rig.data.bones["neck_01"].head_local
@@ -442,7 +445,7 @@ elif H == "mongol_helm":     # по миниатюрам альбомов Диц
     o = bpy.data.objects.new("plume", me); bpy.context.collection.objects.link(o); me.materials.append(PLM)
     for p_ in me.polygons: p_.use_smooth = True
     rigged(o, {"head": 1.0})
-    curtain("neckguard", cx, cy, rx * 0.98, ry * 0.98, band_z - 0.004, 0.12, 0.42, tex_mat("helm_rim", os.path.join(GTEX, "mail_col.png"), 0.6, 0.4), arc=240, rows=4)
+    curtain("neckguard", cx, cy, rx * 0.98, ry * 0.98, band_z - 0.004, 0.12, -0.12, tex_mat("helm_rim", os.path.join(GTEX, "mail_col.png"), 0.6, 0.4), arc=240, rows=4)
 elif H == "veil":            # покрывало: платок по голове и накидка до плеч, лицо открыто
     SC = tex_mat("scarf", LINEN, 0.95)
     lathe("scarf", [(1.04, 0.0), (1.05, crown_h * 0.35), (0.96, crown_h * 0.68), (0.78, crown_h * 0.9), (0.5, crown_h * 1.02), (0.22, crown_h * 1.06), (0.0, crown_h * 1.07)],
@@ -463,11 +466,45 @@ elif H == "veil":            # покрывало: платок по голов�
     for v in bnd: v.co.z -= 0.012                                          # край ткани чуть свисает
     bm.to_mesh(cp.data); bm.free()
     for p_ in cp.data.polygons: p_.use_smooth = True
-if covered and hair:         # волосы под головным убором
-    for v in hair.data.vertices:
-        p = hair.matrix_world @ v.co
-        if p.z > band_z - 0.01:
-            v.co = hair.matrix_world.inverted() @ Vector((cx + (p.x - cx) * 0.85, cy + (p.y - cy) * 0.85, min(p.z, band_z + crown_h * 0.6)))
+if covered and hair:
+    # Готовая причёска MakeHuman — полупрозрачные пряди: под убором её сжатые края рвались на чёрные клочья.
+    # Вместо неё — коротко стриженный край волос: затылок и виски под убором (уши и лицо не трогаем).
+    old = bpy.data.materials.get("hair")
+    if old: old.name = "hair_mh"                                       # материал прядей с прозрачностью больше не нужен
+    HC = flat("hair", (0.55, 0.55, 0.53) if C.get("grey") else (0.06, 0.05, 0.04), 0.8)   # имя «hair» — его цвет задаёт палитра в игре
+    bpy.data.objects.remove(hair, do_unlink=True); hair = None
+    for o in bpy.data.objects:                                         # коса из-под шлема и петли кос — тем же цветом волос
+        if o.type == "MESH":
+            for k_, m_ in enumerate(o.data.materials):
+                if m_ is old: o.data.materials[k_] = HC
+    ear_x = rx - 0.03                       # дальше от середины — ухо
+    def crop(p, n):
+        if p.z > band_z + 0.004: return False                                     # под убором не видно
+        dx = abs(p.x - cx)
+        if dx > ear_x and eye.z - 0.065 < p.z < eye.z + 0.03 and cy - 0.035 < p.y < cy + 0.05: return False   # ухо
+        nape = p.y > cy + 0.01 and p.z > eye.z - 0.095                              # затылок до шеи
+        temple = dx > rx * 0.7 and p.y > cy - ry * 0.45 and p.z > eye.z - 0.02     # виски над ушами
+        return nape or temple
+    hc = skin_patch("hair_crop", crop, 0.0025, HC)
+    bm = bmesh.new(); bm.from_mesh(hc.data)                            # ровный край стрижки, без «зубцов»
+    bnd = [v for v in bm.verts if v.is_boundary]
+    for _ in range(10): bmesh.ops.smooth_vert(bm, verts=bnd, factor=0.6, use_axis_x=True, use_axis_y=True, use_axis_z=True)
+    bm.to_mesh(hc.data); bm.free()
+    for p_ in hc.data.polygons: p_.use_smooth = True
+if H in ("helmet", "mongol_helm"):
+    # уши под бармицей и назатыльником: кольчуга их закрывает, иначе ухо выходило за край
+    # координаты — итоговой формы тела (после подгонки MakeHuman под возраст и комплекцию), маски на время выключены
+    dels = [m for m in body.modifiers if m.type == "MASK"]
+    for m in dels: m.show_viewport = False
+    dg = bpy.context.evaluated_depsgraph_get(); ev = body.evaluated_get(dg); em = ev.to_mesh()
+    pos = [body.matrix_world @ v.co for v in em.vertices]; ev.to_mesh_clear()
+    for m in dels: m.show_viewport = True
+    ears = body.vertex_groups.new(name="Delete.ears")
+    ears.add([i for i, q in enumerate(pos) if i < len(body.data.vertices) and abs(q.x - cx) > rx - 0.03 and eye.z - 0.07 < q.z < eye.z + 0.035
+              and cy - 0.04 < q.y < cy + 0.06], 1.0, "REPLACE")
+    print("EARS hidden", len(ears.id_data.data.vertices) and sum(1 for v in body.data.vertices if any(g.group == ears.index for g in v.groups)))
+    mk = body.modifiers.new("Delete.ears", "MASK"); mk.vertex_group = "Delete.ears"; mk.invert_vertex_group = True
+    while body.modifiers.find("Delete.ears") > 1: body.modifiers.move(body.modifiers.find("Delete.ears"), body.modifiers.find("Delete.ears") - 1)
 
 # ---------- доспех ----------
 if C.get("armor"):

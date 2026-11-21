@@ -289,7 +289,7 @@ const actors = [
     path: [[236, 1.0, 12], [276, 1.0, -46]], clip: 'Walk_Loop', idle: 'Idle_Loop', appear: true, vanish: true },
   { id: 'gayirPlaza', kind: 'character', model: 'gayir', pal: 'gayir', count: 1, seed: 1, faceTo: [1.0, 7.6],
     path: [[0, -0.9, 8.8]], clip: 'Idle_Talking_Loop', idle: 'Idle_Talking_Loop', vis: [250, 266] },
-  { id: 'karachaPlaza', kind: 'character', model: 'karacha', pal: 'karacha', count: 1, seed: 2, faceTo: [-0.9, 8.8],
+  { id: 'karachaPlaza', kind: 'character', model: 'karacha', pal: 'hero', count: 1, seed: 2, faceTo: [-0.9, 8.8],
     path: [[0, 1.0, 7.6]], clip: 'Idle_Talking_Loop', idle: 'Idle_Talking_Loop', vis: [250, 266] },
 
   // ===== конные лучники: проносятся вдоль стены и бьют по зубцам на скаку (обычный приём монгольской конницы) =====
@@ -315,11 +315,16 @@ const actors = [
     count: 3, scatter: 4, seed: 70 + ci, faceTo: [cx, cz], path: [[0, cx, cz + 3]], clip: 'Fixing_Kneeling', idle: 'Fixing_Kneeling', vis: [334 + ci * 3, 362 + ci * 3] })),
   ...clusters.map(([cx, cz], ci) => ({ id: `campFire${ci}`, kind: 'character', model: ci % 2 ? 'attacker' : 'attacker_h', pal: ci % 2 ? 'attacker' : 'attackerH',
     count: 5, scatter: 2.6, seed: 80 + ci, faceTo: [cx, cz + 2], path: [[0, cx, cz + 2]], clip: ci % 2 ? 'Crouch_Idle_Loop' : 'Idle_Talking_Loop', idle: ci % 2 ? 'Crouch_Idle_Loop' : 'Idle_Talking_Loop', vis: [364, 700] })),
-  // царевичи Чагатай и Угэдэй (облик — допущение)
-  { id: 'princes', kind: 'character', model: 'prince', pal: 'prince', count: 2, cols: 2, spacing: 2.4, jitter: 0, seed: 88, faceTo: [0, 455],
-    path: [[0, 0, 462.5]], clip: 'Idle_Talking_Loop', idle: 'Idle_Talking_Loop', vis: [350, 440] },
-  { id: 'princesJudge', kind: 'character', model: 'prince', pal: 'prince', count: 2, cols: 2, spacing: 2.4, jitter: 0, seed: 88, faceTo: [0, 455],
-    path: [[0, 0, 462.5]], clip: 'Idle_Loop', idle: 'Idle_Loop', vis: [700, 745] },
+  // царевичи Чагатай и Угэдэй: у каждого своя модель по листу образа (tools/blender/build_gayir.py hero=…).
+  // Угэдэй — по юаньскому портрету (Тайбэй, XIV в.); Чагатай — портрета нет, облик — допущение
+  { id: 'chagatai', kind: 'character', model: 'chagatai', pal: 'hero', count: 1, seed: 88, faceTo: [-1.2, 455],
+    path: [[0, -1.2, 462.5]], clip: 'Idle_Talking_Loop', idle: 'Idle_Talking_Loop', vis: [350, 440] },
+  { id: 'ogedei', kind: 'character', model: 'ogedei', pal: 'hero', count: 1, seed: 89, faceTo: [1.2, 455],
+    path: [[0, 1.2, 462.5]], clip: 'Idle_Talking_Loop', idle: 'Idle_Talking_Loop', vis: [350, 440] },
+  { id: 'chagataiJudge', kind: 'character', model: 'chagatai', pal: 'hero', count: 1, seed: 88, faceTo: [-1.2, 455],
+    path: [[0, -1.2, 462.5]], clip: 'Idle_Loop', idle: 'Idle_Loop', vis: [700, 745] },
+  { id: 'ogedeiJudge', kind: 'character', model: 'ogedei', pal: 'hero', count: 1, seed: 89, faceTo: [1.2, 455],
+    path: [[0, 1.2, 462.5]], clip: 'Idle_Loop', idle: 'Idle_Loop', vis: [700, 745] },
   { id: 'tentGuards', kind: 'character', model: 'attacker_h', pal: 'attackerH', count: 6, cols: 6, spacing: 3.2, jitter: 0.3, seed: 89, faceTo: [0, 456],
     path: [[0, 0, 465.5]], clip: 'Sword_Idle', idle: 'Sword_Idle', vis: [700, 745] },
 
@@ -341,13 +346,13 @@ const actors = [
   // ===== совет: Карача предлагает сдать город, Гайр-хан отказывает =====
   { id: 'gayirCouncil', kind: 'character', model: 'gayir', pal: 'gayir', count: 1, seed: 1, faceTo: [1.0, 7.6],
     path: [[0, -0.9, 8.8]], clip: 'Idle_Talking_Loop', idle: 'Idle_Talking_Loop', vis: [558, 616] },
-  { id: 'karachaCouncil', kind: 'character', model: 'karacha', pal: 'karacha', count: 1, seed: 2, faceTo: [-0.9, 8.8],
+  { id: 'karachaCouncil', kind: 'character', model: 'karacha', pal: 'hero', count: 1, seed: 2, faceTo: [-0.9, 8.8],
     path: [[0, 1.0, 7.6, 'Idle_Talking_Loop'], [603, 1.0, 7.6], [614, 4, -6]], clip: 'Walk_Loop', idle: 'Idle_Talking_Loop', vis: [558, 616] },
   { id: 'officers', kind: 'character', model: 'defender', pal: 'defender', count: 4, scatter: 2.0, seed: 4, faceTo: [0, 8.2],
     path: [[0, 0, 11.5]], clip: 'Idle_Loop', idle: 'Idle_Loop', vis: [558, 630] },
 
   // ===== ночь: Карача уходит через ворота Суфи-хане, монголы входят через них же =====
-  { id: 'karachaOut', kind: 'character', model: 'karacha', pal: 'karacha', count: 1, seed: 2,
+  { id: 'karachaOut', kind: 'character', model: 'karacha', pal: 'hero', count: 1, seed: 2,
     path: [[630, 0, 0], [652, 0, 66, 'Idle_Loop'], [700, 0, 66]], clip: 'Walk_Loop', idle: 'Idle_Loop', appear: true, vis: [630, 700] },
   { id: 'karachaTroops', kind: 'character', model: 'defender', pal: 'karachaT', count: 24, cols: 4, spacing: 1.4, jitter: 0.3, seed: 46, lag: 0.4,
     path: [[632, 0, -8], [656, 0, 60, 'Idle_Loop'], [700, 0, 60]], clip: 'Walk_Loop', idle: 'Idle_Loop', appear: true, vis: [632, 700] },
@@ -373,7 +378,7 @@ const actors = [
     path: [[658, 20, 110], [670, 20, 62], [680, 0, 26], [698, 0, -8, 'Sword_Idle'], [745, 0, -8]], clip: 'Jog_Fwd_Loop'   /* в обход кольца вокруг сдавшихся (центр 0;62, радиус ~14): раньше колонна бежала сквозь отряд Карачи и кольцо */, idle: 'Sword_Idle', appear: true, vis: [658, 815] },
 
   // ===== суд над Карачой у ставки (казнь не показывается) =====
-  { id: 'karachaJudged', kind: 'character', model: 'karacha', pal: 'karacha', count: 1, seed: 2, faceTo: [0, 468],
+  { id: 'karachaJudged', kind: 'character', model: 'karacha', pal: 'hero', count: 1, seed: 2, faceTo: [0, 468],
     path: [[0, 0, 457]], clip: 'Crouch_Idle_Loop', idle: 'Crouch_Idle_Loop', vis: [700, 745] },
   { id: 'karachaOfficers', kind: 'character', model: 'defender', pal: 'karachaT', count: 4, cols: 4, spacing: 1.3, jitter: 0.1, seed: 49, faceTo: [0, 468],
     path: [[0, 0, 454.5]], clip: 'Crouch_Idle_Loop', idle: 'Crouch_Idle_Loop', vis: [700, 745] },
@@ -429,6 +434,10 @@ const actors = [
 ];
 
 const J = 'Джувайни, «Тарих-и джахангушай», пер. М. Х. Абусеитовой (1975), с. 64–66 — vostlit.info';
+// источники облика героев (лист образа — tools/blender/build_gayir.py hero=…)
+const RUBRUCK = 'Гильом де Рубрук, «Путешествие в восточные страны» (1253–1255), гл. 7 — о причёске и одежде монголов';
+const OGEDEI_PORTRAIT = 'Портрет Угэдэя, альбом юаньских императоров, XIV в., Национальный дворцовый музей, Тайбэй (общественное достояние)';
+const MINAI = 'Чаша минаи, Иран, конец XII — начало XIII в., Музей Метрополитен, 12.206.1 (общественное достояние)';
 const ph = '(будет добавлен после проверки)';
 export const otrar = {
   id: 'otrar',
@@ -571,18 +580,18 @@ export const otrar = {
     { id: 'p_karacha', kind: 'person', label: 'Карача-хаджиб', badge: 'version', lift: 2.4,
       actors: [['karachaPlaza', 250, 266], ['karachaCouncil', 560, 616], ['karachaOut', 630, 700], ['karachaJudged', 700, 745]],
       title: 'Карача-хаджиб — военачальник султана',
-      text: '«Хаджиб» — придворный чин, примерно «камергер». По Джувайни, султан прислал Карачу на помощь Отрару с 10 тысячами воинов. Когда силы иссякли, он предложил сдать город, а получив отказ, ночью вывел своих людей через ворота Суфи-хане. Монголы взяли его в плен, но не пощадили: «Ты не проявил верности своему господину» — и казнили вместе со сподвижниками. Облик — реконструкция.',
-      sources: [J] },
-    { id: 'p_chagatai', kind: 'person', label: 'Чагатай', badge: 'version', lift: 2.5, inst: 0,
-      actors: [['princes', 350, 440], ['princesJudge', 700, 745]],
+      text: '«Хаджиб» — придворный чин, примерно «камергер». По Джувайни, султан прислал Карачу на помощь Отрару с 10 тысячами воинов. Когда силы иссякли, он предложил сдать город, а получив отказ, ночью вывел своих людей через ворота Суфи-хане. Монголы взяли его в плен, но не пощадили: «Ты не проявил верности своему господину» — и казнили вместе со сподвижниками. Облик — реконструкция: внешность Карачи нигде не описана. Халат запахнут налево — так, по Рубруку, носили тюрки (монголы — направо); длинные косы и золотые полосы-тиразы на рукавах — как у всадников на иранской керамике того времени; высокая меховая шапка с бляхой (шарбуш) — допущение по сельджукской традиции.',
+      sources: [J, RUBRUCK, MINAI] },
+    { id: 'p_chagatai', kind: 'person', label: 'Чагатай', badge: 'version', lift: 2.5,
+      actors: [['chagatai', 350, 440], ['chagataiJudge', 700, 745]],
       title: 'Чагатай — второй сын Чингиз-хана',
-      text: 'Вместе с братом Угэдэем получил приказ осаждать Отрар, пока отец с главными силами шёл на Бухару. Позже стал правителем огромного улуса в Средней Азии — отсюда название «Чагатайский улус». Лицо и доспех на экране — реконструкция.',
-      sources: [J] },
-    { id: 'p_ogedei', kind: 'person', label: 'Угэдэй', badge: 'version', lift: 2.5, inst: 1,
-      actors: [['princes', 350, 440], ['princesJudge', 700, 745]],
+      text: 'Вместе с братом Угэдэем получил приказ осаждать Отрар, пока отец с главными силами шёл на Бухару. Позже стал правителем огромного улуса в Средней Азии — отсюда название «Чагатайский улус». Портрета нет: лицо и доспех на экране — допущение. Монгольская причёска — выбритая макушка и косы, заплетённые за ушами, — по описанию Рубрука; халат запахнут направо, как у монголов.',
+      sources: [J, RUBRUCK] },
+    { id: 'p_ogedei', kind: 'person', label: 'Угэдэй', badge: 'version', lift: 2.5,
+      actors: [['ogedei', 350, 440], ['ogedeiJudge', 700, 745]],
       title: 'Угэдэй — третий сын Чингиз-хана',
-      text: 'Осаждал Отрар вместе с Чагатаем. В 1229 году стал великим ханом — преемником Чингиз-хана. Лицо и доспех на экране — реконструкция.',
-      sources: [J] },
+      text: 'Осаждал Отрар вместе с Чагатаем. В 1229 году стал великим ханом — преемником Чингиз-хана. Облик — по юаньскому портрету XIV века: полное лицо, висячие усы, клок бороды, шапка с меховой опушкой, жёлтый шёлковый халат. Портрет написан после его смерти, поэтому сходство не гарантировано.',
+      sources: [J, OGEDEI_PORTRAIT, RUBRUCK] },
     { id: 'p_merchants', kind: 'person', label: 'Купцы каравана', badge: 'version', lift: 2.6, actors: [['caravanMerch', 125, 214]],
       title: 'Купцы, с которых началась война',
       text: 'В 1218 году из земель Чингиз-хана пришёл большой караван — около 450 человек, в основном мусульманские купцы. В Отраре их обвинили в шпионаже и перебили, товары забрали. По Джувайни, это и стало причиной похода на Хорезм. Сколько их было и кто именно отдал приказ — источники передают по-разному; на экране показан мирный приход каравана до этих событий.',

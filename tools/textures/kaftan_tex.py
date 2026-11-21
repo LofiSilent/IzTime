@@ -1,7 +1,9 @@
 """Ткань кафтана Гайр-хана по выкройке халата-кимоно (MakeHuman, CC0): детали — шёлк индиго с медальонами
 «тон в тон» (как у среднеазиатских тканей XII–XIII вв.), узкие полосы ворота — марена с золотым геометрическим узором,
 по нижнему краю каждой детали — мареновая кайма.
-Запуск: python3 tools/textures/kaftan_tex.py <F_Kimono_COL.png> <выход.png>
+Запуск: python3 tools/textures/kaftan_tex.py <F_Kimono_COL.png> <выход.png> [base=r,g,b] [band=r,g,b] [only]
+  base — цвет шёлка, band — цвет каймы и ворота (0…1), only — только ткань кафтана, без войлока, меха и доспеха
+  (так делаются халаты других героев: Угэдэй, Чагатай, Карача).
 """
 import sys
 import numpy as np
@@ -9,6 +11,9 @@ from PIL import Image
 from scipy import ndimage
 
 src, out = sys.argv[1], sys.argv[2]
+OPT = dict(a.split("=", 1) for a in sys.argv[3:] if "=" in a)
+ONLY = "only" in sys.argv[3:]
+def rgb(key, dflt): return np.array([float(x) for x in OPT[key].split(",")], np.float32) if key in OPT else np.array(dflt, np.float32)
 im = np.asarray(Image.open(src).convert('RGB')).astype(np.float32) / 255
 H, W, _ = im.shape
 bg = (im[..., 0] > 0.8) & (im[..., 2] < 0.15)          # оранжевый фон выкройки
@@ -25,11 +30,11 @@ cx = (xx % period) - period / 2; cy = (yy % period) - period / 2
 r = np.sqrt(cx ** 2 + cy ** 2)
 roundel = ((np.abs(r - 52) < 4) | (np.abs(r - 44) < 2) | ((r < 30) & (np.abs(np.sin(np.arctan2(cy, cx) * 4)) > 0.85))).astype(np.float32)
 roundel = ndimage.gaussian_filter(roundel, 1.0)
-indigo = np.array((0.07, 0.1, 0.24), np.float32)
+indigo = rgb("base", (0.07, 0.1, 0.24))
 silk = indigo[None, None, :] * (weave * (1 + 0.06 * noise))[..., None] * (1 + 0.28 * roundel)[..., None]
 
 # марена с золотым узором (ромбы и точки) — для полос
-madder = np.array((0.46, 0.11, 0.08), np.float32)
+madder = rgb("band", (0.46, 0.11, 0.08))
 gold = np.array((0.72, 0.53, 0.2), np.float32)
 dia = ((np.abs((xx % 36) - 18) + np.abs((yy % 36) - 18)) < 9) & ((np.abs((xx % 36) - 18) + np.abs((yy % 36) - 18)) > 6)
 dots = ((xx % 36 - 18) ** 2 + (yy % 36 - 18) ** 2) < 6
@@ -55,6 +60,7 @@ for k in range(1, n + 1):
 outimg[bg] = indigo                                     # фон за выкройкой — тот же цвет (без швов на мипмапах)
 Image.fromarray((np.clip(outimg, 0, 1) * 255).astype(np.uint8)).save(out)
 print('saved', out, n, 'pieces')
+if ONLY: sys.exit(0)
 
 # ---- войлок шапки и мех отворота (бесшовные, 1024) ----
 def tileable_noise(size, sigma, seed):

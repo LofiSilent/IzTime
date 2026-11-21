@@ -105,7 +105,9 @@ export const PAL = {
   // Карача-хаджиб: придворный халат цвета марены с золотым тиразом, тёмно-красный шарбуш (модель karacha)
   karacha: { tunic: [0x6a1f22], hat: [0x4a1418], fur: [0x5a4232], shirt: [0xd8ccb4], trousers: [0x3a2a2a], hair: [0x1a120c], skin: [0xe4c2a2] },
   karachaT: { tunic: [0x8a3a2a, 0x7a2a2a, 0x9a4a3a], helmet: [0x8b8f96, 0x7d8189], shield: [0x7a2a2a, 0xc79a42], trousers: [0x3a2a2a], hair: [0x1a120c], skin: [0xffffff, 0xe4c2a2] },
-  // Чагатай и Угэдэй (модель prince): доспех с позолотой, позолоченный шлем; халаты — синий и тёмно-красный шёлк
+  // герои с собственными листами образа (karacha, chagatai, ogedei): цвета заданы в самих моделях, перекраски нет
+  hero: {},
+  // прежняя общая модель царевичей (prince): доспех с позолотой, позолоченный шлем; халаты — синий и тёмно-красный шёлк
   prince: { cape: [0x1a2a5a, 0x5a1a22], tunic: [0x1f2f5a, 0x4a1f2a], vest: [0xd8c08a, 0xcdb27a], helm: [0xe0c27a, 0xd6b46c], helm_rim: [0xb8a888], trousers: [0x2b2118], hair: [0x120d0a], skin: [0xe8c9a8, 0xd8b896] },
   plunder: { tunic: [0x8c2f2a, 0x6a2a24, 0x5a3b2a], headcloth: [0x3b3b44, 0x5a3b2a], trousers: [0x3b2a22], skin: [0xe8c9a8, 0xd2a888] },
 };
@@ -456,7 +458,7 @@ function updateFace(inst, dt) {
   for (const m of F.ms) { const d = m.morphTargetDictionary; m.morphTargetInfluences[d.blink] = b; if ('mouth' in d) m.morphTargetInfluences[d.mouth] = mo; }
 }
 // Оружие в руке: сабля в правой (видна в боевых позах и у всадников), у части всадников — лук в левой.
-const ARMED = new Set(['defender', 'attacker', 'attacker_h', 'prince', 'gayir_war', 'karacha']);
+const ARMED = new Set(['defender', 'attacker', 'attacker_h', 'prince', 'gayir_war', 'karacha', 'chagatai']);
 const GRIP_SABRE = { pos: [0.0, 0.075, 0.0], rot: [-Math.PI / 2, 0, 0] };   // как лежит рукоять в кисти (подобрано по кадрам)
 const GRIP_BOW = { pos: [0.0, 0.07, 0.0], rot: [0, 0, -Math.PI / 2] };
 // пеший в боевой стойке (анимации Sword_*): клинок вперёд и вверх из кулака — угол вычислен по позе стойки
@@ -552,7 +554,9 @@ function adductArms(inst) {
 
 // Детали по расстоянию: глаза, брови, ресницы, бороды, бляхи, стрелы и прочая мелочь вдали не видна,
 // а каждая — отдельный вызов отрисовки (и ещё один для тени). Далёкие фигуры рисуем без них и без теней.
-const DETAIL = /eye|brow|lash|beard|moustache|fletch|plaque|tassel|boss|tiraz|boot_foot|helmet_rim|low-poly/i;
+// мелочь, которую на средней дистанции (24–32 м) можно не рисовать. Глаза, брови и бороды НЕ прячем:
+// без них лицо пустело — оставались пустые глазницы («нет глаз»)
+const DETAIL = /lash|fletch|plaque|tassel|boss|tiraz|boot_foot|helmet_rim/i;
 const LOD_NEAR2 = 24 * 24, FAR2 = 32 * 32, SHADOW2 = 40 * 40;
 // модели, у которых есть лёгкий вариант *_lod.glb (tools/blender/build_folk.py … lod)
 const FAR_LOD = new Set(['citizen_m', 'citizen_f', 'citizen_f2', 'porter', 'merchant', 'noble', 'elder', 'defender', 'attacker', 'attacker_h']);
@@ -700,7 +704,7 @@ const RETARGET = new Set(['gayir', 'gayir_war', 'gayir_roof',
   // горожане и воины (tools/blender/build_folk.py)
   'citizen_m', 'citizen_f', 'citizen_f2', 'porter', 'merchant', 'noble', 'elder', 'defender', 'attacker', 'attacker_h',
   // герои: Карача-хаджиб и царевичи Чагатай и Угэдэй
-  'karacha', 'prince']);
+  'karacha', 'prince', 'chagatai', 'ogedei']);
 
 export async function buildCast(story, group) {
   const animGltf = await loadGLB('/models/anim/UAL1_Standard.glb');
