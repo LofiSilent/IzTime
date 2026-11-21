@@ -500,14 +500,33 @@ def finalize(out_path, join_all=True, draco=False):
     for o in meshes:
         key = o.data.materials[0].name if join_all else o.name.split("/")[0]
         groups.setdefault(key, []).append(o)
-    for key, objs in groups.items():
+    out = []
+    if join_all:
+        # Склейка через bmesh, а не bpy.ops.object.join: join (и удаление объектов) растёт квадратично от числа
+        # деталей — на городе из 60 тысяч деталей это было ~37 минут из 46. Сетки уже в мировых координатах,
+        # у группы один материал, поэтому детали просто дописываются в одну сетку. Исходные детали не удаляются
+        # (тоже квадратично), а скрываются от запекания; в файл уходят только склеенные объекты.
+        for key, objs in groups.items():
+            bm = _bm.new()
+            for o in objs:
+                bm.from_mesh(o.data)
+            me = bpy.data.meshes.new("mesh_" + key)
+            bm.to_mesh(me); bm.free()
+            me.materials.append(objs[0].data.materials[0])
+            j = bpy.data.objects.new("mesh_" + key, me)
+            bpy.context.collection.objects.link(j)
+            out.append(j)
+        for o in meshes:
+            o.hide_render = True
+    for key, objs in ([] if join_all else groups.items()):
         bpy.ops.object.select_all(action="DESELECT")
         for o in objs:
             o.select_set(True)
         bpy.context.view_layer.objects.active = objs[0]
         bpy.ops.object.join()
         j = bpy.context.active_object
-        j.name = ("mesh_" + key) if join_all else key
+        j.name = key
+        out.append(j)
         if not join_all:
             j.parent = None
             # начало координат объекта = точка (0,0,0) из описания предмета, без лишнего поворота
@@ -517,14 +536,16 @@ def finalize(out_path, join_all=True, draco=False):
     if not join_all:
         bpy.data.objects.remove(root, do_unlink=True)
     if AO_BAKE:   # только архитектура: на мелких деталях тень не видна, а цвет вершин раздувал файл
-        bake_ao([o for o in bpy.data.objects if o.type == "MESH" and o.data.materials and o.data.materials[0].name in AO_MATS])
-    bpy.ops.object.select_all(action="SELECT")
+        bake_ao([o for o in out if o.data.materials and o.data.materials[0].name in AO_MATS])
+    bpy.ops.object.select_all(action="DESELECT")
+    for o in out:
+        o.select_set(True)
     extra = dict(export_draco_mesh_compression_enable=True, export_draco_mesh_compression_level=7,
                  export_draco_position_quantization=20, export_draco_normal_quantization=10,   # 14 бит на километровую сцену давали шаг 3,5 см: мелкие зазоры исчезали, поверхности сливались и мерцали
                  export_draco_texcoord_quantization=16) if draco else {}   # 12 бит на весь город — шаг ~15 см: дерево шло полосами «штрихкодом»; 16 бит — ~1 см, полос нет, файл меньше, чем при 18
     if AO_BAKE:
         extra["export_vertex_color"] = "ACTIVE"
         if draco: extra["export_draco_color_quantization"] = 6     # серая тень: 64 уровней хватает, файл в разы меньше
-    bpy.ops.export_scene.gltf(filepath=out_path, export_format="GLB", export_apply=True,
+    bpy.ops.export_scene.gltf(filepath=out_path, export_format="GLB", export_apply=True, use_selection=True,
                               export_image_format="JPEG", export_jpeg_quality=82, **extra)
     print("EXPORTED", out_path, os.path.getsize(out_path) // 1024, "KB;", len(groups), "objects")
