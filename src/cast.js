@@ -314,9 +314,63 @@ function turnTo(inst, target, dt) {
 // ложились не туда, картинка перескакивала с ракурсом. Тело и одежда — непрозрачные; волосы, брови, ресницы,
 // бороды — резкий срез по прозрачности со сглаживанием краёв (alpha-to-coverage, не зависит от порядка).
 const HAIRY = /brow|lash|beard|moustache|hair|ponytail|braid/i;
+// Мешок за спиной носильщика: в модели это шар (выглядел как кувшин или яйцо). Вершины того же шара сдвигаются
+// в форму мешка: плоское дно, полные бока, сужение к перевязанной горловине и узел сверху. Размер, место и привязка
+// к кости остаются как у шара (замена на новую сетку ломала размер — скелет масштабирует сетку по-своему).
+function sackR(u) {                         // радиус мешка на высоте u (−1 низ … 1 верх) в долях радиуса шара
+  if (u < -0.82) return 0.95 * Math.sqrt(Math.max(0, 1 - ((u + 0.82) / 0.18) ** 2));
+  if (u < 0.3) return 0.95 + 0.05 * Math.sin((u + 0.82) / 1.12 * Math.PI);
+  if (u < 0.68) return 0.95 - (u - 0.3) / 0.38 * 0.77;               // плечи мешка
+  if (u < 0.82) return 0.18;                                          // перевязанная горловина
+  return 0.26 * Math.sqrt(Math.max(0, 1 - ((u - 0.82) / 0.18) ** 2)); // узел
+}
+const sackGeos = new Map();
+function sackGeometry(src, bones) {
+  if (src.userData.sack) return src;
+  if (sackGeos.has(src.uuid)) return sackGeos.get(src.uuid);
+  const g = src.clone(); g.userData.sack = true;
+  g.computeBoundingBox();
+  const bb = g.boundingBox, c = bb.getCenter(new THREE.Vector3()), ry = (bb.max.y - bb.min.y) / 2;
+  const back = bb.max.z - 0.004;            // спина носильщика (передняя сторона шара её касалась)
+  const lift = 0.05;
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const u = THREE.MathUtils.clamp((p.getY(i) - c.y) / ry, -1, 1), dx = p.getX(i) - c.x, dz = p.getZ(i) - c.z;
+    const k = sackR(u) / Math.max(Math.sqrt(1 - u * u), 0.12) * (1 + 0.04 * Math.sin(Math.atan2(dz, dx) * 3 + u * 6));   // складки ткани
+    let y = u < -0.82 ? c.y - 0.82 * ry - (1 + u) * 0.1 * ry : p.getY(i);
+    let z = c.z + dz * k;
+    if (z > back) z = back + (z - back) * 0.12;   // сторона у спины — плоская, прижата к спине
+    p.setXYZ(i, c.x + dx * k, y + lift, z);
+  }
+  g.computeVertexNormals();
+  // Привязка к костям: верх мешка — к лопаткам (spine_03), низ — к пояснице (spine_01), середина — плавно.
+  // С одной костью мешок не гнулся вместе со спиной: при ходьбе корпус подаётся вперёд, и низ мешка повисал в воздухе
+  if (bones) {
+    const si = g.attributes.skinIndex, sw = g.attributes.skinWeight;
+    for (let i = 0; i < p.count; i++) {
+      const u = THREE.MathUtils.clamp((p.getY(i) - lift - c.y) / ry, -1, 1);
+      const lo = THREE.MathUtils.smoothstep(-u, -0.2, 0.75);          // 0 вверху … 1 внизу
+      const mid = 1 - Math.abs(lo - 0.5) * 2;                           // середина делится с spine_02
+      const wHi = (1 - lo) * (1 - mid * 0.5), wLo = lo * (1 - mid * 0.5), wMid = mid * 0.5, sum = wHi + wLo + wMid;
+      si.setXYZW(i, bones.hi, bones.mid, bones.lo, 0);
+      sw.setXYZW(i, wHi / sum, wMid / sum, wLo / sum, 0);
+    }
+    si.needsUpdate = sw.needsUpdate = true;
+  }
+  // Верёвку через плечо пробовали: она привязана к одной кости спины и при наклоне корпуса уходила от тела петлёй.
+  g.userData.sack = true;
+  sackGeos.set(src.uuid, g);
+  return g;
+}
+
 function fixCharMaterials(root) {
   root.traverse((o) => {
     if (!o.isMesh) return;
+    if (o.isSkinnedMesh && [].concat(o.material).some((m) => m.name === 'sack') && o.geometry.attributes.skinIndex) {
+      const bi = (n) => o.skeleton?.bones.findIndex((b) => b.name === n);
+      const hi = bi('spine_03'), mid = bi('spine_02'), lo = bi('spine_01');
+      o.geometry = sackGeometry(o.geometry, hi >= 0 && mid >= 0 && lo >= 0 ? { hi, mid, lo } : null);
+    }
     for (const m of [].concat(o.material)) {
       if (m.userData.charFixed) continue;
       m.userData.charFixed = true;

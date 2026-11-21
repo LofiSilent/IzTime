@@ -346,6 +346,10 @@ def wall_ring(poly, base, height, thick, skip=None, step_tower=42.0, mat="adobe_
         acc += math.hypot(x1 - x0, y1 - y0)
         if acc >= step_tower:
             acc = 0.0
+            # башня выступает наружу на свой радиус, проход по стене идёт за ней (как у башен Отрара и Саурана).
+            # Раньше башня стояла на оси стены — бегущие по стене защитники проходили сквозь неё
+            Lseg = math.hypot(x1 - x0, y1 - y0) or 1
+            mx += (y1 - y0) / Lseg * tower_r; my += -(x1 - x0) / Lseg * tower_r
             tb = tower_from if tower_from is not None else base
             th = base + height + 3.0 - tb
             # башня — усечённый конус из той же глины: внизу шире, как стена
