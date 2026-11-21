@@ -180,6 +180,7 @@ def lathe(name, prof, cx, cy, rx, ry, z0, mat, N=40):
     for p_ in me.polygons: p_.use_smooth = True
     rigged(o, {"head": 1.0}); return o
 def curtain(name, cx, cy, rx, ry, z0, depth, flare, mat, arc=260, M=36, rows=5):
+    mat.use_backface_culling = False      # поверхность без толщины: с изнанки иначе тёмная плита
     bm_ = bmesh.new(); uvl = bm_.loops.layers.uv.new("UV"); grid = []
     for r_ in range(rows + 1):
         t = r_ / rows
@@ -248,9 +249,33 @@ for m in kim.data.materials:
 
 pel = rig.matrix_world @ rig.data.bones["spine_01"].head_local
 sh_z = (rig.matrix_world @ rig.data.bones["clavicle_l"].head_local).z
+# Кожа под халатом: MakeHuman прячет тело под одеждой не везде, и при ходьбе грудь, плечи и верх рук проступали
+# сквозь халат. Прячем туловище и верх рук целиком; открыт только вырез спереди (там рубаха или платок).
+_dels = [m for m in body.modifiers if m.type == "MASK"]
+for m in _dels: m.show_viewport = False
+_dg = bpy.context.evaluated_depsgraph_get(); _ev = body.evaluated_get(_dg); _em = _ev.to_mesh()
+_pos = [body.matrix_world @ v.co for v in _em.vertices]; _ev.to_mesh_clear()
+for m in _dels: m.show_viewport = True
+_elb = min((rig.matrix_world @ rig.data.bones[f"lowerarm_{s_}"].head_local).z for s_ in "lr")
+_arm = {body.vertex_groups[n].index for n in ("upperarm_l", "upperarm_r") if n in body.vertex_groups}
+_hide = []
+for i, q in enumerate(_pos[:len(body.data.vertices)]):
+    if not (pel.z - 0.02 < q.z < sh_z + 0.04): continue
+    vneck = q.y < 0.0 and abs(q.x) < 0.075 and q.z > sh_z - 0.27
+    if vneck: continue
+    is_arm = any(g.group in _arm and g.weight > 0.3 for g in body.data.vertices[i].groups)
+    if is_arm and q.z < _elb + 0.02: continue                     # предплечья и кисти видны
+    if abs(q.x) > 0.16 and not is_arm: continue
+    _hide.append(i)
+_tg = body.vertex_groups.new(name="Delete.torso"); _tg.add(_hide, 1.0, "REPLACE")
+_mk = body.modifiers.new("Delete.torso", "MASK"); _mk.vertex_group = "Delete.torso"; _mk.invert_vertex_group = True
+while body.modifiers.find("Delete.torso") > 1: body.modifiers.move(body.modifiers.find("Delete.torso"), body.modifiers.find("Delete.torso") - 1)
+print("TORSO skin hidden", len(_hide))
 # нижняя рубаха под халатом: в вырезе запаха видна ткань, а не голая грудь (у женщин её закрывает покрывало)
-if C["g"] > 0.5 and C.get("armor") != "vest":
-    us = skin_patch("undershirt", lambda p, n: p.y < 0.03 and sh_z - 0.3 < p.z < sh_z + 0.06 and abs(p.x) < 0.12 and n.y < -0.15, 0.006,
+if C.get("armor") != "vest":                                       # и у женщин: в вырезе халата под покрывалом видна грудь
+    # рубаха — только клин выреза и вплотную к телу: шире и толще — она проступала сквозь халат белыми пятнами у ворота и на плечах
+    us = skin_patch("undershirt", lambda p, n: p.y < 0.03 and sh_z - (0.28 if C["g"] > 0.5 else 0.2) < p.z < sh_z + 0.05 and abs(p.x) < (0.08 if C["g"] > 0.5 else 0.06) and n.y < -0.15,
+                    0.0025,
                     tex_mat("shirt", LINEN, 0.9))
     bm = bmesh.new(); bm.from_mesh(us.data)                          # ровный край вместо «зубцов»
     bnd = [v for v in bm.verts if v.is_boundary]
@@ -415,8 +440,26 @@ elif H == "helmet":          # кипчакский сфероконически
     # коса из-под шлема по спине (как на кипчакских изваяниях)
     HAIR = flat("hair", (0.05, 0.04, 0.035), 0.6)
     nk = rig.matrix_world @ rig.data.bones["neck_01"].head_local
-    for k in range(9):
-        o = prim("sphere", (cx, cy + ry * 0.95 + 0.01 * k, band_z - 0.07 - 0.032 * k), (0.016 - 0.0008 * k, 0.014, 0.02)); piece(o, "neck_01" if k < 3 else "spine_03", HAIR)
+    # жгут с перехватами плетения (раньше — цепочка шариков, похожая на бусы)
+    pts = [Vector((cx, cy + ry * 0.95 + 0.01 * k / 2, band_z - 0.06 - 0.016 * k)) for k in range(19)]
+    bm_ = bmesh.new(); NS = 8; rings_ = []
+    for k, c in enumerate(pts):
+        r = (0.014 - 0.006 * k / 18) * (1 + 0.2 * abs(math.sin(k * 1.9)))
+        rings_.append([bm_.verts.new(c + Vector((math.cos(2 * math.pi * i / NS) * r, math.sin(2 * math.pi * i / NS) * r * 0.8, 0))) for i in range(NS)])
+    for k in range(len(rings_) - 1):
+        for i in range(NS): bm_.faces.new((rings_[k][i], rings_[k][(i + 1) % NS], rings_[k + 1][(i + 1) % NS], rings_[k + 1][i]))
+    bm_.faces.new(rings_[-1]); bmesh.ops.recalc_face_normals(bm_, faces=bm_.faces)
+    me = bpy.data.meshes.new("braid"); bm_.to_mesh(me); bm_.free()
+    o = bpy.data.objects.new("braid", me); bpy.context.collection.objects.link(o); me.materials.append(HAIR)
+    for p_ in me.polygons: p_.use_smooth = True
+    vh = o.vertex_groups.new(name="head"); vn = o.vertex_groups.new(name="neck_01"); vs = o.vertex_groups.new(name="spine_03")
+    for k in range(len(rings_)):
+        t = k / (len(rings_) - 1); idx = [k * NS + i for i in range(NS)]
+        wh = max(0.0, 1 - t * 4); ws = max(0.0, min(1.0, (t - 0.35) / 0.4)); wn = max(0.0, 1 - wh - ws)
+        if wh: vh.add(idx, wh, "REPLACE")
+        if wn: vn.add(idx, wn, "REPLACE")
+        if ws: vs.add(idx, ws, "REPLACE")
+    o.parent = rig; a_ = o.modifiers.new("arm", "ARMATURE"); a_.object = rig
 elif H == "mongol_helm":     # по миниатюрам альбомов Дица: округлая чаша с венцом, шпиль с красным султаном, бармица до плеч
     ST = tex_mat("helm", os.path.join(GTEX, "steel_col.png"), 0.4, 0.75)
     hh = crown_h * 0.9 + 0.03                                        # высота чаши над венцом — по голове, без «пули»
@@ -445,33 +488,186 @@ elif H == "mongol_helm":     # по миниатюрам альбомов Диц
     o = bpy.data.objects.new("plume", me); bpy.context.collection.objects.link(o); me.materials.append(PLM)
     for p_ in me.polygons: p_.use_smooth = True
     rigged(o, {"head": 1.0})
-    curtain("neckguard", cx, cy, rx * 0.98, ry * 0.98, band_z - 0.004, 0.12, -0.12, tex_mat("helm_rim", os.path.join(GTEX, "mail_col.png"), 0.6, 0.4), arc=240, rows=4)
-elif H == "veil":            # покрывало: платок по голове и накидка до плеч, лицо открыто
-    SC = tex_mat("scarf", LINEN, 0.95)
-    lathe("scarf", [(1.04, 0.0), (1.05, crown_h * 0.35), (0.96, crown_h * 0.68), (0.78, crown_h * 0.9), (0.5, crown_h * 1.02), (0.22, crown_h * 1.06), (0.0, crown_h * 1.07)],
-          cx, cy + 0.008, rx, ry, band_z, SC)
-    # по бокам и сзади платок спускается к шее, обрамляя лицо (почти отвесно, не конусом)
-    neck = rig.matrix_world @ rig.data.bones["neck_01"].head_local
-    curtain("scarf_side", cx, cy + 0.01, rx * 1.02, ry * 1.04, band_z + 0.005, band_z - neck.z + 0.03, -0.12, SC, arc=250, M=40, rows=5)
-    # накидка лежит на плечах и верхе груди и спины: повторяет тело (веса костей кожи), поверх халата
-    def cape(p, n):
-        d = Vector((p.x - neck.x, p.y - neck.y, 0)).length
-        if p.y < neck.y - 0.04 and p.z < sh_z - 0.07: return False          # спереди — только до верха груди
-        return sh_z - 0.17 < p.z < neck.z + 0.04 and d < 0.25 - max(0.0, sh_z - p.z) * 0.35
-    cp = skin_patch("scarf_cape", cape, 0.045, SC)
-    bm = bmesh.new(); bm.from_mesh(cp.data)
-    for _ in range(6): bmesh.ops.smooth_vert(bm, verts=bm.verts, factor=0.5, use_axis_x=True, use_axis_y=True, use_axis_z=True)
-    bnd = [v for v in bm.verts if v.is_boundary]
-    for _ in range(10): bmesh.ops.smooth_vert(bm, verts=bnd, factor=0.6, use_axis_x=True, use_axis_y=True, use_axis_z=True)
-    for v in bnd: v.co.z -= 0.012                                          # край ткани чуть свисает
-    bm.to_mesh(cp.data); bm.free()
-    for p_ in cp.data.polygons: p_.use_smooth = True
+    curtain("neckguard", cx, cy, rx * 0.98, ry * 0.98, band_z - 0.004, 0.12, -0.12, tex_mat("helm_rim", os.path.join(GTEX, "mail_col.png"), 0.7, 0.15), arc=240, rows=4)
+elif H == "veil":            # платок-палантин по образцу обычного: ткань натянута вокруг головы и тела, а не повторяет кожу
+    # На голове — по форме головы с запасом под волосы, у лица — овальное окно (лоб до бровей, щёки и подбородок закрыты),
+    # от ушей к плечам ткань расходится конусом, ниже плеч свободно висит поверх халата мягкими вертикальными складками.
+    # Размеры каждого уровня берутся по самой фигуре (с запасом), поэтому халат и грудь сквозь ткань не проступают.
+    SC = flat("scarf", (0.85, 0.82, 0.74), 0.85); SC.use_backface_culling = False
+    dels = [m for m in body.modifiers if m.type == "MASK"]
+    for m in dels: m.show_viewport = False
+    dg = bpy.context.evaluated_depsgraph_get(); evb = body.evaluated_get(dg); emb = evb.to_mesh()
+    allp = [body.matrix_world @ v.co for v in emb.vertices]; evb.to_mesh_clear()
+    for m in dels: m.show_viewport = True
+    evk = kim.evaluated_get(dg); emk = evk.to_mesh(); kimp = [kim.matrix_world @ v.co for v in emk.vertices]; evk.to_mesh_clear()   # халат толще кожи
+    head_top = max(p.z for p in hv)
+    chin_z = eye.z - 0.13; brow_z = eye.z + 0.03; ear_z = eye.z - 0.03
+    bot_z = sh_z - 0.3                                                    # сзади платок длиннее (до лопаток и ниже)
+    front_bot = sh_z - 0.17                                               # спереди — до середины груди: руки остаются снаружи
+    def extents(z, torso):
+        pts = [p for p in ((allp + kimp) if torso else hv) if abs(p.z - z) < 0.012 and (not torso or abs(p.x) < 0.19)]
+        if not pts: return None
+        if torso:                                   # ширина — вместе с верхом рукавов (палантин закрывает и плечи, и верх рук)
+            wide = [p for p in kimp if abs(p.z - z) < 0.015 and abs(p.x) < 0.36]   # накидка поверх рук целиком
+            xs = [p.x for p in (wide or pts)]
+            return (min(xs), max(xs), min(p.y for p in pts), max(p.y for p in pts))
+        return (min(p.x for p in pts), max(p.x for p in pts), min(p.y for p in pts), max(p.y for p in pts))
+    he_ = extents(band_z, False)
+    HEAD_EXT = (he_[0] - 0.016, he_[1] + 0.016, he_[2] - 0.014, he_[3] + 0.026)   # запас: волосы под тканью, узел на затылке
+    NZ, NA = 46, 64
+    zs = [head_top + 0.006 - (head_top + 0.006 - bot_z) * (k / (NZ - 1)) ** 1.15 for k in range(NZ)]   # верхнее кольцо — не точка (без вмятины)
+    sh_ext = extents(sh_z - 0.01, True)
+    rings = []; prev = None
+    for z in zs:
+        if z >= ear_z:                                                    # голова: купол над эллипсом головы (с запасом под волосы)
+            hx0, hx1, hy0, hy1 = HEAD_EXT
+            dome_h = head_top + 0.01 - band_z
+            k_ = 1.0 if z <= band_z else math.sqrt(max(0.0, 1 - ((z - band_z) / dome_h) ** 2))
+            hcx, hcy = (hx0 + hx1) / 2, (hy0 + hy1) / 2
+            ext = (hcx - (hcx - hx0) * k_, hcx + (hx1 - hcx) * k_, hcy - (hcy - hy0) * k_, hcy + (hy1 - hcy) * k_)
+        elif z >= sh_z - 0.01:                                            # от ушей к плечам — конус (шея не облегается)
+            t = (ear_z - z) / max(0.02, ear_z - (sh_z - 0.01)); t = t ** 1.9          # вогнуто: вдоль шеи, расходится у плеч
+            se = (sh_ext[0] - 0.03, sh_ext[1] + 0.03, sh_ext[2] - 0.022, sh_ext[3] + 0.045)   # поверх верха рукавов (как у палантина)
+            ext = tuple(he_ * (1 - t) + se_ * t for he_, se_ in zip(hext, se))   # hext — эллипс головы на уровне ушей
+        else:                                                             # ниже плеч: висит поверх халата, не уже, чем на плечах
+            e = extents(z, True) or prev
+            se = rings[-1][1]
+            ext = (min(e[0] - 0.035, se[0]), max(e[1] + 0.035, se[1]), min(e[2] - 0.018, se[2] + 0.003), max(e[3] + 0.022, se[3] - 0.004))   # поверх рук и халата, с отступом
+        if z >= ear_z: hext = ext
+        prev = ext; rings.append((z, ext))
+    # размеры по высоте сглажены: ткань не повторяет каждую выпуклость фигуры (иначе — горизонтальные «ступени»)
+    for _ in range(6):
+        sm = [r for r in rings]
+        for k in range(1, len(rings) - 1):
+            if rings[k][0] < ear_z:
+                sm[k] = (rings[k][0], tuple((a + 2 * b + c) / 4 for a, b, c in zip(rings[k - 1][1], rings[k][1], rings[k + 1][1])))
+        rings = sm
+    bm_ = bmesh.new(); grid = []
+    zc, hz = (brow_z + chin_z) / 2, (brow_z - chin_z) / 2
+    for k, (z, (x0, x1, y0, y1)) in enumerate(rings):
+        cxk, cyk = (x0 + x1) / 2, (y0 + y1) / 2; ax, ay = (x1 - x0) / 2, (y1 - y0) / 2
+        nexp = 2.0                                                        # мягкий овал, без углов на плечах
+        tf = max(0.0, min(1.0, (chin_z - 0.01 - z) / 0.16))                # складки — от подбородка вниз
+        row = []
+        for i in range(NA):
+            a = 2 * math.pi * i / NA - math.pi / 2                         # i=0 — спереди (лицо смотрит в −Y)
+            c, s_ = math.cos(a), math.sin(a)
+            px = math.copysign(abs(c) ** (2 / nexp), c); py = math.copysign(abs(s_) ** (2 / nexp), s_)
+            # складки неровные, как у настоящей ткани: две волны разной частоты, глубина растёт книзу
+            dg_ = (chin_z - z) * 16                                          # складки идут наискосок от головы к плечам
+            fold = 1 + tf * (0.065 * (0.5 + 0.5 * math.sin(a * 7 + 0.7 + dg_)) ** 1.5 + 0.04 * (0.5 + 0.5 * math.sin(a * 13 + 2.1 - dg_ * 0.6)) ** 2) * (0.7 + 0.3 * math.sin(a * 3 + 1.3))
+            hem = 0.012 * math.sin(a * 7 + 0.7) * (1.0 if k == len(rings) - 1 else 0.0)        # нижний край волнистый
+            row.append(bm_.verts.new((cxk + ax * px * fold, cyk + ay * py * fold, z + hem)))
+        grid.append(row)
+    def torso_half(z):                                                    # полуширина туловища (без рук) на высоте z
+        pts = [p for p in allp if abs(p.z - z) < 0.012 and abs(p.x - cx) < 0.19]
+        return max(abs(p.x - cx) for p in pts) if pts else 0.15
+    TH = {}
+    def side_cut(quad):                                                   # ниже плеч по бокам — руки: там ткани нет
+        zq = min(v.co.z for v in quad)
+        if zq > sh_z - 0.05: return False
+        key = round(zq, 2)
+        if key not in TH: TH[key] = torso_half(zq)
+        return min(abs(v.co.x - cx) for v in quad) > TH[key] + 0.012
+    def hem_z(co):                                                        # высота нижнего края по направлению вокруг тела
+        dxy = Vector((co.x - cx, co.y - cy, 0)); r_ = dxy.length or 1.0
+        cf = -(co.y - cy) / r_                                            # 1 — спереди, −1 — сзади
+        return sh_z - 0.13 - (0.11 * cf if cf > 0 else 0.17 * -cf)        # спереди посередине ниже, по бокам короче, сзади длиннее
+    def in_face(v):                                                       # окно для лица — овал спереди
+        q = v.co
+        return q.y < cy and chin_z < q.z < brow_z and ((q.x - cx) / (rx * 0.72)) ** 2 + ((q.z - zc) / hz) ** 2 < 1.0
+    for k in range(len(grid) - 1):
+        for i in range(NA):
+            j = (i + 1) % NA; quad = (grid[k][i], grid[k][j], grid[k + 1][j], grid[k + 1][i])
+            if sum(in_face(v) for v in quad) >= 2: continue
+            if min(v.co.z for v in quad) < hem_z(quad[0].co): continue      # нижний край: спереди полукругом, сзади длиннее
+            bm_.faces.new(quad)
+    top = bm_.verts.new((cx, cy + 0.005, head_top + 0.01))
+    for i in range(NA): bm_.faces.new((grid[0][i], grid[0][(i + 1) % NA], top))
+    bmesh.ops.delete(bm_, geom=[v for v in bm_.verts if not v.link_faces], context="VERTS")
+    bmesh.ops.recalc_face_normals(bm_, faces=bm_.faces)
+    for v in bm_.verts:                                                   # нижний край — плавная линия, без ступенек колец
+        if v.is_boundary and v.co.z < sh_z: v.co.z = hem_z(v.co) + 0.006 * math.sin(math.atan2(v.co.y - cy, v.co.x - cx) * 7)
+    bnd = [v for v in bm_.verts if v.is_boundary and v.co.z > chin_z - 0.02]
+    for _ in range(10): bmesh.ops.smooth_vert(bm_, verts=bnd, factor=0.5, use_axis_x=True, use_axis_y=True, use_axis_z=True)   # ровный овал у лица
+    me = bpy.data.meshes.new("scarf"); bm_.to_mesh(me); bm_.free()
+    cp = bpy.data.objects.new("scarf", me); bpy.context.collection.objects.link(cp); me.materials.append(SC)
+    for p_ in me.polygons: p_.use_smooth = True
+    # (симуляция ткани проверена: тонкая оболочка халата пропускает ткань, она проваливается или сбивается комом —
+    #  поэтому форма строится, а не симулируется)
+    sim = me
+    # Веса костей: платок двигается так же, как халат под ним — ниже подбородка веса берутся от ближайших точек халата
+    # (все кости, включая руки) и сглаживаются по поверхности платка; голова и лицо — к голове. Тогда при любом движении
+    # платок и халат смещаются одинаково и не проходят друг сквозь друга (раньше рукав резал край платка при махе руки).
+    from mathutils import kdtree
+    for g in list(cp.vertex_groups): cp.vertex_groups.remove(g)
+    kgi = {g.index: g.name for g in kim.vertex_groups}
+    kd = kdtree.KDTree(len(kimp))
+    for i, co in enumerate(kimp): kd.insert(co, i)
+    kd.balance()
+    W = []
+    for v in sim.vertices:
+        q = cp.matrix_world @ v.co
+        acc = {}
+        if q.z > chin_z + 0.01: acc = {"head": 1.0}
+        else:
+            for co, i, d in kd.find_n(q, 10):
+                if i >= len(kim.data.vertices): continue
+                for g in kim.data.vertices[i].groups:
+                    n = kgi.get(g.group)
+                    if n and not n.startswith(("Delete", "helper", "joint")): acc[n] = acc.get(n, 0.0) + g.weight / (d + 0.02)
+            blend = max(0.0, min(1.0, (q.z - (chin_z - 0.07)) / 0.08))        # от подбородка к шее — плавно с головой
+            tot = sum(acc.values()) or 1.0
+            acc = {n: w / tot * (1 - blend) for n, w in acc.items()}
+            if blend > 0: acc["head"] = acc.get("head", 0) + blend
+        W.append(acc)
+    # сглаживание весов по соседям (без рывков и «крыльев»)
+    nbr = [[] for _ in sim.vertices]
+    for e in sim.edges: a_, b_ = e.vertices; nbr[a_].append(b_); nbr[b_].append(a_)
+    for _ in range(8):
+        W2 = []
+        for i, w in enumerate(W):
+            if (cp.matrix_world @ sim.vertices[i].co).z > chin_z + 0.01 or not nbr[i]: W2.append(w); continue
+            acc = {n: x * 0.5 for n, x in w.items()}
+            for j in nbr[i]:
+                for n, x in W[j].items(): acc[n] = acc.get(n, 0) + x * 0.5 / len(nbr[i])
+            W2.append(acc)
+        W = W2
+    vg = {}
+    for i, w in enumerate(W):
+        tot = sum(w.values()) or 1.0
+        for n, x in w.items():
+            if x / tot < 0.01: continue
+            if n not in vg: vg[n] = cp.vertex_groups.new(name=n)
+            vg[n].add([i], x / tot, "REPLACE")
+    cp.parent = rig; arm_ = cp.modifiers.new("arm", "ARMATURE"); arm_.object = rig
+    sol = cp.modifiers.new("thick", "SOLIDIFY"); sol.thickness = 0.004; sol.offset = 1.0
+    while cp.modifiers[0].name != "thick": cp.modifiers.move(cp.modifiers.find("thick"), 0)
+    # Под платком халат и рубаха не видны — убираем их участки, закрытые платком с запасом 4 см от его края:
+    # иначе при ходьбе плечи и спина халата проходили сквозь ткань платка. Рукава (веса рук) не трогаем.
+    RZ = [r_[0] for r_ in rings]
+    def ring_at(z):                                                       # эллипс накидки на высоте z
+        k = min(range(len(RZ)), key=lambda i: abs(RZ[i] - z)); return rings[k][1]
+    def hidden_under(co, groups_of):
+        # всё, что внутри накидки глубже 3 см от её края (по её форме), — и туловище, и верх рукавов: платок двигается
+        # вместе с халатом, поэтому скрытое остаётся под тканью и не прокалывает её при движении рук
+        if not (hem_z(co) + 0.03 < co.z < ear_z): return False
+        x0, x1, y0, y1 = ring_at(co.z)
+        ax_, ay_ = (x1 - x0) / 2 - 0.03, (y1 - y0) / 2 - 0.03
+        if ax_ <= 0 or ay_ <= 0: return False
+        return ((co.x - (x0 + x1) / 2) / ax_) ** 2 + ((co.y - (y0 + y1) / 2) / ay_) ** 2 < 1.0
+    for ob in [kim] + [o for o in bpy.data.objects if o.name.startswith("undershirt")]:
+        gi_ = {g.index: g.name for g in ob.vertex_groups}
+        bmh = bmesh.new(); bmh.from_mesh(ob.data); dl = bmh.verts.layers.deform.active
+        gone = [v for v in bmh.verts if hidden_under(ob.matrix_world @ v.co, {gi_.get(k, ""): w for k, w in (v[dl].items() if dl else [])})]
+        bmesh.ops.delete(bmh, geom=gone, context="VERTS"); bmh.to_mesh(ob.data); bmh.free()
+        print("HIDDEN under scarf", ob.name, len(gone))
 if covered and hair:
     # Готовая причёска MakeHuman — полупрозрачные пряди: под убором её сжатые края рвались на чёрные клочья.
     # Вместо неё — коротко стриженный край волос: затылок и виски под убором (уши и лицо не трогаем).
     old = bpy.data.materials.get("hair")
     if old: old.name = "hair_mh"                                       # материал прядей с прозрачностью больше не нужен
-    HC = flat("hair", (0.55, 0.55, 0.53) if C.get("grey") else (0.06, 0.05, 0.04), 0.8)   # имя «hair» — его цвет задаёт палитра в игре
+    HC = flat("hair", (0.24, 0.24, 0.23) if C.get("grey") else (0.06, 0.05, 0.04), 0.8)   # седина — серая, не белое пятно   # имя «hair» — его цвет задаёт палитра в игре
     bpy.data.objects.remove(hair, do_unlink=True); hair = None
     for o in bpy.data.objects:                                         # коса из-под шлема и петли кос — тем же цветом волос
         if o.type == "MESH":
@@ -482,15 +678,11 @@ if covered and hair:
         if p.z > band_z + 0.004: return False                                     # под убором не видно
         dx = abs(p.x - cx)
         if dx > ear_x and eye.z - 0.065 < p.z < eye.z + 0.03 and cy - 0.035 < p.y < cy + 0.05: return False   # ухо
-        nape = p.y > cy + 0.01 and p.z > eye.z - 0.095                              # затылок до шеи
-        temple = dx > rx * 0.7 and p.y > cy - ry * 0.45 and p.z > eye.z - 0.02     # виски над ушами
+        nape = p.y > cy + 0.035 and p.z > eye.z - 0.095                             # затылок до шеи (за ухом не торчит пластиной)
+        temple = dx > rx * 0.7 and p.y > cy - ry * 0.45 and p.z > eye.z + 0.005    # виски над ушами
         return nape or temple
-    hc = skin_patch("hair_crop", crop, 0.0025, HC)
-    bm = bmesh.new(); bm.from_mesh(hc.data)                            # ровный край стрижки, без «зубцов»
-    bnd = [v for v in bm.verts if v.is_boundary]
-    for _ in range(10): bmesh.ops.smooth_vert(bm, verts=bnd, factor=0.6, use_axis_x=True, use_axis_y=True, use_axis_z=True)
-    bm.to_mesh(hc.data); bm.free()
-    for p_ in hc.data.polygons: p_.use_smooth = True
+    # Стриженый край волос отдельной оболочкой читался как пластина за ухом. Мужчины Средней Азии под чалмой
+    # и шапкой обычно брили голову — под убором оставляем бритый затылок (crop и HC — только для косы/петель)
 if H in ("helmet", "mongol_helm"):
     # уши под бармицей и назатыльником: кольчуга их закрывает, иначе ухо выходило за край
     # координаты — итоговой формы тела (после подгонки MakeHuman под возраст и комплекцию), маски на время выключены

@@ -526,7 +526,7 @@ const _rq = new THREE.Quaternion(), _rv = new THREE.Vector3(), _pq = new THREE.Q
 // на реальном теле в широком кафтане те же углы выглядят как руки, разведённые в стороны.
 // После анимации приводим плечо к телу — только в боковой плоскости, жесты вперёд не трогаем.
 const _ad = { a: new THREE.Vector3(), b: new THREE.Vector3(), c: new THREE.Vector3(), o: new THREE.Vector3(), k: new THREE.Vector3(),
-  q: new THREE.Quaternion(), pq: new THREE.Quaternion(), down: new THREE.Vector3(0, -1, 0) };
+  q: new THREE.Quaternion(), pq: new THREE.Quaternion(), down: new THREE.Vector3(0, -1, 0), f: new THREE.Vector3() };
 function adductArms(inst) {
   if (!inst.arms) {
     const B = (n) => inst.rtMesh.skeleton.bones.find((b) => b.name === n);
@@ -549,6 +549,19 @@ function adductArms(inst) {
     ua.parent.getWorldQuaternion(_ad.pq);
     // локально: q' = P⁻¹ · R · P · q
     ua.quaternion.premultiply(_ad.pq).premultiply(_ad.q).premultiply(_ad.pq.invert());
+  }
+  if (inst.swingDamp) {                                     // мах рук вперёд-назад — тише (женщины в платке)
+    inst.wrapper.getWorldDirection(_ad.f); _ad.f.y = 0; _ad.f.normalize();
+    for (const [ua, la] of inst.arms) {
+      ua.updateWorldMatrix(true, false); la.updateWorldMatrix(false, false);
+      const a = _ad.a.setFromMatrixPosition(ua.matrixWorld), b = _ad.b.setFromMatrixPosition(la.matrixWorld);
+      const d = b.sub(a).normalize();
+      const th = Math.atan2(d.dot(_ad.f), -d.y);           // угол маха от вертикали вперёд (+) или назад (−)
+      _ad.k.crossVectors(_ad.f, _ad.down).normalize();
+      _ad.q.setFromAxisAngle(_ad.k, th * inst.swingDamp);      // поворот вокруг f×вниз на +θ возвращает руку к вертикали
+      ua.parent.getWorldQuaternion(_ad.pq);
+      ua.quaternion.premultiply(_ad.pq).premultiply(_ad.q).premultiply(_ad.pq.invert());
+    }
   }
 }
 
@@ -781,7 +794,9 @@ export async function buildCast(story, group) {
       if (spec.spots?.[i]) { [ox, oz] = spec.spots[i]; }   // заданные места (у прилавка — в ряд, не в кучу)
       else if (spec.scatter) { const a = r() * 6.283, d = Math.sqrt(r()) * spec.scatter; ox = Math.cos(a) * d; oz = Math.sin(a) * d; }
       else { ox = (c - (cols - 1) / 2) * sp + (r() - 0.5) * (spec.jitter ?? 0.5); oz = (row - (rows - 1) / 2) * sp + (r() - 0.5) * (spec.jitter ?? 0.5); }
-      const inst = { idx: i, off: [ox, oz], tOff: i * (spec.stagger || 0) + r() * (spec.lag ?? 0.4), yaw: spec.yaw ?? 0, curYaw: spec.yaw ?? 0, skip: 0 };
+      const inst = { idx: i, off: [ox, oz], tOff: i * (spec.stagger || 0) + r() * (spec.lag ?? 0.4), yaw: spec.yaw ?? 0, curYaw: spec.yaw ?? 0, skip: 0,
+        // женщины в длинном платке идут, не размахивая руками: мах вперёд-назад уменьшаем (иначе рукав выходил из-под платка)
+        swingDamp: /^citizen_f/.test(spec.model || '') ? 0.7 : 0 };
       if (spec.kind === 'character') {
         const obj = cloneSkinned(src.scene); dropDoubleBrows(obj); shareSkeletons(obj);
         if (RETARGET.has(spec.model)) { inst.rtModel = spec.model; inst.rtSrcScene = src.scene; obj.traverse((o) => { if (!inst.rtMesh && o.isSkinnedMesh) inst.rtMesh = o; }); }
