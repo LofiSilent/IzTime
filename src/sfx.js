@@ -97,8 +97,8 @@ function frame(camera, vol, playing, duck) {
     Ls.forwardX.setTargetAtTime(_f.x, now, 0.05); Ls.forwardY.setTargetAtTime(_f.y, now, 0.05); Ls.forwardZ.setTargetAtTime(_f.z, now, 0.05);
     Ls.upX.value = e[4]; Ls.upY.value = e[5]; Ls.upZ.value = e[6];
   } else { Ls.setPosition(p.x, p.y, p.z); Ls.setOrientation(_f.x, _f.y, _f.z, e[4], e[5], e[6]); }
-  // под голосом рассказчика сцена тише, на паузе — совсем тихо
-  master.gain.setTargetAtTime(vol * (playing ? (duck ? 0.5 : 1) : 0.15), now, 0.25);
+  // под голосом рассказчика сцена тише, на паузе — тишина
+  master.gain.setTargetAtTime(playing ? vol * (duck ? 0.5 : 1) : 0, now, 0.12);
   for (const [k, L] of loops) {
     if (!L.seen) { fadeOut(L); loops.delete(k); }
     else L.seen = false;

@@ -11,6 +11,8 @@ import { createVolleys } from './volley.js';
 import { createLadders } from './assault.js';
 import { createSite, buildTerrain } from './terrain.js';
 import { createOasis, plantCityTrees } from './oasis.js';
+import { splitTiles } from './tiles.js';
+import { chunkCity } from './chunks.js';
 // обожжённая неглазурованная глина (хумы Отрара — красно-бурые), солома, мешковина, дыни
 const RECOLOR = { terracotta: 0x9a5c3c, pot: 0x9a5c3c, sheaf: 0xb08f4a, sackcloth: 0x9f8960, melon: 0xbfa95a };
 import { createChatter } from './chatter.js';
@@ -246,10 +248,10 @@ function applyCamera(time) {
 // ---------- загрузка истории ----------
 // ---------- экран загрузки: честный процент по скачанным байтам, этапы, факты ----------
 let cancelLoading = null;
-function startLoading(story) {
+function startLoading(story, at = 0) {
   cancelLoading?.();
   const el = $('loading'); el.classList.remove('hidden');
-  const urls = storyAssets(story);
+  const urls = storyAssets(story, at);
   urls.forEach((u) => loadGLB(u).catch(() => {}));
   const facts = tr('facts');
   let fi = Math.floor(Math.random() * facts.length);
@@ -291,7 +293,7 @@ function startLoading(story) {
   };
 }
 
-async function loadStory(id) {
+async function loadStory(id, at = 0) {
   const token = (loadStory.token = (loadStory.token || 0) + 1);
   if (current) { scene.remove(current.group); markersEl.innerHTML = ''; current.nature?.dispose(); current.chatter?.reset(); }
   current = null;
@@ -300,7 +302,7 @@ async function loadStory(id) {
   document.querySelectorAll('#story-tabs button').forEach((b) => b.classList.toggle('active', b.dataset.id === id));
   updateContentNote();
   $('draft-note').textContent = storyText(story.id, 'draft') || story.draftNote || '';
-  const loader = startLoading(story);
+  const loader = startLoading(story, at);
   closeCard();
   setPlaying(false);
 
@@ -352,7 +354,27 @@ async function loadStory(id) {
     g.rotation.x = -Math.PI / 2; g.receiveShadow = true; group.add(g);
   }
 
-  const cast = await buildCast(story, group);
+  // город — участками: вне кадра не рисуется, мелочь вдали скрывается (src/chunks.js)
+  const cityChunks = story.cityRoot ? chunkCity(story.cityRoot) : null;
+  // персонажи, нужные позже, догружаются в фоне: их шейдеры и текстуры готовим так же, как при загрузке
+  const warmLate = async (a) => {
+    if (token !== loadStory.token) return;
+    const hidden = [], texs = new Set();
+    for (const i of a.instances) i.wrapper.traverse((o) => {
+      if (!o.visible) { hidden.push(o); o.visible = true; }
+      if (o.isMesh) for (const m of [].concat(o.material)) for (const k of ['map', 'normalMap', 'roughnessMap', 'bumpMap', 'emissiveMap', 'aoMap', 'alphaMap']) if (m?.[k]) texs.add(m[k]);
+    });
+    const holder = new THREE.Group(); holder.children = a.instances.map((i) => i.wrapper);   // без смены родителя
+    const prevRT = renderer.getRenderTarget();
+    renderer.setRenderTarget(world.composer.readBuffer);
+    let p = null; try { p = renderer.compileAsync(holder, camera, scene); } catch (e) { /* досчитается при показе */ }
+    renderer.setRenderTarget(prevRT);
+    for (const i of a.instances) i.wrapper.traverse((o) => { if (o.isSkinnedMesh && !o.skeleton.boneTexture) o.skeleton.computeBoneTexture(); });
+    for (const o of hidden) o.visible = false;
+    await p?.catch(() => {});
+    for (const tx of texs) { renderer.initTexture(tx); await new Promise((r) => setTimeout(r, 0)); }
+  };
+  const cast = await buildCast(story, group, { startT: at, onLate: warmLate });
   if (token !== loadStory.token) return;
   // анимации и шейдеры готовим заранее — иначе при появлении новых персонажей картинка замирала
   sub(tr('loadingPrep') || '…');
@@ -412,8 +434,10 @@ async function loadStory(id) {
   const natOpts = story.nature ? { ...story.nature, quality: castQuality } : null;
   if (natOpts && oasis) { const ko = natOpts.keepOut || (() => false); natOpts.keepOut = (x, z) => ko(x, z) || oasis.noGrass(x, z); }
   const nature = natOpts && story.groundAt ? createNature(group, story.groundAt, natOpts) : null;
+  // неподвижные посадки — квадратами местности: вне кадра и вне области теней не рисуются (src/tiles.js)
+  splitTiles(group);
   loadStory.pending = null;   // загрузка завершена: эта сцена — текущая
-  current = { story, group, cast, director: new Director(story.camera), markers, nature, volley: story.volleys ? createVolleys(group, story.volleys, (n, x, y, z) => sfx.play(n, x, y, z, n === 'bow' ? 0.5 : 0.8, 1, 6)) : null, ladders: createLadders(group, story.ladders),
+  current = { story, group, cast, cityChunks, director: new Director(story.camera), markers, nature, volley: story.volleys ? createVolleys(group, story.volleys, (n, x, y, z) => sfx.play(n, x, y, z, n === 'bow' ? 0.5 : 0.8, 1, 6)) : null, ladders: createLadders(group, story.ladders),
     chatter: story.chatter ? createChatter(story, cast, $('bubbles'), camera, viewport, scene) : null,
     works: story.worksites ? createWorksites(group, story.worksites, story.groundAt) : null, terrain: group.getObjectByName('steppe') };
   current.checks = createChecks(story, { stage: $('stage'), lang: getLang, pause: () => setPlaying(false), resume: () => setPlaying(true),
@@ -425,6 +449,7 @@ async function loadStory(id) {
   await loader.finish();
   if (token !== loadStory.token) return;
   setPlaying(true);
+  setTimeout(() => { if (token === loadStory.token) cast.startLate?.(); }, 1200);   // остальные персонажи — уже во время показа
 }
 
 let seeking = false;
@@ -1013,6 +1038,7 @@ function tick(dt, force = false) {
   const snap = reach > 120 ? 24 : 8;
   world.setTimeOfDay(s.tod, t, [Math.round(lk.x / snap) * snap, 0, Math.round(lk.z / snap) * snap], reach);
   current.cast.update(t, dt * speed, camera);
+  if (current.cityChunks) { camera.getWorldPosition(camWorld); current.cityChunks.update(camera, renderer.domElement.height, current.story.groundAt?.(camWorld.x, camWorld.z) ?? 0); }
   camera.getWorldPosition(camWorld);
   fx.update(force ? 0 : dt * speed, t, camWorld, current.cast.movers, world.state);
   findGame.update();
@@ -1052,7 +1078,7 @@ function frame() {
     world.updateClouds(dt);
     // атмосфера: тише на паузе и при выключенной озвучке, гул — в сценах с дрожью камеры
     let tension = 0; for (const [a, b] of current.story.shake || []) if (t > a && t < b) tension = Math.min(1, (t - a) / 3, (b - t) / 3);
-    ambience.update(inPlayer() && voice.on ? voice.vol * (playing ? 1 : 0.35) : 0, world.state.night, tension, clockTime, playing);
+    ambience.update(inPlayer() && voice.on && playing ? voice.vol : 0, world.state.night, tension, clockTime, playing);   // на паузе — тишина
     // звуки сцены: слушатель — камера; под голосом рассказчика тише
     sfx.frame(camera, inPlayer() && voice.on ? voice.vol : 0, playing && inPlayer(), !!(voice.audio && !voice.audio.paused && !voice.audio.ended));
     // боевые барабаны издали, пока идёт штурм (сцены с дрожью камеры)
@@ -1137,7 +1163,7 @@ function openStory(id, at) {
 async function showPlayer(id, at) {
   app.className = 'mode-player';
   world.resize(); wake();
-  if (current?.story.id !== id) await loadStory(id); else setPlaying(true);
+  if (current?.story.id !== id) await loadStory(id, at || 0); else setPlaying(true);
   if (at > 0 && current?.story.id === id) { seek(at); setPlaying(true); }
   renderTabs(); updateContentNote();
 }

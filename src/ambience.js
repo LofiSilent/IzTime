@@ -59,7 +59,7 @@ export function createAmbience() {
       if (tension > 0.3 && step % 2 === 0) pluck(73.42, nextNote, 0.2);   // низкий удар в такт
       nextNote += beat; step++;
     }
-    master.gain.setTargetAtTime(level * 0.5, now, 0.4);
+    master.gain.setTargetAtTime(level * 0.5, now, level > 0 ? 0.4 : 0.12);   // на паузе гаснет быстро
     windFilter.frequency.setTargetAtTime(380 + Math.sin(time * 0.23) * 160 + Math.sin(time * 0.71) * 60, now, 0.5);
     wind.gain.setTargetAtTime(0.38 + Math.sin(time * 0.31) * 0.14, now, 0.5);
     fire.gain.setTargetAtTime(night * (0.05 + Math.random() * 0.06), now, 0.05);

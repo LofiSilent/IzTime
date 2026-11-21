@@ -171,7 +171,7 @@ export function createNature(scene, groundAt, opts = {}) {
       mesh.setColorAt(c, col.setHex(pal[c % pal.length]).multiplyScalar(rand(0.85, 1.1)));
       c++;
     }
-    mesh.count = c; mesh.castShadow = true; mesh.receiveShadow = true; group.add(mesh);
+    mesh.count = c; mesh.castShadow = true; mesh.receiveShadow = true; mesh.userData.tile = 200; group.add(mesh);   // на квадраты: src/tiles.js
   };
   const shrubs = new THREE.InstancedMesh(wormwoodGeometry(), windMaterial(0xffffff, 0.05, uniforms, true), 2600);
   scatter(shrubs, 2600, 18, 1100, [0xa8ad8c, 0x9aa085, 0xb4b493, 0x8f9878, 0xa5a27f], 0.7, 1.5);
@@ -196,7 +196,7 @@ export function createNature(scene, groundAt, opts = {}) {
     grass.setColorAt(n, col.setHex(gpal[n % gpal.length]).multiplyScalar(rand(0.85, 1.12)));
     n++;
   }
-  grass.count = n; grass.receiveShadow = true;
+  grass.count = n; grass.receiveShadow = true; grass.userData.tile = 200;
   group.add(grass);
 
   // --- камни по степи ---
@@ -212,7 +212,7 @@ export function createNature(scene, groundAt, opts = {}) {
     pv.set(x, groundAt(x, z) - 0.08 * s, z); q.setFromEuler(new THREE.Euler(rand(-0.3, 0.3), Math.random() * 6.28, rand(-0.3, 0.3))); sc.set(s * rand(0.8, 1.4), s, s * rand(0.8, 1.3));
     rocks.setMatrixAt(n, m4.compose(pv, q, sc)); rocks.setColorAt(n, col.setHex([0xb8ad96, 0xa89f8a, 0xc2b59a, 0x9c9384][n % 4]).multiplyScalar(rand(0.85, 1.1))); n++;
   }
-  rocks.count = n; rocks.castShadow = true; rocks.receiveShadow = true; group.add(rocks);
+  rocks.count = n; rocks.castShadow = true; rocks.receiveShadow = true; rocks.userData.tile = 200; group.add(rocks);
 
   // --- горизонт: хребет Каратау на северо-востоке (от Отрара его видно в ясную погоду) и тугаи вдоль реки на западе ---
   // Расстояние и высоты условные: настоящие горы в 60–80 км, здесь — силуэт на краю видимой степи.
@@ -273,7 +273,7 @@ export function createNature(scene, groundAt, opts = {}) {
       crown.setColorAt(c, col.setHex([0xd8e0c8, 0xc8d2b8, 0xe6e8d0, 0xd0d6c0][c % 4]).multiplyScalar(rand(0.85, 1.05))); c++;
     }
     wood.count = crown.count = c;
-    for (const m of [wood, crown]) { m.castShadow = false; m.receiveShadow = true; group.add(m); }
+    for (const m of [wood, crown]) { m.castShadow = false; m.receiveShadow = true; m.userData.tile = 200; group.add(m); }
   }
 
   // --- трава, ковыль и полынь вокруг зрителя: два пояса ---
@@ -282,7 +282,11 @@ export function createNature(scene, groundAt, opts = {}) {
   // Раньше густая трава кончалась резким кругом в 42 м, а за ним — голая земля: «прогружалась только часть».
   const NEAR_R = 85, MID_R = 260;
   const L = opts.quality?.lite ? 0.33 : 1;
-  const mk = (geo, mat, n, shadow) => { const m = new THREE.InstancedMesh(geo, mat, n); m.receiveShadow = true; m.castShadow = shadow; m.frustumCulled = false; m.count = 0; group.add(m); return m; };
+  // Слой — группа из частей: круг SEC_IN м вокруг точки пересчёта и SEC секторов кольца за ним. Каждая часть —
+  // свой InstancedMesh со своей ограничивающей сферой: сектор за спиной камеры видеокарта не рисует
+  // (раньше слой был одним мешем на всё кольцо и рисовался целиком, около 3 млн треугольников).
+  const SEC = 8, SEC_IN = 15;
+  const mk = (geo, mat, n, shadow) => { const m = new THREE.Group(); m.userData = { geo, mat, shadow, max: n, parts: [] }; group.add(m); return m; };
   const nearTuft = mk(grassGeometry(true), windMaterial(0xffffff, 0.26, uniforms, true), Math.floor(30000 * L), false);
   const nearWorm = mk(wormwoodGeometry(), windMaterial(0xffffff, 0.05, uniforms, true), Math.floor(2600 * L), true);
   const nearPlume = mk(plumeGeometry(), windMaterial(0xc9bfa4, 0.42, uniforms, true), Math.floor(2500 * L), false);   // метёлки ковыля к осени облетают — их мало
@@ -303,7 +307,7 @@ export function createNature(scene, groundAt, opts = {}) {
   // целиком, когда готов: при движении камеры не бывает ни рывка, ни недорисованных кусков.
   // Растения в кольце [r0, r1] вокруг (cx, cz); вероятность падает к краям кольца — края не видно.
   function* layGen(mesh, cx, cz, r0, r1, fade, cell, seed, pal, sMin, sMax, out) {
-    let c = 0, n = 0; const max = mesh.instanceMatrix.count;
+    let c = 0, n = 0; const max = mesh.userData.max;
     const r = Math.ceil(r1 / cell), i0 = Math.floor(cx / cell), j0 = Math.floor(cz / cell);
     for (let di = -r; di <= r && c < max; di++) for (let dj = -r; dj <= r && c < max; dj++) {
       if (++n % 1500 === 0) yield;
@@ -324,17 +328,46 @@ export function createNature(scene, groundAt, opts = {}) {
     out.count = c;
   }
   const staging = new Map();
-  const stage = (mesh) => { let o = staging.get(mesh); if (!o) { o = { mat: new Float32Array(mesh.instanceMatrix.count * 16), col: new Float32Array(mesh.instanceMatrix.count * 3), count: 0 }; staging.set(mesh, o); } return o; };
-  const apply = (mesh) => {
-    const o = staging.get(mesh);
-    if (!mesh.instanceColor) mesh.setColorAt(0, col.setHex(0xffffff));
-    mesh.instanceMatrix.array.set(o.mat.subarray(0, o.count * 16)); mesh.instanceColor.array.set(o.col.subarray(0, o.count * 3));
-    mesh.count = o.count; mesh.instanceMatrix.needsUpdate = true; mesh.instanceColor.needsUpdate = true;
+  const stage = (mesh) => { let o = staging.get(mesh); if (!o) { const N = mesh.userData.max; o = { mat: new Float32Array(N * 16), col: new Float32Array(N * 3), count: 0, part: new Uint8Array(N) }; staging.set(mesh, o); } return o; };
+  const sizes = new Int32Array(SEC + 1), fills = new Int32Array(SEC + 1);
+  const lo = Array.from({ length: SEC + 1 }, () => new THREE.Vector3()), hi = Array.from({ length: SEC + 1 }, () => new THREE.Vector3());
+  // готовые растения раскладываются по частям слоя (круг и секторы вокруг точки пересчёта cx, cz)
+  const apply = (mesh, cx, cz) => {
+    const o = staging.get(mesh), U = mesh.userData, M = o.mat;
+    sizes.fill(0);
+    for (let k = 0; k <= SEC; k++) { lo[k].set(Infinity, Infinity, Infinity); hi[k].set(-Infinity, -Infinity, -Infinity); }
+    for (let i = 0; i < o.count; i++) {
+      const x = M[i * 16 + 12], y = M[i * 16 + 13], z = M[i * 16 + 14], dx = x - cx, dz = z - cz;
+      const k = dx * dx + dz * dz < SEC_IN * SEC_IN ? 0 : 1 + (Math.floor((Math.atan2(dz, dx) + Math.PI) / (2 * Math.PI) * SEC) % SEC);
+      o.part[i] = k; sizes[k]++;
+      const a = lo[k], b = hi[k]; if (x < a.x) a.x = x; if (y < a.y) a.y = y; if (z < a.z) a.z = z; if (x > b.x) b.x = x; if (y > b.y) b.y = y; if (z > b.z) b.z = z;
+    }
+    for (let k = 0; k <= SEC; k++) {
+      let p = U.parts[k];
+      if (!p || p.instanceMatrix.count < sizes[k]) {   // мало места — часть пересоздаётся с запасом
+        if (p) { mesh.remove(p); p.dispose(); }
+        p = U.parts[k] = new THREE.InstancedMesh(U.geo, U.mat, Math.min(U.max, Math.ceil(Math.max(64, sizes[k]) * 1.4)));
+        p.receiveShadow = true; p.castShadow = U.shadow; p.setColorAt(0, col.setHex(0xffffff)); mesh.add(p);
+      }
+      p.count = sizes[k];
+      if (sizes[k]) {
+        // сфера по растениям части плюс запас на высоту и размах куста
+        const c = lo[k].clone().add(hi[k]).multiplyScalar(0.5);
+        p.boundingSphere = new THREE.Sphere(c, c.distanceTo(hi[k]) + 2.5);
+      }
+    }
+    fills.fill(0);
+    for (let i = 0; i < o.count; i++) {
+      const k = o.part[i], p = U.parts[k], j = fills[k]++;
+      p.instanceMatrix.array.set(M.subarray(i * 16, i * 16 + 16), j * 16);
+      p.instanceColor.array.set(o.col.subarray(i * 3, i * 3 + 3), j * 3);
+    }
+    for (const p of U.parts) { p.instanceMatrix.needsUpdate = true; p.instanceColor.needsUpdate = true; }
   };
   // задание: все слои пояса считаются по кусочкам и применяются разом
   function* job(layers) {
     for (const l of layers) yield* layGen(...l, stage(l[0]));
-    for (const l of layers) apply(l[0]);
+    for (const l of layers) apply(l[0], l[1], l[2]);
   }
   let nearAt = null, midAt = null, nearJob = null, midJob = null;
   const nearLayers = (cx, cz) => { const k = Math.sqrt(L); return [

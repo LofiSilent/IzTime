@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { clone as cloneSkinned, retargetClip } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { makeSabre, makeBow } from './weapons.js';
@@ -13,6 +14,8 @@ import { climbState, createArrows } from './assault.js';
 const loader = new GLTFLoader();
 // модель города сжата Draco (в ~5 раз меньше); декодер лежит в public/draco
 const draco = new DRACOLoader(); draco.setDecoderPath('/draco/'); loader.setDRACOLoader(draco);
+// конь, верблюд и анимации сжаты meshopt (tools/optimize_glb.mjs): геометрия и ключевые кадры в 2–3 раза меньше
+loader.setMeshoptDecoder(MeshoptDecoder);
 const cache = new Map();
 // сколько байт каждого файла уже скачано — для честной полосы загрузки
 export const loadProgress = new Map(); // url -> { loaded, total, done }
@@ -28,14 +31,24 @@ export function loadGLB(url) {
   return cache.get(url);
 }
 // какие файлы нужны истории — чтобы качать их все сразу и показывать общий процент
-export function storyAssets(story) {
-  const urls = new Set();
+// Кто нужен сразу: виден в ближайшие полторы минуты от места старта (и его пара в схватке).
+// Остальные персонажи, конь и верблюд догружаются в фоне, пока история уже идёт.
+const NOW_AHEAD = 100;
+export function nowActors(story, t0 = 0) {
+  const all = story.actors || [], now = new Set();
+  for (const s of all) if (!s.vis || (s.vis[0] <= t0 + NOW_AHEAD && s.vis[1] >= t0 - 5)) now.add(s);
+  const byId = new Map(all.map((s) => [s.id, s]));
+  for (const m of story.melees || []) { const a = byId.get(m.a), b = byId.get(m.b); if (a && b && (now.has(a) || now.has(b))) { now.add(a); now.add(b); } }
+  return now;
+}
+export function storyAssets(story, t0 = 0) {
+  const urls = new Set(), now = nowActors(story, t0);
   if (story.env) urls.add(story.env);
   urls.add('/models/anim/UAL1_Standard.glb');
   urls.add('/models/anim/UAL2_Standard.glb');
   if (story.props?.length) urls.add('/models/props.glb');
-  for (const a of story.actors || []) if (a.kind === 'character' || a.kind === 'rider') urls.add(`/models/characters/${a.model}.glb`);
-  for (const a of story.actors || []) if (a.kind === 'character' && FAR_LOD.has(a.model)) urls.add(`/models/characters/${a.model}_lod.glb`);
+  for (const a of now) if (a.kind === 'character' || a.kind === 'rider') urls.add(`/models/characters/${a.model}.glb`);
+  for (const a of now) if (a.kind === 'character' && FAR_LOD.has(a.model)) urls.add(`/models/characters/${a.model}_lod.glb`);
   return [...urls];
 }
 
@@ -719,7 +732,7 @@ const RETARGET = new Set(['gayir', 'gayir_war', 'gayir_roof',
   // герои: Карача-хаджиб и царевичи Чагатай и Угэдэй
   'karacha', 'prince', 'chagatai', 'ogedei']);
 
-export async function buildCast(story, group) {
+export async function buildCast(story, group, { startT = 0, onLate } = {}) {
   const animGltf = await loadGLB('/models/anim/UAL1_Standard.glb');
   // вторая библиотека того же автора (Quaternius, CC0, тот же скелет): блок, серии ударов саблей, щит, отбрасывание,
   // подъём на метр (лестницы), бросок — из неё берём то, чего нет в первой
@@ -744,13 +757,18 @@ export async function buildCast(story, group) {
   const rtCache = new Map();
   let rtDummy = null;   // копия реалистичной модели вне сцены — на ней пересчитываются клипы
   // реалистичный конь (Henry S, Sketchfab, CC BY 4.0) и верблюд (eb78, Sketchfab, CC BY 4.0) — со скелетом и анимациями
-  const horseGltf = (story.actors || []).some((a) => a.kind === 'rider' || a.kind === 'horse') ? await loadGLB(HORSE.url) : null;
-  // дальний конь: та же сетка, в несколько раз меньше треугольников (кони — около миллиона треугольников в лагере)
-  if (horseGltf && !horseGltf.userData.lodDone) {
-    horseGltf.scene.traverse((o) => { if (o.isSkinnedMesh) { const l = clusterLOD(o.geometry, /hair/i.test(o.material.name) ? 18 : 30); if (l) o.geometry.userData.far = l; } });
-    horseGltf.userData.lodDone = true;
-  }
-  const camelGltf = (story.actors || []).some((a) => a.kind === 'camel') ? await loadGLB(CAMEL.url) : null;
+  // грузятся, только когда в истории впервые нужен конь или верблюд
+  let horseGltf = null, camelGltf = null;
+  const ensureHorse = async () => {
+    if (horseGltf) return;
+    horseGltf = await loadGLB(HORSE.url).catch(() => null);
+    // дальний конь: та же сетка, в несколько раз меньше треугольников (кони — около миллиона треугольников в лагере)
+    if (horseGltf && !horseGltf.userData.lodDone) {
+      horseGltf.scene.traverse((o) => { if (o.isSkinnedMesh) { const l = clusterLOD(o.geometry, /hair/i.test(o.material.name) ? 18 : 30); if (l) o.geometry.userData.far = l; } });
+      horseGltf.userData.lodDone = true;
+    }
+  };
+  const ensureCamel = async () => { if (!camelGltf) camelGltf = await loadGLB(CAMEL.url).catch(() => null); };
   // масти: оттенок поверх фотофактуры (гнедая, вороная, рыжая, буланая, серая)
   const HORSE_COATS = [0xffffff, 0x8a6a52, 0x5a4636, 0xc08a5a, 0xd8c09a, 0xb0aaa4, 0x6a5240, 0xe8dcc8];
   const propsGltf = story.props?.length ? await loadGLB('/models/props.glb') : null;
@@ -777,7 +795,10 @@ export async function buildCast(story, group) {
     if (!spec.vanish) { const c = cuts.find((t) => t >= spec.vis[1] - 0.01); if (c !== undefined && c > spec.vis[1]) spec.vis[1] = c; }
     if (spec.fade === undefined && !spec.appear && !spec.vanish) spec.fade = 0.04;   // на склейке — сразу, без «проявления»
   }
-  for (const spec of story.actors || []) {
+  const nowSet = nowActors(story, startT);
+  async function buildActor(spec, lazy = false) {
+    if (spec.kind === 'rider' || spec.kind === 'horse') await ensureHorse();
+    if (spec.kind === 'camel') await ensureCamel();
     const count = spec.count || 1;
     const cols = spec.cols || count;
     const rows = Math.ceil(count / cols);
@@ -789,6 +810,7 @@ export async function buildCast(story, group) {
     // лёгкий вариант для дальних фигур (горожане и воины)
     const lodSrc = spec.kind === 'character' && FAR_LOD.has(spec.model) ? await loadGLB(`/models/characters/${spec.model}_lod.glb`).catch(() => null) : null;
     for (let i = 0; i < count; i++) {
+      if (lazy && i % 3 === 2) await new Promise((res) => setTimeout(res, 0));   // фоновая сборка не задерживает кадры
       const row = Math.floor(i / cols), c = i % cols;
       let ox, oz;
       if (spec.spots?.[i]) { [ox, oz] = spec.spots[i]; }   // заданные места (у прилавка — в ряд, не в кучу)
@@ -877,11 +899,28 @@ export async function buildCast(story, group) {
       inst.alpha = 1; setAlpha(inst, 0);
       instances.push(inst);
     }
-    actors.push({ spec, instances });
+    return { spec, instances };
   }
+  for (const spec of story.actors || []) if (nowSet.has(spec)) actors.push(await buildActor(spec));
 
   // схватки: кто с кем в паре (см. src/melee.js) и кровь
   const actorById = new Map(actors.map((q) => [q.spec.id, q]));
+  // остальные — в фоне (main запускает это, когда сцена уже показана), по очереди появления от места старта;
+  // сцена другой истории их уже не ждёт
+  let lateStarted = false;
+  function startLate() {
+    if (lateStarted) return; lateStarted = true;
+    const order = (s) => { const a = s.vis ? s.vis[0] : 0; return a >= startT ? a - startT : 1e4 + startT - a; };
+    const late = (story.actors || []).filter((s) => !nowSet.has(s)).sort((a, b) => order(a) - order(b));
+    (async () => {
+      for (const spec of late) {
+        if (!group.parent) return;
+        const a = await buildActor(spec, true);
+        actors.push(a); if (spec.id) actorById.set(spec.id, a);
+        await onLate?.(a);
+      }
+    })().catch((e) => console.warn('late cast', e));
+  }
   const meleeBy = new Map();
   for (const m of story.melees || []) for (const [side, id, other] of [['a', m.a, m.b], ['b', m.b, m.a]]) {
     if (!meleeBy.has(id)) meleeBy.set(id, []); meleeBy.get(id).push({ m, side, other });
@@ -1594,5 +1633,5 @@ export async function buildCast(story, group) {
       if (++k % 3 === 0) { onProgress?.(k / names.size); await new Promise((r) => setTimeout(r, 0)); }
     }
   }
-  return { actors, update, movers, anchor, prewarm };
+  return { actors, update, movers, anchor, prewarm, startLate };
 }

@@ -308,7 +308,7 @@ export function createOasis(group, groundAt, { lite = false } = {}) {
   }
   for (const K of Object.values(kinds)) {
     K.w.count = K.l.count = K.n;
-    for (const m of [K.w, K.l]) { m.castShadow = !lite; m.receiveShadow = true; group.add(m); }
+    for (const m of [K.w, K.l]) { m.castShadow = !lite; m.receiveShadow = true; m.userData.tile = 150; group.add(m); }   // на квадраты: src/tiles.js
   }
 
   // где не растёт степная трава: на пашне, жнивье, всходах и бахче (кроме межевых валиков)
@@ -341,6 +341,6 @@ export function plantCityTrees(group, list, { lite = false } = {}) {
       m4.compose(pv, q, sc); w.setMatrixAt(i, m4); l.setMatrixAt(i, m4);
       l.setColorAt(i, col.setHex(TINT[Math.floor(rnd() * TINT.length)]).multiplyScalar(0.85 + rnd() * 0.2));
     });
-    for (const m of [w, l]) { m.castShadow = !lite; m.receiveShadow = true; group.add(m); }
+    for (const m of [w, l]) { m.castShadow = !lite; m.receiveShadow = true; m.userData.tile = 80; group.add(m); }
   }
 }
