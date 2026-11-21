@@ -90,7 +90,9 @@ print("RIG", rig.name if rig else None, len(rig.data.bones) if rig else 0)
 U = os.path.expanduser("~/Library/Application Support/Blender/5.2/extensions/.user/user_default/mpfb/data")
 def P(*a): return os.path.join(U, *a)
 HumanService.set_character_skin(P("skins", "middleage_asian_male", "middleage_asian_male.mhmat"), body, skin_type="GAMEENGINE")
-for typ, path in (("Eyes", P("eyes", "high-poly", "high-poly.mhclo")),
+# глаза — «low-poly» без отдельной роговицы: у «high-poly» роговица в браузере становилась непрозрачной
+# и закрывала зрачок белёсой плёнкой («слепые» глаза)
+for typ, path in (("Eyes", P("eyes", "low-poly", "low-poly.mhclo")),
                   ("Eyebrows", P("eyebrows", EYEBROWS, EYEBROWS + ".mhclo")),
                   ("Eyelashes", P("eyelashes", "eyelashes01", "eyelashes01.mhclo")),
                   *((("Hair", P("hair", HAIR, HAIR + ".mhclo")),) if HAIR != "none" else ())):
@@ -119,7 +121,7 @@ for o in bpy.data.objects:
                     tint_image(n.image, (0.22, 0.19, 0.17) if ROOF or HERO == "karacha" else (0.42, 0.36, 0.32)); print("HAIR TINT")
 # карие глаза
 for o in bpy.data.objects:
-    if o.type == "MESH" and "high-poly" in o.name:
+    if o.type == "MESH" and "low-poly" in o.name:
         for m in o.data.materials:
             for n in (m.node_tree.nodes if m and m.use_nodes else []):
                 if n.type == "TEX_IMAGE" and n.image:
@@ -253,9 +255,9 @@ if kim:
             b.inputs["Roughness"].default_value = 0.58                   # шёлк: мягкий блеск
             if "Sheen Weight" in b.inputs: b.inputs["Sheen Weight"].default_value = 0.4
 
-if kim and HERO == "karacha":
+if kim and HERO in ("karacha", "gayir"):
     # Рубрук: «тюрки запахивают халаты налево, татары — всегда направо». Халат-основа запахнут по-монгольски,
-    # поэтому у Карачи он зеркалится по X; веса левых и правых костей меняются местами, нормали разворачиваются.
+    # поэтому у тюрков — Карачи и кипчака Гайр-хана — он зеркалится по X; веса левых и правых костей меняются местами, нормали разворачиваются.
     me_k = kim.data; mw = kim.matrix_world; mwi = mw.inverted()
     def mir(co):
         p_ = mw @ co; p_.x = -p_.x; return mwi @ p_
@@ -350,10 +352,8 @@ ev.to_mesh_clear()
 eye = joint("joint-l-eye"); top = max(p.z for p in hv)
 band_z = eye.z + 0.045
 ring_pts = [p for p in hv if abs(p.z - band_z) < 0.01]
-if HERO != "gayir":   # середина между крайними точками: среднее уезжает к лицу (там больше вершин), и убор садился со сдвигом вперёд
-    cx = (max(p.x for p in ring_pts) + min(p.x for p in ring_pts)) / 2; cy = (max(p.y for p in ring_pts) + min(p.y for p in ring_pts)) / 2
-else:
-    cx = sum(p.x for p in ring_pts) / len(ring_pts); cy = sum(p.y for p in ring_pts) / len(ring_pts)
+# середина между крайними точками: среднее уезжает к лицу (там больше вершин), и убор садился со сдвигом вперёд
+cx = (max(p.x for p in ring_pts) + min(p.x for p in ring_pts)) / 2; cy = (max(p.y for p in ring_pts) + min(p.y for p in ring_pts)) / 2
 rx = max(abs(p.x - cx) for p in ring_pts) + 0.014; ry = max(abs(p.y - cy) for p in ring_pts) + 0.014
 crown_h = top - band_z + 0.085
 if HEAD in ("war", "helmet"):
@@ -490,7 +490,7 @@ elif not ROOF:
     rngh = np.random.default_rng(11)
     for v in cap.data.vertices:
         jit = 1 + (0.012 if HEAD == "warm_cap" else 0.025) * math.sin(v.co.x * 9 + 1) * math.cos(v.co.y * 7) + (0.003 if HEAD == "warm_cap" else 0.01) * rngh.standard_normal()
-        wid = 1.05 if HERO != "gayir" else 0.99     # у наклонённой назад шапки тулья чуть шире — затылок не проступает
+        wid = 1.05     # у наклонённой назад шапки тулья чуть шире — затылок не проступает
         v.co = Vector((v.co.x * rx * wid * jit, v.co.y * ry * wid * jit, v.co.z * crown_h * (1.05 if v.co.z > 0.9 else 1.0)))
     bpy.ops.object.mode_set(mode="EDIT"); bpy.ops.uv.sphere_project(); bpy.ops.object.mode_set(mode="OBJECT")
     cap.data.materials.append(FELT); bpy.ops.object.shade_smooth()
@@ -590,11 +590,11 @@ if hair and not ROOF:
             q = Vector((cx + (p.x - cx) * 0.9, cy + (p.y - cy) * 0.9, p.z)); v.co = hair.matrix_world.inverted() @ q
 # Посадка головного убора у новых героев: шапка и шлем сидят не ровным кольцом на уровне лба, а наклонены назад —
 # сзади и с боков опускаются на затылок и прикрывают виски (как носят шапки на портретах), спереди остаются над бровями.
-if HERO != "gayir":
+if not ROOF:   # у всех, кто в уборе (финал на крыше — без шапки)
     tilt = math.radians(-10); ct, st_ = math.cos(tilt), math.sin(tilt)
     piv = Vector((cx, cy - ry, band_z))      # ось — у лба: спереди шапка остаётся над бровями, сзади опускается на ~4 см
     for o in bpy.data.objects:
-        if o.type != "MESH" or not o.name.startswith(("hat_crown", "hat_fur", "sharbush_plaque", "helmet", "aventail")): continue
+        if o.type != "MESH" or not o.name.startswith(("hat_crown", "hat_fur", "sharbush_plaque", "helmet", "aventail")) or o.name.startswith("helmet_mask"): continue   # личина прилегает к лицу — её не наклоняем
         mw = o.matrix_world; mwi = mw.inverted()
         for v in o.data.vertices:
             q = mw @ v.co - piv
