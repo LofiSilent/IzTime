@@ -67,8 +67,9 @@ function setCamUI() {
   b.title = tr(k); b.setAttribute('aria-label', tr(k)); b.classList.toggle('on', camMode !== 'director');
 }
 // ---------- свободная камера: «прогулка» и «полёт» ----------
-// ПК: мышь (зажать и вести) — осмотреться, WASD или стрелки — идти, Shift — бегом, E/Q — вверх/вниз (полёт),
-// G — ходьба/полёт, колесо — вперёд/назад. Телефон: джойстик слева, вести пальцем по сцене — осмотреться.
+// Вне VR камера всегда летает: у земли скорость как у пешехода, с высотой растёт.
+// ПК: мышь (зажать и вести) — осмотреться, WASD или стрелки — лететь, Shift — быстрее, E/Q — вверх/вниз,
+// колесо — вперёд/назад. Телефон: джойстик слева, вести пальцем по сцене — осмотреться.
 // VR: левый стик — идти, правый — поворот рывком, держать боковую кнопку — бегом.
 const fp = { pos: new THREE.Vector3(), yaw: 0, pitch: 0, fly: false, vy: 0 };
 const EYE = 1.65;
@@ -79,14 +80,10 @@ function enterFree() {
   const d = new THREE.Vector3(); camera.getWorldDirection(d);
   fp.yaw = Math.atan2(-d.x, -d.z); fp.pitch = Math.asin(THREE.MathUtils.clamp(d.y, -0.99, 0.99));
   const g = current.story.groundAt ? current.story.groundAt(fp.pos.x, fp.pos.z) : 0;
-  fp.fly = fp.pos.y - g > 3.2; // сверху — полёт, у земли — пешком
+  fp.fly = true;
   setWalkUI();
 }
 function setWalkUI() {
-  const b = $('walk-btn'); if (!b) return;
-  b.classList.toggle('hidden', camMode !== 'free');
-  b.dataset.mode = fp.fly ? 'fly' : 'walk';
-  b.title = tr(fp.fly ? 'modeFly' : 'modeWalk'); b.setAttribute('aria-label', b.title);
   $('joy')?.classList.toggle('hidden', camMode !== 'free' || !matchMedia('(pointer: coarse)').matches);
   $('fly-pad')?.classList.toggle('hidden', camMode !== 'free' || !fp.fly || !matchMedia('(pointer: coarse)').matches);
 }
@@ -99,7 +96,6 @@ function setCamMode(m) {
   setCamUI(); setWalkUI();
 }
 $('cam-btn').addEventListener('click', () => current && setCamMode(camMode === 'director' ? 'free' : 'director'));
-$('walk-btn')?.addEventListener('click', () => { fp.fly = !fp.fly; setWalkUI(); toast(tr(fp.fly ? 'modeFly' : 'modeWalk'), { ms: 1200 }); });
 
 let vrShot = -2, vrSnap = false;
 let drag = null;
@@ -125,7 +121,7 @@ renderer.domElement.addEventListener('wheel', (e) => {
   if (camMode !== 'free') setCamMode('free');
   const f = new THREE.Vector3(); camera.getWorldDirection(f);
   if (!fp.fly) { f.y = 0; f.normalize(); }
-  moveFree(f.multiplyScalar(-e.deltaY * (fp.fly ? 0.05 : 0.012)));
+  moveFree(f.multiplyScalar(-e.deltaY * (fp.fly ? 0.012 + 0.038 * lowK() : 0.012)));
 }, { passive: false });
 const MOVE_KEYS = { KeyW: 1, KeyA: 1, KeyS: 1, KeyD: 1, ArrowUp: 1, ArrowDown: 1, KeyE: 1, KeyQ: 1, ShiftLeft: 1, ShiftRight: 1 };
 window.addEventListener('keyup', (e) => keys.delete(e.code));
@@ -147,6 +143,11 @@ function moveFree(delta) {
   const r = Math.hypot(fp.pos.x, fp.pos.z + 190); if (r > 1900) { fp.pos.x *= 1900 / r; fp.pos.z = -190 + (fp.pos.z + 190) * (1900 / r); }
 }
 const _f = new THREE.Vector3(), _r = new THREE.Vector3(), _mv = new THREE.Vector3();
+// 0 у самой земли … 1 на высоте ~25 м: внизу летим медленно, как идём, сверху — быстро
+function lowK() {
+  const g = current?.story.groundAt ? current.story.groundAt(fp.pos.x, fp.pos.z) : 0;
+  return THREE.MathUtils.clamp((fp.pos.y - g - 2.5) / 25, 0, 1);
+}
 function updateFree(dt) {
   if (camMode !== 'free' || !current) return;
   const run = keys.has('ShiftLeft') || keys.has('ShiftRight');
@@ -160,7 +161,7 @@ function updateFree(dt) {
   fx += joy.x; fz += joy.y; fy += joy.up;
   if (fy && !fp.fly) { fp.fly = true; setWalkUI(); }
   if (!fx && !fz && !fy) { if (!fp.fly) moveFree(_mv.set(0, 0, 0)); return; }
-  const sp = (fp.fly ? 14 : 3.6) * (run ? 3 : 1);
+  const sp = (fp.fly ? 3.6 + 10.4 * lowK() : 3.6) * (run ? 3 : 1);
   _f.set(-Math.sin(fp.yaw), 0, -Math.cos(fp.yaw));
   _r.set(Math.cos(fp.yaw), 0, -Math.sin(fp.yaw));
   if (fp.fly) _f.set(-Math.sin(fp.yaw) * Math.cos(fp.pitch), Math.sin(fp.pitch), -Math.cos(fp.yaw) * Math.cos(fp.pitch));
@@ -588,7 +589,6 @@ window.addEventListener('keydown', (e) => {
     if (camMode !== 'free' && !/Shift/.test(e.code)) setCamMode('free');
   } else if (current && camMode === 'free' && (e.code === 'ArrowLeft' || e.code === 'ArrowRight')) { e.preventDefault(); keys.add(e.code); }
   if (e.code === 'Space') { e.preventDefault(); $('play-btn').click(); }
-  else if (e.code === 'KeyG' && current && camMode === 'free') $('walk-btn').click();
   else if (e.code === 'KeyV' && current) $('cam-btn').click();
   else if (e.code === 'ArrowRight' && current && camMode !== 'free') seek(t + 5);
   else if (e.code === 'ArrowLeft' && current && camMode !== 'free') seek(t - 5);
