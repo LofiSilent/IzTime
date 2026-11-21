@@ -1004,10 +1004,11 @@ export async function buildCast(story, group) {
       x /= n; y /= n; z /= n;
       const d = Math.hypot(x - L.x, y - L.y, z - L.z);
       if (d > 140) continue;
-      near.push({ id: spec.id, n, mv, sp: mv ? sp / mv : 0, x, y, z, d, horses, fight, kind: spec.kind, civil: /^(citizen|merchant|porter|elder|noble)/.test(spec.model || '') });
+      near.push({ id: spec.id, n, mv, sp: mv ? sp / mv : 0, x, y, z, d, horses, fight, kind: spec.kind, model: spec.model || '', civil: /^(citizen|merchant|porter|elder|noble)/.test(spec.model || '') });
     }
     near.sort((a, b) => a.d - b.d);
-    let crowdSlots = 3, stepSlots = 3, hoofSlots = 2;
+    let crowdSlots = 3, stepSlots = 3, hoofSlots = 2, battleSlots = 2;
+    const enemyNear = near.some((g) => /^attacker/.test(g.model));   // тревога на стенах — только когда монголы рядом (стража стоит и в мирные дни)
     for (const g of near) {
       const big = Math.min(1.6, Math.sqrt(g.n) / 2.2);
       if (g.horses && g.mv && hoofSlots-- > 0) {
@@ -1017,6 +1018,10 @@ export async function buildCast(story, group) {
       } else if (!g.horses && g.mv >= 2 && stepSlots-- > 0) {
         sfx.loop('steps|' + g.id, 'steps', g.x, g.y, g.z, 0.32 * Math.min(1.5, Math.sqrt(g.mv) / 1.8), Math.min(1.5, 0.75 + g.sp / 4), 4);
       }
+      // голоса боя: гул схватки там, где пары бьются; кличи несущихся в атаку; тревожные выкрики защитников на стене
+      if (g.fight >= 2 && battleSlots-- > 0) sfx.loop('battle|' + g.id, 'battle', g.x, g.y + 1.5, g.z, 0.55 * Math.min(1.5, Math.sqrt(g.fight) / 1.6), 1, 7);
+      if (!jumped && /^attacker/.test(g.model) && g.mv >= 4 && g.sp > 3.2 && g.d < 110 && Math.random() < dt / 7) sfx.play(Math.random() < 0.5 ? 'warcry1' : 'warcry2', g.x, g.y + 1.5, g.z, 0.75);
+      if (!jumped && enemyNear && g.model === 'defender' && g.y > 10 && g.n >= 3 && g.d < 90 && Math.random() < dt / 13) sfx.play('alarm', g.x, g.y + 1.5, g.z, 0.5);
       // стоянка у костра: треск огня из середины круга
       if (/^campFire/.test(g.id) && g.d < 70) sfx.loop('fire|' + g.id, 'fire', g.x, g.y + 0.3, g.z, 0.5, 1, 4);
       if (g.kind === 'character' && g.civil && g.n - g.mv >= 4 && !g.fight && crowdSlots-- > 0) {   // гул разговоров — только у мирных жителей

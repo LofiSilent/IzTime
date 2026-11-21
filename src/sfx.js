@@ -1,9 +1,12 @@
-// Звуки сцены: записи BigSoundBank (CC0), нарезанные tools/audio/cut_sfx.py → public/audio/sfx/*.m4a.
+// Звуки сцены: записи BigSoundBank (CC0), нарезанные tools/audio/cut_sfx.py → public/audio/sfx/*.m4a;
+// голоса боя (battle, warcry1/2, alarm) — ElevenLabs Sound Effects.
 // Звук привязан к месту в сцене (тише с расстоянием, левее-правее), фоны (толпа, рынок, копыта, шаги)
 // звучат от групп людей и коней, короткие (звон сабли, удар, лук, стрела) — по событиям истории.
 // Всё приглушается под голос рассказчика и затихает на паузе. Запуск — после первого действия пользователя.
 const NAMES = ['clash1', 'clash2', 'swish', 'whoosh', 'hit1', 'hit2', 'hit3', 'hit4', 'pain', 'bow', 'arrowhit1', 'arrowhit2', 'arrowfly',
-  'neigh1', 'neigh2', 'donkey', 'drum', 'gallop', 'trot', 'steps', 'cart', 'fire', 'crowd', 'market'];
+  'neigh1', 'neigh2', 'donkey', 'drum', 'gallop', 'trot', 'steps', 'cart', 'fire', 'crowd', 'market',
+  // голоса боя (сгенерированы ElevenLabs Sound Effects, без разборчивых слов): гул схватки, кличи атакующих, тревога на стенах
+  'battle', 'warcry1', 'warcry2', 'alarm'];
 
 let ctx = null, master = null, bus = null, buffers = {}, loading = null;
 // файлы качаем сразу при открытии страницы (звук разрешён только после нажатия, а скачать можно заранее):
