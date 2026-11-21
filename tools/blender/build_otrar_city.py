@@ -239,6 +239,21 @@ def merlon(x, y, z, ang=0.0, plain=False):
     UVMODE[o.name] = "box"   # кирпич ложится так же, как на брусок: цилиндрическая развёртка искажала рельеф (рябь)
 
 
+def merlon_pointed(x, y, z, ang=0.0, w=0.8, d=0.7, h0=0.7, hp=0.45, mat="brick"):
+    """Зубец ворот с острым верхом, как на музейной реконструкции ворот Отрара: брусок, сверху — щипец."""
+    prof = [(-w / 2, 0.0), (w / 2, 0.0), (w / 2, h0), (0.0, h0 + hp), (-w / 2, h0)]
+    def build(bm):
+        f = [bm.verts.new((px, -d / 2, pz)) for px, pz in prof]
+        b = [bm.verts.new((px, d / 2, pz)) for px, pz in prof]
+        bm.faces.new(f); bm.faces.new(b[::-1])
+        for i in range(len(prof)):
+            j = (i + 1) % len(prof)
+            bm.faces.new((f[j], f[i], b[i], b[j]))
+        _bm.ops.recalc_face_normals(bm, faces=bm.faces)
+    o = _make("merlon_pt", build, (x, y, z), (0, 0, ang))
+    return reg(o, mat, "merlon_pt", "box")
+
+
 def merlon_clay(x, y, z, ang, mat="adobe_a"):
     """Зубец пахсовой стены: невысокий брусок со скруглённым верхом (как на восстановленных стенах Отрара и Саурана)."""
     box("merlon", (1.0, 0.7, 0.75), (x, y, z + 0.375), mat, rot=(0, 0, ang))
@@ -428,49 +443,62 @@ def build_gate():
         o = bpy.data.objects.new(name, me); bpy.context.collection.objects.link(o)
         return reg(o, "iron", name, "box")
 
+    # Как на фото реконструкции: проезд прямоугольный, с плоской перемычкой, а стрельчатая арка над ним —
+    # неглубокая ниша в лицевой плите; в её поле (тимпане) три узких окошка со скруглённым верхом.
+    PH_ = 4.3                # высота проезда
     blk = box("gate_block", (2 * BLK + 0.8, 4.4, GH), (0, -14, GH / 2), "brick")
-    cut(blk, pointed_cutter("cutA", GW, 2.4, -14, 6.0))
-    # лицевая плита с более широкой аркой (ступенчатый портал)
+    cut(blk, box("cutA", (GW, 6.0, PH_ + 0.5), (0, -14, (PH_ - 0.5) / 2), "iron"))
     plate = box("gate_plate", (2 * BLK + 0.8, 0.5, GH), (0, -16.45, GH / 2), "brick")
-    cut(plate, pointed_cutter("cutB", GW + 1.6, 2.2, -16.45, 1.5))
+    cut(plate, pointed_cutter("cutB", GW + 0.4, PH_, -16.45, 1.5))
+    for k in (-1, 0, 1):
+        arch_win("gate_win", k * 0.95, -16.22, PH_ + 1.25, 0.3, 0.8, 0.12, 0.0)
     box("gate_band", (2 * BLK + 0.8, 4.5, 0.4), (0, -14, GH - 0.2), "brick")
     # прямоугольная рама вокруг стрельчатой арки (как пештак на фото реконструкции): две пилястры и перемычка
     FY = -16.82
     for sx in (-1, 1):
-        box("gate_frame", (0.45, 0.26, 8.5), (sx * 3.42, FY, 4.25), "brick")
-    box("gate_frame", (7.3, 0.26, 0.45), (0, FY, 8.5), "brick")
-    # три маленьких окна над аркой, карниз, ряд арочных окошек под зубцами
-    for k in (-1, 0, 1):
-        arch_win("gate_win", k * 1.15, -16.72, 8.95, 0.34, 0.8, 0.12, 0.0)
+        box("gate_frame", (0.45, 0.26, 9.2), (sx * 3.42, FY, 4.6), "brick")
+    box("gate_frame", (7.3, 0.26, 0.45), (0, FY, 9.2), "brick")
+    # карниз, ряд арочных окошек под зубцами
     box("gate_cornice", (2 * BLK + 0.8, 0.5, 0.2), (0, -16.62, 9.85), "brick")
     for k in (-2, -1, 0, 1, 2):
         arch_win("gate_open", k * 1.2, -16.72, 10.0, 0.6, 0.85, 0.12, 0.0)
     # зубцы блока
     for i in range(-6, 7):
-        merlon(i * 1.0 * 0.95, -16.0, GH, 0.0)
-        merlon(i * 0.95, -12.0, GH, 0.0)
+        merlon_pointed(i * 0.95, -16.0, GH, 0.0)
+        merlon_pointed(i * 0.95, -12.0, GH, 0.0)
 
     for sgn, nm in ((-1, "l"), (1, "r")):
         tx, ty = sgn * 6.4, -14.9
-        cyl(f"gate_base_{nm}", 4.1, DD + 1.3, (tx, ty, (1.3 - DD) / 2), "brick", 32, True)
-        cyl(f"gate_tower_{nm}", 3.6, TH + DD, (tx, ty, (TH - DD) / 2), "brick", 36, True)
-        cyl(f"gate_tower_cap_{nm}", 3.85, 0.5, (tx, ty, TH + 0.25), "brick", 36, True)
-        cyl(f"gate_tower_band_{nm}", 3.72, 0.3, (tx, ty, TH - 2.2), "brick", 36, True)
+        # башня сужается кверху (как на фото реконструкции): 4,0 м радиус у дна рва, 3,45 м наверху
+        R0, R1 = 4.0, 3.45
+        rz = lambda z: R0 + (R1 - R0) * (z + DD) / (TH + DD)
+        cone(f"gate_tower_{nm}", R0, R1, TH + DD, (tx, ty, (TH - DD) / 2), "brick", 40, True)
+        cyl(f"gate_tower_cap_{nm}", R1 + 0.25, 0.5, (tx, ty, TH + 0.25), "brick", 40, True)
+        cyl(f"gate_tower_band_{nm}", rz(TH - 2.2) + 0.12, 0.3, (tx, ty, TH - 2.2), "brick", 40, True)
         for k in range(16):
             a = k / 16 * math.tau
-            merlon(tx + math.cos(a) * 3.65, ty + math.sin(a) * 3.65, TH + 0.5, a + math.pi / 2)
+            merlon_pointed(tx + math.cos(a) * (R1 + 0.05), ty + math.sin(a) * (R1 + 0.05), TH + 0.5, a + math.pi / 2)
+        # выносные балки у верха башен, наружу (как на фото реконструкции). Левая — чуть вперёд; правая — назад,
+        # к городу: вплотную справа стоит башня стены, и балка вперёд целиком уходила в неё.
+        yaw = math.radians(15 if sgn < 0 else 35)
+        bx, by, bz = sgn * math.cos(yaw), sgn * math.sin(yaw), TH - 1.0
+        cyl("gate_beam", 0.11, 4.6, (tx + bx * (R1 + 1.0), ty + by * (R1 + 1.0), bz + 0.15), "wood_d", 10,
+            rot=(0, sgn * math.radians(82), yaw))
         # арочные проёмы в парапете и крестообразные бойницы
         for k in range(8):
             a = math.radians(200 + k * 17) if sgn < 0 else math.radians(-20 + k * 17)
             px, py = tx + math.cos(a) * 3.62, ty + math.sin(a) * 3.62
             if py > -14.0:
                 continue
-            arch_win("tw_arch", tx + math.cos(a) * 3.57, ty + math.sin(a) * 3.57, TH - 1.75, 0.62, 1.05, 0.12, a + math.pi / 2)
+            rr = rz(TH - 1.2) - 0.03
+            arch_win("tw_arch", tx + math.cos(a) * rr, ty + math.sin(a) * rr, TH - 1.75, 0.62, 1.05, 0.12, a + math.pi / 2)
         # бойницы — узкие вертикальные щели (без «креста»)
         for (z, da) in ((9.0, -90), (6.6, -55), (6.6, -125), (4.2, -90), (2.0, -55), (2.0, -125)):
             a = math.radians(da)
-            px, py = tx + math.cos(a) * 3.53, ty + math.sin(a) * 3.53
-            box("slit_v", (0.16, 0.14, 0.85), (px, py, z), "dark", rot=(0, 0, a + math.pi / 2))
+            # глубже, чем раньше: на сужающейся башне неглубокая щель срезалась наклонной стеной снизу («флажок»)
+            # лицо щели на 2,5 см снаружи стены: на наклоне её низ не уходит внутрь, а выступ не виден
+            px, py = tx + math.cos(a) * (rz(z) - 0.125), ty + math.sin(a) * (rz(z) - 0.125)
+            box("slit_v", (0.16, 0.3, 0.85), (px, py, z), "dark", rot=(0, 0, a + math.pi / 2))
         # круглые гнёзда от балок строительных лесов: ряды со сдвигом, только на видимой снаружи половине
         for row, z in enumerate([1.1 + 1.15 * i for i in range(9)]):
             for k in range(13):
@@ -480,7 +508,7 @@ def build_gate():
                     continue
                 if any(abs(z - sz) < 0.6 and abs(da - (360 + sa)) < 9 for sz, sa in ((9.0, -90), (6.6, -55), (6.6, -125), (4.2, -90), (2.0, -55), (2.0, -125))):
                     continue
-                cyl("putlog", 0.045, 0.12, (tx + math.cos(a) * 3.54, ty + math.sin(a) * 3.54, z), "dark", 10, rot=(math.pi / 2, 0, a + math.pi / 2))
+                cyl("putlog", 0.045, 0.12, (tx + math.cos(a) * (rz(z) - 0.06), ty + math.sin(a) * (rz(z) - 0.06), z), "dark", 10, rot=(math.pi / 2, 0, a + math.pi / 2))
 
     # створки распахнуты внутрь проезда
     for sgn, nm in ((-1, "l"), (1, "r")):
@@ -920,7 +948,7 @@ for ob in OBST[_ko:]:
     ob["y0"] += PH; ob["y1"] += PH; ob.pop("lift", None)
 # ворота: башни-препятствия (проезд между ними свободен)
 for sgn in (-1, 1):
-    OBST.append({"t": "c", "p": [sgn * 6.4, 14.9], "r": 3.9, "y0": PH - DD, "y1": PH + 13.0})
+    OBST.append({"t": "c", "p": [sgn * 6.4, 14.9], "r": 4.0, "y0": PH - DD, "y1": PH + 13.0})
     # торцы блока ворот по сторонам проезда
     OBST.append({"t": "b", "p": [sgn * 3.0, 14.0], "h": [0.75, 2.4], "a": 0, "y0": PH, "y1": PH + 11.0})
 
