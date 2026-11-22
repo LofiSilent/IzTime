@@ -8,6 +8,27 @@ const headers = {
 };
 const json = (body, status = 200) => Response.json(body, { status, headers });
 
+// кусок потока: пропустить skip байт, отдать len байт
+function sliceStream(body, skip, len) {
+  const reader = body.getReader();
+  let pos = 0, left = len;
+  return new ReadableStream({
+    async pull(ctrl) {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) { ctrl.close(); return; }
+        const s = pos; pos += value.length;
+        if (pos <= skip) continue;
+        const a = Math.max(0, skip - s), chunk = value.subarray(a, Math.min(value.length, a + left));
+        left -= chunk.length; ctrl.enqueue(chunk);
+        if (left <= 0) { ctrl.close(); reader.cancel(); }
+        return;
+      }
+    },
+    cancel() { reader.cancel(); },
+  });
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -15,7 +36,20 @@ export default {
       const response = await env.ASSETS.fetch(request);
       let output = new Response(response.body, response);
       const range = request.headers.get('range');
-      if (range && response.status === 200 && /\.(m4a|mp3|wav|glb)$/i.test(url.pathname)) {
+      // видео (трейлер): Safari на iPhone играет mp4 только с ответами 206 на запросы частей файла.
+      // Файл 22 МБ не держим в памяти целиком — отдаём нужный кусок из потока
+      const total = Number(response.headers.get('content-length') || 0);
+      if (range && response.status === 200 && total && /\.mp4$/i.test(url.pathname)) {
+        const match = /^bytes=(\d*)-(\d*)$/.exec(range);
+        if (match && (match[1] || match[2])) {
+          const start = match[1] ? Number(match[1]) : Math.max(0, total - Number(match[2]));
+          const end = match[1] && match[2] ? Math.min(Number(match[2]), total - 1) : total - 1;
+          const h = new Headers(response.headers);
+          h.set('accept-ranges', 'bytes');
+          if (start > end || start >= total) { h.set('content-range', `bytes */${total}`); h.delete('content-length'); response.body?.cancel(); output = new Response(null, { status: 416, headers: h }); }
+          else { h.set('content-range', `bytes ${start}-${end}/${total}`); h.set('content-length', String(end - start + 1)); output = new Response(sliceStream(response.body, start, end - start + 1), { status: 206, headers: h }); }
+        }
+      } else if (range && response.status === 200 && /\.(m4a|mp3|wav|glb|mp4)$/i.test(url.pathname)) {
         const match = /^bytes=(\d*)-(\d*)$/.exec(range);
         if (match && (match[1] || match[2])) {
           const bytes = await response.arrayBuffer();
