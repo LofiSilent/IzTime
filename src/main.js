@@ -1138,6 +1138,31 @@ function renderHome() {
 }
 $('hero-cta').addEventListener('click', () => openStory('otrar'));
 $('how-btn').addEventListener('click', () => $('how-title').scrollIntoView({ behavior: 'smooth', block: 'start' }));
+// трейлер: окно поверх главной. Видео начинает грузиться только по нажатию (preload="none")
+{
+  const box = $('trailer'), vid = $('trailer-video'), end = $('trailer-end');
+  let back = null;
+  const open = () => {
+    back = document.activeElement; end.classList.add('hidden');
+    box.classList.remove('hidden'); requestAnimationFrame(() => box.classList.add('show'));
+    document.body.classList.add('no-scroll');
+    vid.currentTime = 0; vid.play().catch(() => {});
+    $('trailer-close').focus({ preventScroll: true });
+  };
+  const close = () => {
+    vid.pause(); box.classList.remove('show'); document.body.classList.remove('no-scroll');
+    setTimeout(() => { if (!box.classList.contains('show')) box.classList.add('hidden'); }, 260);
+    back?.focus?.({ preventScroll: true });
+  };
+  $('trailer-btn').addEventListener('click', open);
+  $('trailer-close').addEventListener('click', close);
+  box.addEventListener('click', (e) => { if (e.target === box) close(); });   // щелчок по затемнению
+  window.addEventListener('keydown', (e) => { if (e.code === 'Escape' && box.classList.contains('show')) close(); });
+  vid.addEventListener('play', () => end.classList.add('hidden'));
+  vid.addEventListener('ended', () => { if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {}); end.classList.remove('hidden'); });
+  $('trailer-again').addEventListener('click', () => { vid.currentTime = 0; vid.play().catch(() => {}); });
+  $('trailer-watch').addEventListener('click', () => { close(); openStory('otrar'); });
+}
 $('strip-prev').addEventListener('click', () => $('strip').scrollBy({ left: -$('strip').clientWidth * 0.8, behavior: 'smooth' }));
 $('strip-next').addEventListener('click', () => $('strip').scrollBy({ left: $('strip').clientWidth * 0.8, behavior: 'smooth' }));
 // появление блоков при прокрутке и лёгкий параллакс заставки за курсором

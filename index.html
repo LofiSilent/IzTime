@@ -29,6 +29,7 @@
           <p class="lead" data-i18n="heroText"></p>
           <div class="hero-actions">
             <button class="cta" id="hero-cta"><svg viewBox="0 0 24 24"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.4-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg><span data-i18n="watch"></span> · <span id="hero-story"></span></button>
+            <button class="ghost trailer-btn" id="trailer-btn"><span class="tb-ic"><svg viewBox="0 0 24 24"><path d="M9 6.8v10.4a.8.8 0 0 0 1.2.7l8.3-5.2a.8.8 0 0 0 0-1.4l-8.3-5.2a.8.8 0 0 0-1.2.7z"/></svg></span><span data-i18n="trailer"></span><span class="tb-len">1:44</span></button>
             <button class="ghost" id="how-btn" data-i18n="howBtn"></button>
           </div>
           <ul class="stats" id="hero-stats"></ul>
@@ -53,6 +54,27 @@
       <p class="honest reveal" data-i18n="honest"></p>
       <footer class="home-foot" data-i18n="footer"></footer>
     </section>
+
+    <!-- трейлер: окно поверх главной; видео не грузится, пока окно не открыли -->
+    <div id="trailer" class="trailer hidden" role="dialog" aria-modal="true" aria-labelledby="trailer-title">
+      <div class="tr-box">
+        <div class="tr-head">
+          <div><p class="tr-eyebrow" data-i18n="trailer"></p><h2 id="trailer-title" data-i18n="trailerTitle"></h2></div>
+          <button class="tr-close" id="trailer-close" data-i18n-title="close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+        </div>
+        <div class="tr-frame">
+          <video id="trailer-video" controls playsinline preload="none" poster="/video/trailer_poster.jpg">
+            <source src="/video/trailer_1080.mp4" type='video/mp4; codecs="hvc1"'>
+            <source src="/video/trailer_720.mp4" type="video/mp4">
+          </video>
+          <div class="tr-end hidden" id="trailer-end">
+            <button class="cta" id="trailer-watch"><svg viewBox="0 0 24 24"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.4-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg><span data-i18n="trailerWatch"></span></button>
+            <button class="ghost" id="trailer-again" data-i18n="trailerAgain"></button>
+          </div>
+        </div>
+        <p class="tr-note" data-i18n="trailerNote"></p>
+      </div>
+    </div>
 
     <!-- ===== плеер ===== -->
     <main class="stage player-only" id="stage">
