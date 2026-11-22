@@ -66,7 +66,8 @@ async function callGemini(env, system, user, json = true) {
     body: JSON.stringify({
       systemInstruction: { parts: [{ text: system }] },
       contents: [{ role: 'user', parts: [{ text: user }] }],
-      generationConfig: { temperature: 0.2, maxOutputTokens: 700, ...(json ? { responseMimeType: 'application/json' } : {}) },
+      // у Gemini 2.5 «размышления» входят в лимит ответа и съедали его целиком (ответ обрывался посреди JSON) — отключаем
+      generationConfig: { temperature: 0.2, maxOutputTokens: 1000, ...(/2\.5/.test(model) ? { thinkingConfig: { thinkingBudget: 0 } } : {}), ...(json ? { responseMimeType: 'application/json' } : {}) },
     }),
     signal: AbortSignal.timeout(30000),
   });

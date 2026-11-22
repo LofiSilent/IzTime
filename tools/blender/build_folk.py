@@ -542,37 +542,49 @@ elif H == "veil":            # платок-палантин по образцу
             if rings[k][0] < ear_z:
                 sm[k] = (rings[k][0], tuple((a + 2 * b + c) / 4 for a, b, c in zip(rings[k - 1][1], rings[k][1], rings[k + 1][1])))
         rings = sm
+    def hem_cf(cf):                                                       # высота нижнего края: cf = 1 спереди, −1 сзади
+        # спереди посередине ниже, по бокам короче, сзади длиннее; переход — по квадрату (у боков край почти горизонтален),
+        # иначе сбоку торчали два острых угла, а длинная спинка была видна ребром серой полоской
+        # спереди у рук край не выше прежнего (иначе рукав на шаге протыкал кромку)
+        return sh_z - 0.14 - (0.115 * cf ** 1.3 if cf > 0 else 0.15 * cf * cf)
+    def hem_z(co):                                                        # то же по точке (для участков халата под платком)
+        dxy = Vector((co.x - cx, co.y - cy, 0)); r_ = dxy.length or 1.0
+        return hem_cf(-(co.y - cy) / r_)
+    RZ0 = [r_[0] for r_ in rings]
+    def ring_ext(z):                                                      # эллипс на любой высоте — между соседними кольцами
+        if z >= RZ0[0]: return rings[0][1]
+        if z <= RZ0[-1]: return rings[-1][1]
+        for k in range(len(RZ0) - 1):
+            if RZ0[k] >= z >= RZ0[k + 1]:
+                t = (RZ0[k] - z) / max(1e-6, RZ0[k] - RZ0[k + 1])
+                return tuple(a * (1 - t) + b * t for a, b in zip(rings[k][1], rings[k + 1][1]))
+    # Сетка: выше плеч — общие кольца, ниже — у каждого столбца свои ML уровней от плеч ровно до линии края.
+    # Раньше край получался удалением целых клеток сетки: он шёл ступеньками между кольцами разной ширины и
+    # сбоку читался как пила, а там, где край резко опускается к длинной спинке, торчала серая щепка изнанки.
+    z_split = sh_z - 0.06; ML = 12
+    zs_up = [z for z in RZ0 if z > z_split + 0.004] + [z_split]
     bm_ = bmesh.new(); grid = []
     zc, hz = (brow_z + chin_z) / 2, (brow_z - chin_z) / 2
-    for k, (z, (x0, x1, y0, y1)) in enumerate(rings):
-        cxk, cyk = (x0 + x1) / 2, (y0 + y1) / 2; ax, ay = (x1 - x0) / 2, (y1 - y0) / 2
-        nexp = 2.0                                                        # мягкий овал, без углов на плечах
-        tf = max(0.0, min(1.0, (chin_z - 0.01 - z) / 0.16))                # складки — от подбородка вниз
+    nexp = 2.0                                                            # мягкий овал, без углов на плечах
+    dirs = []
+    for i in range(NA):
+        a = 2 * math.pi * i / NA - math.pi / 2                             # i=0 — спереди (лицо смотрит в −Y)
+        c, s_ = math.cos(a), math.sin(a)
+        px = math.copysign(abs(c) ** (2 / nexp), c); py = math.copysign(abs(s_) ** (2 / nexp), s_)
+        dirs.append((a, px, py, hem_cf(-py / (math.hypot(px, py) or 1.0))))
+    nrows = len(zs_up) + ML
+    for k in range(nrows):
         row = []
-        for i in range(NA):
-            a = 2 * math.pi * i / NA - math.pi / 2                         # i=0 — спереди (лицо смотрит в −Y)
-            c, s_ = math.cos(a), math.sin(a)
-            px = math.copysign(abs(c) ** (2 / nexp), c); py = math.copysign(abs(s_) ** (2 / nexp), s_)
+        for i, (a, px, py, hz_i) in enumerate(dirs):
+            z = zs_up[k] if k < len(zs_up) else z_split - (z_split - hz_i) * ((k - len(zs_up) + 1) / ML)
+            x0, x1, y0, y1 = ring_ext(z)
+            cxk, cyk = (x0 + x1) / 2, (y0 + y1) / 2; ax, ay = (x1 - x0) / 2, (y1 - y0) / 2
+            tf = max(0.0, min(1.0, (chin_z - 0.01 - z) / 0.16))            # складки — от подбородка вниз
             # складки неровные, как у настоящей ткани: две волны разной частоты, глубина растёт книзу
             dg_ = (chin_z - z) * 16                                          # складки идут наискосок от головы к плечам
             fold = 1 + tf * (0.065 * (0.5 + 0.5 * math.sin(a * 7 + 0.7 + dg_)) ** 1.5 + 0.04 * (0.5 + 0.5 * math.sin(a * 13 + 2.1 - dg_ * 0.6)) ** 2) * (0.7 + 0.3 * math.sin(a * 3 + 1.3))
-            hem = 0.012 * math.sin(a * 7 + 0.7) * (1.0 if k == len(rings) - 1 else 0.0)        # нижний край волнистый
-            row.append(bm_.verts.new((cxk + ax * px * fold, cyk + ay * py * fold, z + hem)))
+            row.append(bm_.verts.new((cxk + ax * px * fold, cyk + ay * py * fold, z)))
         grid.append(row)
-    def torso_half(z):                                                    # полуширина туловища (без рук) на высоте z
-        pts = [p for p in allp if abs(p.z - z) < 0.012 and abs(p.x - cx) < 0.19]
-        return max(abs(p.x - cx) for p in pts) if pts else 0.15
-    TH = {}
-    def side_cut(quad):                                                   # ниже плеч по бокам — руки: там ткани нет
-        zq = min(v.co.z for v in quad)
-        if zq > sh_z - 0.05: return False
-        key = round(zq, 2)
-        if key not in TH: TH[key] = torso_half(zq)
-        return min(abs(v.co.x - cx) for v in quad) > TH[key] + 0.012
-    def hem_z(co):                                                        # высота нижнего края по направлению вокруг тела
-        dxy = Vector((co.x - cx, co.y - cy, 0)); r_ = dxy.length or 1.0
-        cf = -(co.y - cy) / r_                                            # 1 — спереди, −1 — сзади
-        return sh_z - 0.13 - (0.11 * cf if cf > 0 else 0.17 * -cf)        # спереди посередине ниже, по бокам короче, сзади длиннее
     def in_face(v):                                                       # окно для лица — овал спереди
         q = v.co
         return q.y < cy and chin_z < q.z < brow_z and ((q.x - cx) / (rx * 0.72)) ** 2 + ((q.z - zc) / hz) ** 2 < 1.0
@@ -580,14 +592,11 @@ elif H == "veil":            # платок-палантин по образцу
         for i in range(NA):
             j = (i + 1) % NA; quad = (grid[k][i], grid[k][j], grid[k + 1][j], grid[k + 1][i])
             if sum(in_face(v) for v in quad) >= 2: continue
-            if min(v.co.z for v in quad) < hem_z(quad[0].co): continue      # нижний край: спереди полукругом, сзади длиннее
             bm_.faces.new(quad)
     top = bm_.verts.new((cx, cy + 0.005, head_top + 0.01))
     for i in range(NA): bm_.faces.new((grid[0][i], grid[0][(i + 1) % NA], top))
     bmesh.ops.delete(bm_, geom=[v for v in bm_.verts if not v.link_faces], context="VERTS")
     bmesh.ops.recalc_face_normals(bm_, faces=bm_.faces)
-    for v in bm_.verts:                                                   # нижний край — плавная линия, без ступенек колец
-        if v.is_boundary and v.co.z < sh_z: v.co.z = hem_z(v.co) + 0.006 * math.sin(math.atan2(v.co.y - cy, v.co.x - cx) * 7)
     bnd = [v for v in bm_.verts if v.is_boundary and v.co.z > chin_z - 0.02]
     for _ in range(10): bmesh.ops.smooth_vert(bm_, verts=bnd, factor=0.5, use_axis_x=True, use_axis_y=True, use_axis_z=True)   # ровный овал у лица
     me = bpy.data.meshes.new("scarf"); bm_.to_mesh(me); bm_.free()
