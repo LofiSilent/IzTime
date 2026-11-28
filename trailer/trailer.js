@@ -95,9 +95,9 @@ function card(c, x, y, w, h, title, lines, t) {
 
 // ---------- сценарий ----------
 const BADGES = [['Факт', '#9CCB8E'], ['Версия источника', '#E9C46A'], ['Реконструкция', '#8FB8E0'], ['Допущение', '#C9A6E0']];
-const CUTS = [[86, 'Город строится'], [143, 'Караван'], [316, 'Конница'], [466, 'Пять месяцев осады'], [669, 'Атака у ворот'], [962, 'Последний бой']];
-const SCRUB = [60, 232, 404, 620, 800, 962];
-const NUMS = [[204, '19', 'минут истории'], [622, '15', 'глав'], [832, '111', 'фраз рассказчика'], [1006, '3', 'языка озвучки']];
+const CUTS = [[86, 'Город строится'], [143, 'Караван'], [316, 'Конница'], [446, 'Осада'], [669, 'Атака у ворот'], [940, 'Последний бой']];
+const SCRUB = [60, 232, 435, 620, 800, 985];
+const NUMS = [[204, '19', 'минут истории'], [622, '15', 'глав'], [1006, '4', 'хроники в сверке']];
 const LANGS = [['ҚАЗ', 'kk', 3], ['РУС', 'ru', 2], ['ENG', 'en', 4]];
 
 const SEGS = [], VO = [], IMPACTS = [];
@@ -161,11 +161,11 @@ seg(16, { e: 2, tr: 'whipL', impact: 1.0, vo: [0.7, 4], draw(c, t) {
   c.fillStyle = DARK; c.fillRect(0, 0, W, H); glow(c, 500, 700, 1000, 'rgba(181,80,47,0.25)');
   mock(c, img.answer, 1300, 116, 426, [1194, 64, 390, 740], ease(t / 0.4), 0.92 + 0.08 * ease(t / 0.5) + inout(t / (16 * B)) * 0.04);
   text(c, 'ИИ-АССИСТЕНТ', 120, 250, { size: 28, font: SANS, weight: 700, color: AMBER, ls: 8, alpha: ease(t / 0.3), shadow: false });
-  const q = 'Почему Карача решил сдать город?'; const n = Math.floor(clamp((t - 0.5) / 1.6) * q.length);
+  const q = 'Сколько воинов было у Гайр-хана?'; const n = Math.floor(clamp((t - 0.5) / 1.6) * q.length);
   c.save(); c.globalAlpha = ease((t - 0.3) / 0.3); c.fillStyle = '#241B14'; rr(c, 120, 300, 980, 96, 48); c.fill(); c.strokeStyle = 'rgba(224,164,88,0.6)'; c.lineWidth = 2; c.stroke(); c.restore();
   text(c, q.slice(0, n) + (n < q.length && Math.floor(t * 4) % 2 ? '|' : ''), 160, 362, { size: 42, font: SANS, weight: 500, alpha: ease((t - 0.4) / 0.3), shadow: false });
   words(c, 'Отвечает только', 120, 540, t - 2.6, { size: 84 }); words(c, 'по источникам', 120, 645, t - 3.0, { size: 84, color: AMBER });
-  text(c, '[1] Джувайни, «Тарих-и джахангушай»', 120, 760, { size: 34, font: SANS, weight: 500, color: SOFT, alpha: ease((t - 4.2) / 0.5), shadow: false });
+  text(c, '[1] Джувайни · [2] Рашид ад-Дин', 120, 760, { size: 34, font: SANS, weight: 500, color: SOFT, alpha: ease((t - 4.2) / 0.5), shadow: false });
   text(c, 'Нет данных — так и скажет.', 120, 815, { size: 34, font: SANS, weight: 500, color: SOFT, alpha: ease((t - 5) / 0.5), shadow: false });
 } });
 const LANG_AT = [3.0, 5.6, 8.4]; // когда внутри сцены звучит каждый язык
@@ -176,11 +176,13 @@ seg(26, { e: 1, scene: 851.5, speed: 0.6, tr: 'iris', impact: 1.0, vo: [0.4, 8],
   let x = 140; LANGS.forEach(([l], i) => { x += pill(c, l, x, 400, { size: 50, bg: i === li ? AMBER : 'rgba(36,27,20,0.85)', fg: i === li ? '#1B1410' : INK, alpha: ease((t - 0.6 - i * 0.12) / 0.3), scale: i === li ? 1.12 : 1 }) + 26; });
   const on = li >= 0 && snip && t - LANG_AT[li] < Math.min(2.6, li === 0 ? 2.6 : snip.dur[li]);
   bars(c, 140, 520, t, on);
-  if (li >= 0 && snip) text(c, snip.cue[LANGS[li][2]], W / 2, 900, { size: 54, font: SANS, weight: 600, align: 'center', alpha: env(t - LANG_AT[li], 2.7, 0.25, 0.25) });
+  // субтитр подгоняется по ширине кадра (раньше длинная строка обрезалась с обеих сторон)
+  if (li >= 0 && snip) { const cue = snip.cue[LANGS[li][2]]; c.save(); c.font = `600 54px ${SANS}`; const fw = c.measureText(cue).width; c.restore();
+    text(c, cue, W / 2, 900, { size: Math.min(54, Math.floor(54 * (W - 260) / fw)), font: SANS, weight: 600, align: 'center', alpha: env(t - LANG_AT[li], 2.7, 0.25, 0.25) }); }
 } });
 // живые люди: реплики в облачках над головами
 seg(10, { e: 2, scene: 100, tr: 'whipR', impact: 0.9,
-  orbit: (t) => { const u = inout(t / (10 * B)); return { target: [-2.5, 5.6, 8], theta: 0.9 - u * 0.5, phi: 0.16, radius: 7.5 - u * 1.5 }; },
+  orbit: (t) => { const u = inout(t / (10 * B)); return { target: [-2.5, 5.6, 8], theta: 0.45 - u * 0.2, phi: 0.3 - u * 0.04, radius: 5.5 - u * 0.5 }; },
   draw(c, t) {
     gradBottom(c, 0.75, 420); label(c, 'ЖИВЫЕ ЛЮДИ', 140, 180, t);
     const bub = (x, y, who, line, k) => { if (k <= 0) return; const a = ease(k / 0.25), sc = 0.7 + 0.3 * a; c.save(); c.globalAlpha = a; c.translate(x, y); c.scale(sc, sc);
@@ -190,7 +192,7 @@ seg(10, { e: 2, scene: 100, tr: 'whipR', impact: 0.9,
       c.fillStyle = '#2a1d12'; c.font = `500 34px ${SANS}`; c.fillText(line, 0, -30); c.restore(); };
     bub(1180, 360, 'Торговец', 'Ткань из Самарканда!', t - 0.4);
     bub(640, 470, 'Покупательница', 'Почём этот кувшин?', t - 1.6);
-    words(c, 'Город говорит', 140, 850, t - 0.3, { size: 100 }); words(c, 'на трёх языках', 140, 955, t - 0.7, { size: 100, color: AMBER });
+    words(c, 'Город живёт', 140, 850, t - 0.3, { size: 100 }); words(c, 'и говорит', 140, 955, t - 0.7, { size: 100, color: AMBER });
   } });
 // викторина-осада: верный ответ — удар тарана; на седьмом ударе ворота рушатся
 const SIEGE_HITS = [0.4, 2.1, 3.8];   // 4 удара уже нанесены к началу кадра, эти три — 5-й, 6-й и 7-й
@@ -211,7 +213,7 @@ seg(14, { e: 2, scene: 322, speed: 0.4, tr: 'up', impact: 1.0,
     if (hits >= 7) { const k = ease((t - SIEGE_HITS[2] - 0.6) / 0.3); text(c, 'Ворота пали!', 140, 820, { size: 52, font: SANS, weight: 800, color: '#e07a4a', alpha: k, shadow: false }); }
   } });
 seg(8, { e: 2, scene: 944, tr: 'glitch', impact: 0.9, draw(c, t) {
-  gradLeft(c, 0.75, 1100); label(c, 'META QUEST', 140, 430, t);
+  gradLeft(c, 0.75, 1100); label(c, 'VR-РЕЖИМ', 140, 430, t);
   words(c, 'Гуляй в VR', 140, 560, t - 0.2, { size: 130 });
   text(c, 'Телепорт, руки и полёт — внутри города 1219 года', 140, 640, { size: 40, font: SANS, weight: 500, color: SOFT, alpha: ease((t - 0.8) / 0.5) });
 } });

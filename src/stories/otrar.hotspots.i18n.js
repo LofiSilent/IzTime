@@ -51,7 +51,7 @@ export const otrarHotspotI18n = {
   },
   h_sufi: {
     kk: { label: 'Суфи-хане қақпасы', title: 'Суфи-хане қақпасы қайда болды', text: 'Қақпаның атауы Джувайниде бар, бірақ оның қаланың қай жерінде тұрғаны белгісіз. Мұнда шартты түрде басты қақпа көрсетілген.' },
-    en: { label: 'Sufi-khane gate', title: 'Where was the Sufi-khane gate', text: 'The gate’s name appears in Juvaini, but its location on the site is unknown. The main gate is shown here as a stand-in.' },
+    en: { label: 'Sufi-khane gate', title: 'Where was the Sufi-khane gate', text: 'The gate’s name appears in Juvaini, but where it stood is unknown. The main gate is shown here as a stand-in.' },
   },
   h_exile: {
     kk: { label: 'Қуғын', title: 'Тұрғындар не болды', text: 'Джувайни бойынша, тұрғындарды қаладан қуып шықты, маталар мен тауарларды талады. Кейін аман қалған диқандар мен шеберлерді хашарға — басқа қалаларды қоршау жұмысына — және кәсіпке айдады.' },

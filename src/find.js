@@ -19,7 +19,7 @@ const T = {
 const TARGETS = [
   { id: 'gate', at: [0, 9, 14], r: 9,
     name: { ru: 'Главные ворота', kk: 'Бас қақпа', en: 'The main gate' },
-    fact: { ru: 'Две круглые башни и стрельчатая арка — по музейной реконструкции на городище. Как ворота выглядели в 1219 году, неизвестно.', kk: 'Екі дөңгелек мұнара мен үшкір арка — қалашықтағы мұражайлық реконструкция бойынша. 1219 жылы қақпаның қандай болғаны белгісіз.', en: 'Two round towers and a pointed arch, after the museum reconstruction at the site. How the gate looked in 1219 is unknown.' } },
+    fact: { ru: 'Две круглые башни и стрельчатая арка — по музейной реконструкции на руинах Отрара. Как ворота выглядели в 1219 году, неизвестно.', kk: 'Екі дөңгелек мұнара мен үшкір арка — Отырар орнындағы мұражайлық реконструкция бойынша. 1219 жылы қақпаның қандай болғаны белгісіз.', en: 'Two round towers and a pointed arch, after the museum reconstruction at the site. How the gate looked in 1219 is unknown.' } },
   { id: 'well', at: [0, 4.5, 1], r: 3.5,
     name: { ru: 'Колодец на площади', kk: 'Алаңдағы құдық', en: 'The well on the square' },
     fact: { ru: 'Колодцы из жжёного кирпича известны по раскопкам Отрара. Место и облик этого колодца — реконструкция.', kk: 'Күйдірілген кірпіштен жасалған құдықтар Отырар қазбаларынан белгілі. Бұл құдықтың орны мен келбеті — реконструкция.', en: 'Fired-brick wells are known from the excavations at Otrar. The place and look of this one are a reconstruction.' } },
