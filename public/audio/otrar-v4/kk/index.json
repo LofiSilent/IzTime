@@ -265,13 +265,12 @@
  },
  "24": {
   "file": "024.m4a",
-  "dur": 8.3,
+  "dur": 8.1,
   "window": 8.8,
   "voice": "Harry (ElevenLabs)",
   "model": "eleven_v3",
-  "trimmed": true,
   "start": 261.7,
-  "end": 270.35,
+  "end": 270.15,
   "rate": 1
  },
  "25": {
