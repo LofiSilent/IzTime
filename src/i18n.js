@@ -10,6 +10,8 @@ export const LANGS = [
 
 const S = {
   ru: {
+    graphicsUnavailable: '3D-графика недоступна в этом браузере. Попробуйте открыть сайт в другом браузере или посмотрите трейлер.',
+    sceneUnavailable: 'Не удалось загрузить 3D-сцену. Попробуйте ещё раз или посмотрите трейлер.',
     checksOn: 'Остановки «Проверь сцену»: вкл', checksOff: 'Остановки «Проверь сцену»: выкл',
     voiceOn: 'Озвучка: вкл', voiceOff: 'Озвучка: выкл', voiceAi: 'Голос рассказчика синтезирован ИИ (ElevenLabs) по тексту субтитров. Язык голоса — язык интерфейса.', voiceMissing: 'Для этого языка озвучка ещё готовится.',
     ldWalls: 'Возводим стены и башни…', ldPeople: 'Собираем жителей и войско…', ldMotion: 'Оживляем движения…', ldBuild: 'Расставляем сцену…', ldReady: 'Ворота открываются',
@@ -77,6 +79,8 @@ const S = {
     contentNote: '',
   },
   kk: {
+    graphicsUnavailable: 'Бұл браузерде 3D графика қолжетімсіз. Сайтты басқа браузерде ашып көріңіз немесе трейлерді қараңыз.',
+    sceneUnavailable: '3D көрінісі жүктелмеді. Қайталап көріңіз немесе трейлерді қараңыз.',
     checksOn: '«Көріністі тексер» аялдамалары: қосулы', checksOff: '«Көріністі тексер» аялдамалары: өшірулі',
     voiceOn: 'Дыбыстау: қосулы', voiceOff: 'Дыбыстау: өшірулі', voiceAi: 'Баяндаушы дауысы субтитр мәтіні бойынша ЖИ (ElevenLabs) арқылы жасалған. Дауыс тілі — интерфейс тілі.', voiceMissing: 'Бұл тілдің дыбыстауы әлі дайындалуда.',
     ldWalls: 'Қабырғалар мен мұнаралар тұрғызылуда…', ldPeople: 'Тұрғындар мен әскер жиналуда…', ldMotion: 'Қозғалыстар жандануда…', ldBuild: 'Көрініс дайындалуда…', ldReady: 'Қақпа ашылып жатыр',
@@ -144,6 +148,8 @@ const S = {
     contentNote: 'Субтитрлер мен ЖИ-көмекші қазақ тілінде. Белгі карточкалары әзірге орыс тілінде.',
   },
   en: {
+    graphicsUnavailable: '3D graphics are unavailable in this browser. Try another browser or watch the trailer.',
+    sceneUnavailable: 'The 3D scene could not load. Try again or watch the trailer.',
     checksOn: '“Check the scene” stops: on', checksOff: '“Check the scene” stops: off',
     voiceOn: 'Voice-over: on', voiceOff: 'Voice-over: off', voiceAi: 'The narrator voice is AI-generated (ElevenLabs) from the subtitle text. The voice language follows the interface language.', voiceMissing: 'Voice-over for this language is still being prepared.',
     ldWalls: 'Raising the walls and towers…', ldPeople: 'Gathering townspeople and troops…', ldMotion: 'Bringing movement to life…', ldBuild: 'Setting the scene…', ldReady: 'The gates are opening',

@@ -19,8 +19,8 @@ export function mountDebugPanel({ world, getGroup, getNature }) {
   const saved = new WeakMap();
   const remember = (m) => { if (!saved.has(m)) saved.set(m, { map: m.map, normalMap: m.normalMap, roughnessMap: m.roughnessMap, obc: m.onBeforeCompile, key: m.customProgramCacheKey }); return saved.get(m); };
   const items = [
-    ['Сглаживание SMAA', true, (on) => { world.smaa.enabled = on; }],
-    ['Свечение (bloom)', true, (on) => { world.bloom.enabled = on; }],
+    ['Сглаживание SMAA', true, (on) => { if (world.smaa) world.smaa.enabled = on; }],
+    ['Свечение (bloom)', true, (on) => { if (world.bloom) world.bloom.enabled = on; }],
     ['Тени солнца', true, (on) => { world.sun.castShadow = on; world.renderer.shadowMap.needsUpdate = true; }],
     ['Рельеф (карты нормалей)', true, (on) => { for (const m of mats()) { const s = remember(m); if (s.normalMap) { m.normalMap = on ? s.normalMap : null; m.needsUpdate = true; } } }],
     ['Износ стен (шум в шейдере)', true, (on) => { for (const m of mats()) { const s = remember(m); if (s.obc && /wear/.test(String(s.key?.call(m) || ''))) { m.onBeforeCompile = on ? s.obc : () => {}; m.customProgramCacheKey = on ? s.key : () => 'nowear'; m.needsUpdate = true; } } }],

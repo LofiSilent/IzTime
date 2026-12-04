@@ -14,8 +14,11 @@ export const lerp = (a, b, k) => a + (b - a) * k;
 const smooth = (k) => k * k * (3 - 2 * k);
 
 export function createWorld(viewport) {
-  const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', logarithmicDepthBuffer: true });   // см. logdepth.js
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));   // выше 1.5 на Retina почти не видно, а пикселей вдвое больше
+  const ua = navigator.userAgent;
+  const mobile = !/OculusBrowser|Quest|PicoBrowser|PICO|Vive/i.test(ua) &&
+    (/Android|iPhone|iPad|iPod/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1));
+  const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: mobile ? 'default' : 'high-performance', logarithmicDepthBuffer: true });   // см. logdepth.js
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, mobile ? 1 : 1.5));   // выше 1.5 на Retina почти не видно, а пикселей вдвое больше
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   // AgX: мягкий «плёночный» переход в светах, без леденцовой насыщенности ACES
@@ -32,7 +35,7 @@ export function createWorld(viewport) {
   scene.add(hemi);
   const sun = new THREE.DirectionalLight(0xffe0b0, 3.0);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(4096, 4096);
+  sun.shadow.mapSize.setScalar(mobile ? 1024 : 4096);
   Object.assign(sun.shadow.camera, { left: -70, right: 70, top: 70, bottom: -70, near: 1, far: 300 });
   sun.shadow.bias = -0.0003;
   sun.shadow.normalBias = 0.05;
@@ -164,10 +167,12 @@ export function createWorld(viewport) {
 
   // ---------- освещение от фотопанорамы неба (HDRI Poly Haven, CC0) ----------
   // Даёт мягкий отражённый свет и блики «как на улице»; яркость зависит от времени суток.
-  const pmrem = new THREE.PMREMGenerator(renderer);
-  new RGBELoader().load('/env/kloofendal_48d_partly_cloudy_puresky.hdr', (hdr) => {
-    scene.environment = pmrem.fromEquirectangular(hdr).texture; hdr.dispose(); pmrem.dispose();
-  });
+  if (!mobile) {
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    new RGBELoader().load('/env/kloofendal_48d_partly_cloudy_puresky.hdr', (hdr) => {
+      scene.environment = pmrem.fromEquirectangular(hdr).texture; hdr.dispose(); pmrem.dispose();
+    });
+  }
   scene.environmentIntensity = 0.5;
 
   // ---------- пост-обработка ----------
@@ -176,31 +181,35 @@ export function createWorld(viewport) {
   // (для проверки можно задать вручную: ?rt=float или ?rt=byte)
   const rtParam = new URLSearchParams(location.search).get('rt');
   const isSafari = /^((?!chrome|android|crios|fxios).)*safari/i.test(navigator.userAgent);
-  const byteRT = rtParam ? rtParam === 'byte' : isSafari;
-  const rt = new THREE.WebGLRenderTarget(1, 1, { type: byteRT ? THREE.UnsignedByteType : THREE.HalfFloatType, samples: 4 });
+  const byteRT = rtParam ? rtParam === 'byte' : (isSafari || mobile);
+  const rt = new THREE.WebGLRenderTarget(1, 1, { type: byteRT ? THREE.UnsignedByteType : THREE.HalfFloatType, samples: mobile ? 0 : 4 });
   if (byteRT) rt.texture.colorSpace = THREE.SRGBColorSpace;   // 8 бит в sRGB — без полос в тенях
   const composer = new EffectComposer(renderer, rt);
   composer.addPass(new RenderPass(scene, camera));
   // затенение в углах, щелях и под предметами (ambient occlusion) — сцена перестаёт быть «плоской»
-  const gtao = new GTAOPass(scene, camera, 1, 1);
-  gtao.updateGtaoMaterial({ radius: 1.2, distanceExponent: 1.5, thickness: 1.2, scale: 1.0, samples: 12 });
-  gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 12 });
-  gtao.blendIntensity = 0.85;
-  // спрайты (облака, огонь, дым) и точки (звёзды, пылинки) для затенения — плоские прямоугольники: на время расчёта прячем
-  const gtaoRender = gtao.render.bind(gtao);
-  gtao.render = (...a) => {
-    const hidden = [];
-    scene.traverseVisible((o) => { if (o.isSprite || o.isPoints || o === sky || o === cloudDome) hidden.push(o); });
-    hidden.forEach((o) => { o.visible = false; });
-    gtaoRender(...a);
-    hidden.forEach((o) => { o.visible = true; });
-  };
-  composer.addPass(gtao);
-  // экранное затенение перерисовывает всю сцену второй раз (в сцене с войском — почти половина кадра);
-  // затенение архитектуры теперь запечено в модель города, поэтому по умолчанию проход выключен
-  gtao.enabled = false;
-  const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.35, 0.7, 0.88);
-  composer.addPass(bloom);
+  let gtao, bloom, smaa;
+  // На телефоне не создаём полноэкранные буферы эффектов, которые не нужны для сюжета.
+  if (!mobile) {
+    gtao = new GTAOPass(scene, camera, 1, 1);
+    gtao.updateGtaoMaterial({ radius: 1.2, distanceExponent: 1.5, thickness: 1.2, scale: 1.0, samples: 12 });
+    gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 12 });
+    gtao.blendIntensity = 0.85;
+    // спрайты (облака, огонь, дым) и точки (звёзды, пылинки) для затенения — плоские прямоугольники: на время расчёта прячем
+    const gtaoRender = gtao.render.bind(gtao);
+    gtao.render = (...a) => {
+      const hidden = [];
+      scene.traverseVisible((o) => { if (o.isSprite || o.isPoints || o === sky || o === cloudDome) hidden.push(o); });
+      hidden.forEach((o) => { o.visible = false; });
+      gtaoRender(...a);
+      hidden.forEach((o) => { o.visible = true; });
+    };
+    composer.addPass(gtao);
+    // экранное затенение перерисовывает всю сцену второй раз (в сцене с войском — почти половина кадра);
+    // затенение архитектуры теперь запечено в модель города, поэтому по умолчанию проход выключен
+    gtao.enabled = false;
+    bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.35, 0.7, 0.88);
+    composer.addPass(bloom);
+  }
   const grade = new ShaderPass({
     uniforms: { tDiffuse: { value: null }, vig: { value: 0.32 }, tint: { value: new THREE.Color(1, 1, 1) }, sat: { value: 1.22 }, con: { value: 1.2 }, uTime: { value: 0 }, grain: { value: 0 } },
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }',
@@ -221,16 +230,16 @@ export function createWorld(viewport) {
   composer.addPass(new OutputPass());
   // Сглаживание краёв по готовому кадру. MSAA буфера с плавающей точкой в Safari может не включиться,
   // и тогда при движении рябили края и мелкий рисунок кирпича. SMAA работает в любом браузере.
-  const smaa = new SMAAPass(1, 1);
-  composer.addPass(smaa);
+  if (!mobile) { smaa = new SMAAPass(1, 1); composer.addPass(smaa); }
 
   function resize() {
     if (renderer.xr.isPresenting) return; // в шлеме размер кадра задаёт устройство
     const w = viewport.clientWidth, h = viewport.clientHeight;
+    if (!w || !h) return;
     renderer.setSize(w, h, false);
     composer.setSize(w, h);
-    bloom.resolution.set(w, h);
-    gtao.setSize(w, h);
+    bloom?.resolution.set(w, h);
+    gtao?.setSize(w, h);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
     size.set(w, h);
@@ -317,7 +326,7 @@ export function createWorld(viewport) {
     starMat.uniforms.uOpacity.value = Math.max(0, (state.night - 0.35) / 0.65);
     moon.material.opacity = Math.max(0, (state.night - 0.4) / 0.6) * 0.95;
     grade.uniforms.tint.value.copy(tmpA.set(a.grade ?? 0xffffff)).lerp(tmpB.set(b.grade ?? 0xffffff), k);
-    bloom.strength = 0.28 + state.night * 0.5;
+    if (bloom) bloom.strength = 0.28 + state.night * 0.5;
     // зерно ночью почти убираем: на тёмном небе оно рябит и «пачкает» звёзды
     grade.uniforms.grain.value = 0;   // зерно выключено: каждый кадр новый шум — на стенах и земле выглядело как мерцание текстур
     const cc = C(0xffffff).lerp(skyMat.uniforms.bottom.value, 0.55 + 0.3 * state.night).multiplyScalar(1 - state.night * 0.7);
@@ -338,6 +347,6 @@ export function createWorld(viewport) {
   // лёгкий режим для шлема: без теней от солнца
   const setLite = (on) => { sun.castShadow = !on; renderer.shadowMap.needsUpdate = true; };
   // ПК послабее и шлем: без затенения в углах
-  const setAO = (on) => { gtao.enabled = on; };
-  return { look, gtao, grade, bloom, smaa, setAO, setLite, renderer, scene, camera, composer, sun, hemi, resize, setTimeOfDay, updateClouds, state, size, isSafari };
+  const setAO = (on) => { if (gtao) gtao.enabled = on; };
+  return { mobile, look, gtao, grade, bloom, smaa, setAO, setLite, renderer, scene, camera, composer, sun, hemi, resize, setTimeOfDay, updateClouds, state, size, isSafari };
 }

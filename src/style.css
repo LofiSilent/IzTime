@@ -405,6 +405,7 @@ button { font: inherit; }
 /* главная */
 .hero { min-height: min(72vh, 620px); --px: 0; --py: 0; }
 .hero-bg { inset: -4%; transform: translate(calc(var(--px) * -18px), calc(var(--py) * -12px)); transition: transform .5s ease-out; }
+.player-error { margin: 12px 0 0; color: var(--text); line-height: 1.5; }
 .hero-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 .hero .cta { display: inline-flex; align-items: center; gap: 8px; padding: 13px 22px; font-size: 16px; box-shadow: 0 10px 30px rgba(224, 164, 88, .35); }
 .hero .cta svg { width: 18px; height: 18px; fill: currentColor; }
